@@ -1039,7 +1039,7 @@ module.exports = function createPumpBot({ req }) {
    * یک درخواست از برنامهٔ کامپیوترِ یک شعبه. ⛔ `link` همیشه شعبه‌ای است که همین
    * گفت‌وگو به آن وصل است (`branch()`/`linksOf`) — هرگز شناسه‌ای خام از دکمه.
    */
-  async function sendReport(row, link, kind, arg = {}) {
+  async function sendReport(row, link, kind, arg = {}, pdfOnly = false) {
     const key = String(row.chat_id);
     const t = now();
     if ((reportBusy.get(key) || 0) > t) return send(row.chat_id, '⏳ درخواستِ قبلی هنوز در راه است؛ چند لحظه صبر کنید.');
@@ -1066,6 +1066,27 @@ module.exports = function createPumpBot({ req }) {
           : err.code === 'busy' ? '⏳ چند درخواست هنوز در راه است؛ کمی صبر کنید.'
           : `⚠️ ${String(err.message || 'نشد').slice(0, 300)}`;
         return send(row.chat_id, why);
+      }
+      const files = Array.isArray(out?.files) ? out.files : [];
+      const docs = files.filter(f => f.mime === 'application/pdf');
+      if (pdfOnly) {
+        if (!docs.length) return send(row.chat_id, 'فایل PDF برای این حساب آماده نیست.');
+        return deliverReport(row.chat_id, { files: docs });
+      }
+      const id = Number(out?.extra?.pid || arg.id);
+      const photos = files.filter(f => String(f.mime).startsWith('image/'));
+      const caption = String(out?.caption || '').trim();
+      if (kind === 'debtor' && !arg.sub && Number.isSafeInteger(id) && id > 0 &&
+          photos.length === 1 && docs.length && caption.length <= 1000) {
+        const buttons = [{ text: 'گرفتن PDF', callback_data: `acctpdf:${link.station_id}:${id}` }];
+        const qr = String(out?.extra?.qr || '');
+        if (/^https?:\/\//.test(qr)) buttons.push({ text: 'باز کردن لینک حساب', url: qr });
+        const result = await callFile('sendPhoto', {
+          chat_id: key, caption, reply_markup: { inline_keyboard: [buttons] },
+        }, 'photo', photos[0]);
+        if (result.ok) {
+          return deliverReport(row.chat_id, { extra: { subs: out?.extra?.subs, companies: out?.extra?.companies } }, link, { id });
+        }
       }
       return deliverReport(row.chat_id, out, link, out?.extra?.pid ? { id: Number(out.extra.pid) } : arg);
     } catch (err) {
@@ -2307,12 +2328,13 @@ module.exports = function createPumpBot({ req }) {
         await answer('⏳ از کامپیوترِ پمپ می‌گیرم…');
         return sendReport(row, l, 'tanks');
       }
+      case 'acctpdf':
       case 'acct': {
         const id = Number(String(q.data || '').split(':')[2]);
         const l = await branch();
         if (!l || !(id > 0)) return answer('این شعبه به این گفت‌وگو وصل نیست.', true);
         await answer('⏳ از کامپیوترِ پمپ می‌گیرم…');
-        return sendReport(row, l, 'debtor', { id });
+        return sendReport(row, l, 'debtor', { id }, act === 'acctpdf');
       }
       case 'acs': {
         const [, , pid, sid] = String(q.data || '').split(':').map(Number);
