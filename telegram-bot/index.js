@@ -1044,6 +1044,7 @@ module.exports = function createPumpBot({ req }) {
     const t = now();
     if ((reportBusy.get(key) || 0) > t) return send(row.chat_id, '⏳ درخواستِ قبلی هنوز در راه است؛ چند لحظه صبر کنید.');
     reportBusy.set(key, t + 120_000);
+    let cardDelivered = false;
     try {
       let reports;
       try { reports = req('./station-reports'); } catch {
@@ -1085,7 +1086,8 @@ module.exports = function createPumpBot({ req }) {
           chat_id: key, caption, reply_markup: { inline_keyboard: [buttons] },
         }, 'photo', photos[0]);
         if (result.ok) {
-          return deliverReport(row.chat_id, { extra: { subs: out?.extra?.subs, companies: out?.extra?.companies } }, link, { id });
+          cardDelivered = true;
+          return await deliverReport(row.chat_id, { extra: { subs: out?.extra?.subs, companies: out?.extra?.companies } }, link, { id });
         }
       }
       return deliverReport(row.chat_id, out, link, out?.extra?.pid ? { id: Number(out.extra.pid) } : arg);
@@ -1093,7 +1095,8 @@ module.exports = function createPumpBot({ req }) {
       console.error('[telegram:report]', hide(err.message));
       return send(row.chat_id, '⚠️ نشد؛ دوباره امتحان کنید.');
     } finally {
-      reportBusy.set(key, now() + REPORT_GAP_MS);
+      if (cardDelivered) reportBusy.delete(key);
+      else reportBusy.set(key, now() + REPORT_GAP_MS);
     }
   }
 
