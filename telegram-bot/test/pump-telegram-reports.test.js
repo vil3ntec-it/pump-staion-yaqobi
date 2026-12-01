@@ -175,7 +175,7 @@ test('۱) «📷 حسابِ فلانی» زیرِ هشدار ⇒ عکس با م�
 
   clear();
   const pressing = press(9101, btn.callback_data);
-  const reqs = await pcAnswers(dev, () => ({
+  const accountReport = () => ({
     ok: true,
     caption: '👤 هارون · 🔴 تمام شده · الباقی 640 لیتر',
     files: [
@@ -183,7 +183,8 @@ test('۱) «📷 حسابِ فلانی» زیرِ هشدار ⇒ عکس با م�
       { name: 'حساب هارون', mime: 'application/pdf', b64: PDF.toString('base64') },
     ],
     extra: { qr: 'https://yaqobipump.top/view/#s=p&a=d7&k=abc&d=xyz' },
-  }));
+  });
+  const reqs = await pcAnswers(dev, accountReport);
   await pressing;
   assert.deepEqual(reqs.map(q => [q.kind, q.arg.id]), [['debtor', 7]], 'درخواست همان قرض‌دار را می‌خواهد');
 
@@ -192,11 +193,20 @@ test('۱) «📷 حسابِ فلانی» زیرِ هشدار ⇒ عکس با م�
   assert.equal(photo.params.chat_id, '9101');
   assert.match(photo.params.caption, /الباقی 640 لیتر/);
   assert.ok(photo.files.photo.data.equals(PNG), '⛔ عکس بایت‌به‌بایت همانِ برنامه است');
+  const buttons = photo.params.reply_markup.inline_keyboard.flat();
+  const download = buttons.find(b => b.text === 'گرفتن PDF');
+  assert.ok(download);
+  assert.ok(buttons.some(b => b.url === 'https://yaqobipump.top/view/#s=p&a=d7&k=abc&d=xyz'));
+  assert.equal(calls.some(c => c.method === 'sendDocument'), false);
+  clear();
+  const requesting = press(9101, download.callback_data);
+  const requested = await pcAnswers(dev, accountReport);
+  await requesting;
+  assert.deepEqual(requested.map(q => [q.kind, q.arg.id]), [['debtor', 7]]);
   const doc = calls.find(c => c.method === 'sendDocument');
-  assert.ok(doc && doc.files.document.data.equals(PDF), 'PDF نرفت یا عوض شد');
+  assert.ok(doc && doc.files.document.data.equals(PDF));
   assert.equal(doc.files.document.name, 'حساب هارون.pdf');
-  const link = sent().find(c => /لینکِ حساب/.test(c.params.text || ''));
-  assert.ok(link && link.params.text.includes('https://yaqobipump.top/view/#s=p&a=d7'), 'لینکِ کیو‌آر نیامد');
+  assert.equal(calls.some(c => c.method === 'sendPhoto'), false);
 });
 
 test('۲) دکمه با شناسهٔ پمپِ دیگر ⇒ رد؛ هیچ درخواستی ساخته نمی‌شود', async () => {

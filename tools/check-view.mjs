@@ -414,6 +414,17 @@ console.log('\nلینکِ کوتاه — vill3n.top/a/<پمپ>/<حساب>/<رم�
   await settle();
   ok(none2.html.includes('هنوز به سرور نرسیده'), 'حسابِ هنوز منتشرنشده: «هنوز به سرور نرسیده»');
 
+  const mixedUrls = [];
+  const mixed = makePage('#s=other&a=d8&k=old&d=' + encode(snapV2), async (url) => {
+    mixedUrls.push(url);
+    return okJson({ error: 'not_found' }, 404);
+  }, (ctx) => { ctx.location.pathname = '/a/pump1/d7/abc123'; });
+  await settle();
+  ok(mixedUrls[0] === 'https://api.vill3n.top/api/pump/public/pump1/acct/d7?k=abc123',
+     'لینک کوتاه همیشه حساب داخل مسیر را می‌خواند');
+  ok(mixed.html.includes('هنوز به سرور نرسیده') && !mixed.html.includes('محمد هارون'),
+     'دادهٔ حساب قبلی در لینک کوتاه نمایش داده نمی‌شود');
+
   const bare = makePage('', null, (ctx) => { ctx.location.pathname = '/view/'; });
   await settle();
   ok(bare.html.includes('دادهٔ حسابی ندارد'), 'نشانیِ بی حساب همان پیامِ قبلی را می‌دهد');
