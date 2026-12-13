@@ -160,7 +160,7 @@ public sealed class WaraqDataService
         _perm.Require(Permission.EditData);
         await using var db = _dbf.Create();
         if (p.Id == 0) db.WaraqPumps.Add(p);
-        else { db.WaraqPumps.Attach(p); db.Entry(p).State = EntityState.Modified; }
+        else db.TrackEdit(p);
         //  ⛔ پایه‌ای که از پارچه آمده، همان شیفتِ پارچه را هم به‌روز می‌کند —
         //  در همان ذخیره، تا گزارشِ پارچه و تاریخچه هرگز عددِ دیگری نگویند (۱۴۰۵/۰۷/۱۷).
         await ShiftWaraqSyncService.PushPumpToShiftAsync(db, p, ct);
@@ -172,7 +172,7 @@ public sealed class WaraqDataService
         _perm.Require(Permission.EditData);
         await using var db = _dbf.Create();
         if (t.Id == 0) db.WaraqTransactions.Add(t);
-        else { db.WaraqTransactions.Attach(t); db.Entry(t).State = EntityState.Modified; }
+        else db.TrackEdit(t);
         await db.SaveChangesAsync(ct);
     }
 

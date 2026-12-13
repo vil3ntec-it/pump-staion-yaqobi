@@ -56,7 +56,7 @@ public sealed class ParchaReceiptService
         r.DateKey = Shamsi.Key(r.DateShamsi);
         await using var db = _dbf.Create();
         if (r.Id == 0) db.ParchaReceipts.Add(r);
-        else { db.ParchaReceipts.Attach(r); db.Entry(r).State = EntityState.Modified; }
+        else db.TrackEdit(r);
         await db.SaveChangesAsync(ct);
     }
 

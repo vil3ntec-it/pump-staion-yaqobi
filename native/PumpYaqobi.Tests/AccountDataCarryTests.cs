@@ -219,12 +219,12 @@ public class AccountDataCarryTests : IDisposable
     {
         var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
         var src = SrcText.Read(Path.Combine(root, "PumpYaqobi.Shell", "Services", "SyncEngine.cs"));
-        Assert.Contains("_store.BindTo(mine)", src);
+        Assert.Contains("store.BindTo(mine)", src);
         Assert.Contains("file.CloudUserId", src);      // شناسهٔ خودِ حساب، نه چیزِ دیگری
 
         //  و پیش از «بارِ اول»، وگرنه یک دور با دفترِ حسابِ قبلی می‌دود
-        Assert.True(src.IndexOf("_store.BindTo(", StringComparison.Ordinal)
-                  < src.IndexOf("_store.SeedStep()", StringComparison.Ordinal));
+        Assert.True(src.IndexOf("store.BindTo(", StringComparison.Ordinal)
+                  < src.IndexOf("store.SeedStep()", StringComparison.Ordinal));
 
         //  ⛔ و خودِ بند شدن هیچ جدولِ داده‌ای را دست نمی‌زند
         var store = SrcText.Read(Path.Combine(root, "PumpYaqobi.Services", "Data", "SyncStore.cs"));

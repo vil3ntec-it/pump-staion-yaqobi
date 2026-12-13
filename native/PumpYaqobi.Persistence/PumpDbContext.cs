@@ -19,7 +19,7 @@ namespace PumpYaqobi.Persistence;
 ///     DateKey عددی نگه داشته می‌شود؛ مرتب‌سازی و ایندکس روی عدد است، چون
 ///     مقایسهٔ رشته‌ای روزهای تک‌رقمی را غلط می‌چیند (باگی که در HTML بود).
 /// </summary>
-public sealed class PumpDbContext : DbContext
+public sealed partial class PumpDbContext : DbContext
 {
     public PumpDbContext(DbContextOptions<PumpDbContext> options) : base(options) { }
 
@@ -622,13 +622,13 @@ public sealed class PumpDbContext : DbContext
     public override int SaveChanges()
     {
         var book = OnlyBookkeeping(); Stamp(); var t = NewTrash();
-        var n = base.SaveChanges(); if (!book) BumpAfterSave(); RaiseTrash(t); return n;
+        var n = base.SaveChanges(); AcceptEdits(); if (n > 0 && !book) BumpAfterSave(); RaiseTrash(t); return n;
     }
 
     public override async Task<int> SaveChangesAsync(CancellationToken ct = default)
     {
         var book = OnlyBookkeeping(); Stamp(); var t = NewTrash();
-        var n = await base.SaveChangesAsync(ct); if (!book) BumpAfterSave(); RaiseTrash(t); return n;
+        var n = await base.SaveChangesAsync(ct); AcceptEdits(); if (n > 0 && !book) BumpAfterSave(); RaiseTrash(t); return n;
     }
 
     /// <summary>
@@ -698,6 +698,7 @@ public sealed class PumpDbContext : DbContext
         // ⚠️ **فهرست، نه شمارنده**: پایین‌تر ردیف‌های `SyncOp` به همین
         // ChangeTracker اضافه می‌شوند و شمارشِ زنده همان‌جا می‌شکست.
         var entries = ChangeTracker.Entries<EntityBase>().ToList();
+        _savedRows.Clear();
         var ops = OpLog.Enabled && !SuppressOps ? new List<SyncOp>() : null;
 
         foreach (var entry in entries)
@@ -706,7 +707,7 @@ public sealed class PumpDbContext : DbContext
             var was = entry.State;
 
             if (was == EntityState.Added) { entry.Entity.CreatedAt = now; entry.Entity.UpdatedAt = now; }
-            else if (was == EntityState.Modified) entry.Entity.UpdatedAt = now;
+            else if (was == EntityState.Modified) entry.Property(e => e.UpdatedAt).CurrentValue = now;
             else if (was == EntityState.Deleted)
             {
                 // سطلِ زباله و تاریخچه خودشان «بایگانی»اند؛ حذف از آن‌ها باید
@@ -727,10 +728,11 @@ public sealed class PumpDbContext : DbContext
             // ══ دفترِ تغییرات ═══════════════════════════════════════════════
             // همین‌جا و نه جای دیگر: هر سرویسی که چیزی می‌نویسد سرِ آخر به
             // همین `SaveChanges` می‌رسد، پس «یک نقطه»ی بندِ ۲۰٫۱ همین است.
+            if (Editable(entry.Entity)) _savedRows.Add(entry.Entity);
             if (!OpLog.Tracked(entry)) continue;
             //  ⚠️ شناسهٔ سراسری حتی وقتی op ساخته نمی‌شود: ردیفِ بی‌SyncUid را
             //  «بارِ اول» هرگز نمی‌فرستد (`SeedTable`).
-            if (string.IsNullOrEmpty(entry.Entity.SyncUid)) entry.Entity.SyncUid = Ulid.New(nowMs);
+            if (string.IsNullOrEmpty(entry.Entity.SyncUid)) entry.Property(e => e.SyncUid).CurrentValue = Ulid.New(nowMs);
             if (ops is null) continue;
             //  ⛔ حذفِ نرم با نوشتنِ خودِ ستون (‎x.DeletedAt = now‎، نه ‎Remove‎) هم «حذف» است،
             //  نه «ویرایش» — وگرنه کامپیوترِ دیگر با قاعدهٔ «ویرایش زنده می‌کند» نگهش می‌داشت (۱۴۰۵/۰۷/۲۸).

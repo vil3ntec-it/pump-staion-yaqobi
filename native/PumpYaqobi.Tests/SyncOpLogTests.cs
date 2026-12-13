@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using PumpYaqobi.Application.Security;
+using PumpYaqobi.Application.Services;
 using PumpYaqobi.Domain;
 using PumpYaqobi.Domain.Entities;
 using PumpYaqobi.Domain.Enums;
@@ -47,6 +49,63 @@ public class SyncOpLogTests : IDisposable
         new() { Title = title, Amount = 100m, DateKey = 14050701, MonthKey = "1405/07" };
 
     // ── ۱) هر نوشتن یک op ──────────────────────────────────────────────
+
+    [Fact]
+    public async Task DetachedEditorsSaveOnlyTheirOwnFields()
+    {
+        var session = new UserSession();
+        session.SignIn(UserRole.Admin, "test");
+        var perm = new PermissionService(session);
+        var ledger = new LedgerService<SafeEntry>(_dbf, perm, new TrashService(_dbf, perm, session),
+            "safe", r => r.Title);
+        await ledger.AddAsync(Row());
+        var a = Assert.Single(await ledger.ListAsync(null));
+        var b = Assert.Single(await ledger.ListAsync(null));
+        a.Title = "updated";
+        await ledger.UpdateAsync(a);
+        b.Amount = 250;
+        using (var cancelled = new CancellationTokenSource())
+        {
+            cancelled.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ledger.UpdateAsync(b, cancelled.Token));
+        }
+        await ledger.UpdateAsync(b);
+        await ledger.UpdateAsync(b);
+
+        using var db = _dbf.Create();
+        var saved = db.SafeEntries.Single();
+        Assert.Equal(a.Title, saved.Title);
+        Assert.Equal(b.Amount, saved.Amount);
+        var fields = db.SyncOps.Where(o => o.OpType == "update").OrderBy(o => o.Id)
+            .Select(o => o.FieldsJson).ToList();
+        Assert.Equal(2, fields.Count);
+        Assert.Collection(fields, f => CheckField(f, "Title"), f => CheckField(f, "Amount"));
+
+        static void CheckField(string json, string field)
+        {
+            using var doc = JsonDocument.Parse(json);
+            Assert.Equal(new[] { field }, doc.RootElement.EnumerateObject()
+                .Select(p => p.Name));
+        }
+    }
+
+    [Fact]
+    public void DetachedEditCannotWriteIntoAnotherLedgerWithTheSameLocalId()
+    {
+        using var other = new SyncOpLogTests();
+        using var first = _dbf.Create();
+        using var second = other._dbf.Create();
+        first.SafeEntries.Add(Row("first"));
+        second.SafeEntries.Add(Row("second"));
+        first.SaveChanges();
+        second.SaveChanges();
+        var row = first.SafeEntries.AsNoTracking().Single();
+        Assert.Equal(row.Id, second.SafeEntries.Single().Id);
+        row.Title = "changed";
+        Assert.Throws<InvalidOperationException>(() => second.TrackEdit(row));
+        Assert.Equal("second", second.SafeEntries.AsNoTracking().Single().Title);
+        Assert.Empty(second.SyncOps.Where(o => o.OpType == "update"));
+    }
 
     [Fact]
     public void Afzoodan_Yek_Op_E_Insert_Misazad()
@@ -101,9 +160,7 @@ public class SyncOpLogTests : IDisposable
         Assert.Contains("Title", keys);
         //  مبلغ عوض نشده، پس نباید برود
         Assert.DoesNotContain("Amount", keys);
-        //  ⚠️ `UpdatedAt` را خودِ `Stamp` پس از تشخیصِ تغییرها می‌زند، پس
-        //  ممکن است در فهرست باشد و ممکن است نباشد — هیچ‌کدام مهم نیست و
-        //  عمداً سنجیده نمی‌شود: دستگاهِ گیرنده خودش مهرِ زمان می‌زند.
+        Assert.DoesNotContain("UpdatedAt", keys);
         Assert.Equal("نامِ تازه", doc.RootElement.GetProperty("Title").GetString());
     }
 

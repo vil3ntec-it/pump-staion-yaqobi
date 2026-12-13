@@ -6,6 +6,16 @@ namespace PumpYaqobi.Domain.Entities;
 /// <summary>پایهٔ همهٔ رکوردها — بندِ ۵: کلید، زمانِ ساخت/ویرایش و حذفِ نرم.</summary>
 public abstract class EntityBase
 {
+    // Local edit state only. EF and serializers use the public mapped properties.
+    internal EntityBase? EditOriginal;
+    internal string? EditLedger;
+    internal EntityBase CopyForEdit()
+    {
+        var copy = (EntityBase)MemberwiseClone();
+        copy.EditOriginal = null;
+        return copy;
+    }
+
     public long Id { get; set; }
     public DateTime CreatedAt { get; set; } = AppClock.UtcNow;
     public DateTime UpdatedAt { get; set; } = AppClock.UtcNow;

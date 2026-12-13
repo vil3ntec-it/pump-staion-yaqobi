@@ -61,8 +61,7 @@ public sealed class CameraDataService
     {
         _perm.Require(Permission.ManagerOnly);
         await using var db = _dbf.Create();
-        db.Cameras.Attach(cam);
-        db.Entry(cam).State = EntityState.Modified;
+        db.TrackEdit(cam);
         await db.SaveChangesAsync(ct);
     }
 

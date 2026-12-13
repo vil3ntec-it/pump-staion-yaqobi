@@ -77,8 +77,7 @@ public sealed class AttendanceDataService
     {
         _perm.Require(Permission.EditData);
         await using var db = _dbf.Create();
-        db.StaffMembers.Attach(s);
-        db.Entry(s).State = EntityState.Modified;
+        db.TrackEdit(s);
         await db.SaveChangesAsync(ct);
     }
 
@@ -123,7 +122,7 @@ public sealed class AttendanceDataService
         r.DateKey = Shamsi.Key(r.DateShamsi);
         await using var db = _dbf.Create();
         if (r.Id == 0) db.Attendance.Add(r);
-        else { db.Attendance.Attach(r); db.Entry(r).State = EntityState.Modified; }
+        else db.TrackEdit(r);
         await db.SaveChangesAsync(ct);
     }
 
@@ -193,7 +192,7 @@ public sealed class AttendanceDataService
         s.DateKey = Shamsi.Key(s.DateShamsi);
         await using var db = _dbf.Create();
         if (s.Id == 0) db.StaffShortages.Add(s);
-        else { db.StaffShortages.Attach(s); db.Entry(s).State = EntityState.Modified; }
+        else db.TrackEdit(s);
         await db.SaveChangesAsync(ct);
     }
 }

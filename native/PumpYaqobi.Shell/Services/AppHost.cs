@@ -221,6 +221,12 @@ public sealed class AppHost
     /// </summary>
     public volatile bool Unlocked;
 
+    internal string? LedgerPathForSync(string accountId)
+    {
+        lock (_ledgerGate)
+            return string.Equals(LedgerAccountId, accountId, StringComparison.Ordinal) ? Db.DbPath : null;
+    }
+
     public bool UseLedgerOf(string? accountId)
     {
         var id = (accountId ?? "").Trim();
