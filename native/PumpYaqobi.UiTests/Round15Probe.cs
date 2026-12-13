@@ -100,8 +100,8 @@ internal static class Round15Probe
             var tag = dark ? "تیره" : "روشن";
             Check($"[{tag}] کلید و تم یکی‌اند", t.IsChecked == dark && vm.SelectedTheme.IsDark == dark, vm.SelectedTheme.Id);
             var pill = t.GetVisualDescendants().OfType<Border>().First(b => b.Name == "PART_Pill");
-            Check($"[{tag}] رنگ آبی کلید", pill.Background is Avalonia.Media.ISolidColorBrush blue
-                  && blue.Color == Avalonia.Media.Color.Parse("#21549B"));
+            Check($"[{tag}] رنگ کلید تم", pill.Background is Avalonia.Media.ISolidColorBrush brush
+                  && brush.Color == vm.SelectedTheme.Input);
             var side = t.GetVisualDescendants().OfType<Grid>().First(x => x.Classes.Contains(dark ? "nightside" : "dayside"));
             var other = t.GetVisualDescendants().OfType<Grid>().First(x => x.Classes.Contains(dark ? "dayside" : "nightside"));
             Check($"[{tag}] فقط روی «{tag}» دیده می‌شود", side.IsEffectivelyVisible && !other.IsEffectivelyVisible);
@@ -111,8 +111,8 @@ internal static class Round15Probe
             var text = side.GetVisualDescendants().OfType<TextBlock>().First(x => x.Classes.Contains("switchtext"));
             var knob = Screen(side.GetVisualDescendants().OfType<Border>().First(b => b.Classes.Contains("knob")));
             var tb = Screen(text);
-            Check($"[{tag}] نوشتهٔ «{text.Text}» سفید و کامل", text.Foreground is Avalonia.Media.ISolidColorBrush w
-                  && w.Color == Avalonia.Media.Colors.White && text.Bounds.Width >= text.DesiredSize.Width - 0.5, $"{text.Bounds.Width:0}/{text.DesiredSize.Width:0}");
+            Check($"[{tag}] نوشتهٔ «{text.Text}» خوانا و کامل", text.Foreground is Avalonia.Media.ISolidColorBrush w
+                  && w.Color == vm.SelectedTheme.Text && text.Bounds.Width >= text.DesiredSize.Width - 0.5, $"{text.Bounds.Width:0}/{text.DesiredSize.Width:0}");
             Check(dark ? "[تیره] گویِ ماه سمتِ چپ" : "[روشن] گویِ خورشید سمتِ راست",
                   dark ? knob.Right <= tb.Left + 0.5 : knob.Left >= tb.Right - 0.5, $"گوی {knob.Left:0}–{knob.Right:0} · نوشته {tb.Left:0}–{tb.Right:0}");
             var box = Screen(t);

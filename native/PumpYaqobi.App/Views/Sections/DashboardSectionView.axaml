@@ -147,8 +147,8 @@
             <Button x:Name="BellButton" Classes="dash-quick" Margin="0" Command="{Binding BellCommand}" ToolTip.Tip="هشدارها">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <Path Data="{StaticResource Icon.bell}" Stroke="{DynamicResource Pump.IconFg}" StrokeThickness="1.7" StrokeJoin="Round" StrokeLineCap="Round" Stretch="Uniform" Width="16" Height="16" VerticalAlignment="Center" />
-                <Border CornerRadius="9" MinWidth="20" Padding="5,0" Background="{DynamicResource Pump.Accent}">
-                  <TextBlock Text="{Binding BellCount}" Foreground="{DynamicResource Pump.OnAccent}" FontWeight="Bold" FontSize="12"
+                <Border CornerRadius="9" MinWidth="20" Padding="5,0" Background="{DynamicResource Pump.Danger}">
+                  <TextBlock Text="{Binding BellCount}" Foreground="White" FontWeight="Bold" FontSize="12"
                              HorizontalAlignment="Center" />
                 </Border>
               </StackPanel>
@@ -235,7 +235,7 @@
                              VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                   <Panel Grid.Row="0" Grid.Column="1" Width="32" Height="32">
                     <Border CornerRadius="8" Opacity="0.055"
-                            Background="{DynamicResource Pump.Text}" />
+                            Background="{Binding ColorKey, Converter={x:Static th:ResourceKeyToBrushConverter.Instance}}" />
                     <Path Data="{Binding GoSection, Converter={x:Static th:IconLookupConverter.Instance}}"
                           Stroke="{DynamicResource Pump.IconFg}"
                           StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
@@ -244,15 +244,15 @@
                   <!-- عددِ درشت -->
                   <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Value}" FontWeight="Bold" FontSize="23"
                              Margin="0,6,0,0" TextWrapping="Wrap"
-                             Foreground="{DynamicResource Pump.Text}" />
+                             Foreground="{Binding ColorKey, Converter={x:Static th:ResourceKeyToBrushConverter.Instance}, ConverterParameter=ink}" />
                   <!-- تغییر نسبت به دورهٔ پیش، و زیرنویس -->
                   <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Spacing="4" Margin="0,8,0,0">
                     <Panel HorizontalAlignment="Left" IsVisible="{Binding Delta, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                       <Border CornerRadius="5" Opacity="0.055"
-                              Background="{DynamicResource Pump.Text}" />
+                              Background="{Binding DeltaColorKey, Converter={x:Static th:ResourceKeyToBrushConverter.Instance}}" />
                       <TextBlock Text="{Binding Delta}" FontSize="11.5" FontWeight="SemiBold" Margin="8,3"
                                  TextWrapping="Wrap"
-                                 Foreground="{DynamicResource Pump.Text}" />
+                                 Foreground="{Binding DeltaColorKey, Converter={x:Static th:ResourceKeyToBrushConverter.Instance}, ConverterParameter=ink}" />
                     </Panel>
                     <TextBlock Text="{Binding Sub}" Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
                   </StackPanel>

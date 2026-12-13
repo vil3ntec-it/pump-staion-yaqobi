@@ -101,8 +101,8 @@ public class FormAlignTests
         Assert.Contains("Button.wside.day:pointerover /template/", css);
         Assert.Contains("Button.wside.night:pointerover /template/", css);
         //  ⚠️ رنگِ تازه‌ای به برنامه اضافه نشد: همان دو رنگِ سربرگِ شیفت.
-        Assert.Matches(@"Button\.wside\.day /template/[^>]+>\s*<Setter Property=""Background"" Value=""\{DynamicResource Pump\.HeadBand\}""", css);
-        Assert.Matches(@"Button\.wside\.night /template/[^>]+>\s*<Setter Property=""Background"" Value=""\{DynamicResource Pump\.Accent\}""", css);
+        Assert.Matches(@"Button\.wside\.day /template/[^>]+>\s*<Setter Property=""Background"" Value=""#f0952b""", css);
+        Assert.Matches(@"Button\.wside\.night /template/[^>]+>\s*<Setter Property=""Background"" Value=""#7c4dbe""", css);
 
         //  ⛔ و خودِ نما کلاسِ روز/شب را روی **هر دو** دکمه می‌گذارد.
         //  ⚠️ روی ‎form‎ شمرده می‌شود نه کلِ فایل: سربرگِ شیفت و دکمهٔ ذخیره
