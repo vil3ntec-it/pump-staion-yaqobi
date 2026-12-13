@@ -431,6 +431,32 @@ jobs:
           }
           Write-Host "SHA256SUMS.txt امضا شد ($($sig.Length) بایت)"
 
+      # Older desktop clients rank any EXE in their release as an installer.
+      - name: انتشار نسخهٔ قابل‌حمل با شمارهٔ نسخه
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: portable-v${{ steps.ver.outputs.version }}
+          name: نسخهٔ قابل‌حمل پمپ یعقوبی ${{ steps.ver.outputs.version }}
+          prerelease: true
+          make_latest: false
+          fail_on_unmatched_files: true
+          files: |
+            rel/PumpYaqobi-Portable.exe
+            rel/SHA256SUMS.txt
+            rel/SHA256SUMS.txt.sig
+      - name: لینک ثابت دانلود نسخهٔ فلش
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: portable-windows
+          name: پمپ یعقوبی برای فلش و کپی
+          prerelease: true
+          make_latest: false
+          fail_on_unmatched_files: true
+          files: |
+            rel/PumpYaqobi-Portable.exe
+            rel/version.txt
+            rel/SHA256SUMS.txt
+            rel/SHA256SUMS.txt.sig
       - name: انتشار
         uses: softprops/action-gh-release@v2
         with:
@@ -489,7 +515,7 @@ jobs:
             رسیده یا نه — اگر نرسیده باشد، ساکت نمی‌ماند.
 
             ---
-            برای اجرا از فلش، `PumpYaqobi-Portable.exe` را در یک پوشهٔ قابل‌نوشتن باز کنید. برای انتقال دفتر، پس از بستن برنامه پوشهٔ `PumpYaqobi-USB` را هم همراه فایل ببرید.
+            برای اجرا از فلش، [فایل قابل‌حمل](https://github.com/vil3ntec-it/pump-staion-yaqobi/releases/download/portable-windows/PumpYaqobi-Portable.exe) را در یک پوشهٔ قابل‌نوشتن باز کنید. برای انتقال دفتر، پس از بستن برنامه پوشهٔ `PumpYaqobi-USB` را هم همراه فایل ببرید.
 
             `PumpYaqobi-Windows.zip` (۶۴بیتی؛ `-x86` برای ۳۲بیتی) هم معمولاً هست، برای کسی
             که نصب نمی‌خواهد و ترجیح می‌دهد خودش جایی بازش کند. آن فایل بزرگ
@@ -506,7 +532,6 @@ jobs:
           #  فایلی که «راحتی» است نباید جلوی فایلی را که «محصول» است بگیرد.
           files: |
             rel/PumpYaqobi-Setup.exe
-            rel/PumpYaqobi-Portable.exe
             rel/PumpYaqobi-app-${{ steps.pack.outputs.baseId }}.zip
             rel/PumpYaqobi-app-${{ steps.pack.outputs.baseId86 }}.zip
             rel/version.txt
@@ -552,7 +577,6 @@ jobs:
           make_latest: false
           files: |
             rel/PumpYaqobi-Setup.exe
-            rel/PumpYaqobi-Portable.exe
             rel/PumpYaqobi-app-${{ steps.pack.outputs.baseId }}.zip
             rel/PumpYaqobi-app-${{ steps.pack.outputs.baseId86 }}.zip
             rel/version.txt
@@ -594,7 +618,6 @@ jobs:
             © VILL3N — همهٔ حقوق محفوظ است.
           files: |
             rel/PumpYaqobi-Setup.exe
-            rel/PumpYaqobi-Portable.exe
             rel/PumpYaqobi-app-${{ steps.pack.outputs.baseId }}.zip
             rel/PumpYaqobi-app-${{ steps.pack.outputs.baseId86 }}.zip
             rel/version.txt
@@ -616,7 +639,6 @@ jobs:
           make_latest: false
           files: |
             rel/PumpYaqobi-Setup.exe
-            rel/PumpYaqobi-Portable.exe
             rel/PumpYaqobi-app-${{ steps.pack.outputs.baseId }}.zip
             rel/PumpYaqobi-app-${{ steps.pack.outputs.baseId86 }}.zip
             rel/version.txt

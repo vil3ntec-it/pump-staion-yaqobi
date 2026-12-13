@@ -45,6 +45,7 @@ internal static class PortableLauncher
             {
                 WorkingDirectory = runtime, UseShellExecute = false
             };
+            start.EnvironmentVariables["PUMP_PORTABLE_FILENAME"] = Path.GetFileName(Assembly.GetExecutingAssembly().Location);
             using (var child = Process.Start(start))
             {
                 if (!probe) return 0;
