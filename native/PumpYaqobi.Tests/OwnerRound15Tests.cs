@@ -60,11 +60,7 @@ public class OwnerRound15Tests
 
     /// <summary>
     /// ══ تم: یک کلیدِ کپسولی برای هر دو (۱۴۰۵/۰۷/۱۵) ══
-    /// «کشویی است، که خیلی جا نگیرد» و بعد «هر دو توی یک کادر باشند»: نه
-    /// کشویی و نه دو دکمه — یک کلید که روی «روشن» نارنجی با خورشید است و روی
-    /// «تیره» بنفش با ماه. ⛔ هیچ قلمِ جدا-برای-هر-تمی روی نوشته و هیچ انتقالِ
-    /// رنگی (همان دو ریشهٔ «نوشته‌ها در دارک مود چپ‌چین می‌شوند» و عکسِ
-    /// نیمه‌کارهٔ ‎themeflip‎).
+    /// کلید خورشید و ماه برای هر دو حالت از قلم متن همان تم استفاده می‌کند.
     /// </summary>
     [Fact]
     public void Tem_YekKelideKapsuli_BaraHarDo()
@@ -81,7 +77,7 @@ public class OwnerRound15Tests
         styles = styles[..styles.IndexOf("Border#WarmLogo", StringComparison.Ordinal)];
         Assert.DoesNotContain("Transition", styles);
         foreach (var line in styles.Split('\n').Where(l => l.Contains("Property=\"Foreground\"")))
-            Assert.Contains("#FFFFFF", line);
+            Assert.Contains("{DynamicResource Pump.Text}", line);
 
         var vm = Read("PumpYaqobi.App", "ViewModels", "MainViewModel.cs");
         //  همان ‎SelectedTheme‎ — یک حقیقت، و «نادرست» یعنی برگشت به روشن
