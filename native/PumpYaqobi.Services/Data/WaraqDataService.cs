@@ -176,19 +176,20 @@ public sealed class WaraqDataService
         await db.SaveChangesAsync(ct);
     }
 
+    private static readonly HashSet<string> ShiftHeaderFields = new(StringComparer.Ordinal)
+    {
+        nameof(WaraqShift.WorkerName), nameof(WaraqShift.FabricDebt),
+        nameof(WaraqShift.FabricAvailable), nameof(WaraqShift.AvailableFromShift),
+        nameof(WaraqShift.PricePerLiter), nameof(WaraqShift.PricePerLiterDiesel),
+        nameof(WaraqShift.CashCount),
+    };
+
     public async Task SaveShiftAsync(WaraqShift s, CancellationToken ct = default)
     {
         _perm.Require(Permission.EditData);
         await using var db = _dbf.Create();
-        var row = await db.WaraqShifts.FirstOrDefaultAsync(x => x.Id == s.Id, ct);
-        if (row is null) return;
-        row.WorkerName = s.WorkerName;
-        row.FabricDebt = s.FabricDebt;
-        row.FabricAvailable = s.FabricAvailable;
-        row.AvailableFromShift = s.AvailableFromShift;
-        row.PricePerLiter = s.PricePerLiter;
-        row.PricePerLiterDiesel = s.PricePerLiterDiesel;
-        row.CashCount = s.CashCount;
+        if (!await db.WaraqShifts.AnyAsync(x => x.Id == s.Id, ct)) return;
+        db.TrackEdit(s, ShiftHeaderFields);
         await db.SaveChangesAsync(ct);
     }
 
