@@ -4,6 +4,10 @@ on:
   push:
     branches: ["main", "claude/animation-theme-settings-1iy2li", "claude/fuel-account-form-layout-vex73y", "claude/fabric-section-bug-9fof37", "claude/table-details-modal-sync-pfbnon"]
   workflow_dispatch:
+  workflow_run:
+    workflows: ["ساخت برنامهٔ نیتیو (ویندوز)"]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
@@ -11,11 +15,12 @@ permissions:
   id-token: write
 
 concurrency:
-  group: "pages"
+  group: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'success' && github.run_id || 'pages' }}
   cancel-in-progress: true
 
 jobs:
   deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -84,7 +89,9 @@ jobs:
                           if not chunk:
                               break
                           f.write(chunk)
-                  print('%s → %s (%d بایت)' % (assets[0]['name'], dest, os.path.getsize(dest)))
+                  size = os.path.getsize(dest)
+                  print('%s → %s (%d بایت)' % (assets[0]['name'], dest, size))
+                  return size > 0 and size == assets[0]['size']
               except Exception as e:
                   print('::warning::دانلود %s نشد (%s)' % (out, e))
                   if os.path.exists(dest):
@@ -106,6 +113,8 @@ jobs:
           # هست و `grab` تازه‌ترینِ هر پسوند را برمی‌دارد. از ۱۴۰۵/۰۷/۱۴ یک
           # نصاب است که ۳۲ و ۶۴بیتی هر دو داخلش‌اند.
           grab('desktop-latest', 'pumpyaqobi-setup.exe', 'PumpYaqobi-Setup.exe')
+          if not grab('portable-windows', 'pumpyaqobi-portable.exe', 'PumpYaqobi-Portable.exe'):
+              raise RuntimeError('Portable download is missing or incomplete')
           grab('desktop-latest', 'version.txt', 'exe-version.txt')
           # ⛔ زیپِ کنارِ همان برچسب **بستهٔ کوچکِ به‌روزرسانی** است، نه
           # برنامهٔ کامل. کنارِ سایت گذاشتنش یعنی کسی ۶ مگابایت می‌گیرد و
