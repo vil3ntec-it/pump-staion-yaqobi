@@ -93,15 +93,15 @@ public sealed partial class RetailRowViewModel : RowViewModel
 
     protected override void Apply()
     {
-        _e.DateShamsi = DateShamsi;
-        _e.Name = Name;
+        _e.DateShamsi = EditedText(_e.DateShamsi, DateShamsi);
+        _e.Name = EditedText(_e.Name, Name);
         _e.Fuel = Fuel;
         _e.Liters = Liters;
         _e.PricePerLiter = PricePerLiter;
         _e.ByMoney = ByMoney;
         _e.Bardagi = ManualBardagi;
         _e.Rasid = Rasid;
-        _e.Note = Note;
+        _e.Note = EditedText(_e.Note, Note);
     }
 
     protected override Task SaveAsync() => _owner.SaveEntityAsync(_e);

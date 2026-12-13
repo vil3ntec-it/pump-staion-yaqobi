@@ -115,9 +115,9 @@ public sealed partial class CompanyRowViewModel : RowViewModel, ILockedRow
 
     protected override void Apply()
     {
-        _r.DateShamsi = DateShamsi;
+        _r.DateShamsi = EditedText(_r.DateShamsi, DateShamsi);
         _r.DateKey = Shamsi.Key(DateShamsi);
-        _r.Name = Name;
+        _r.Name = EditedText(_r.Name, Name);
         _r.Kg = Kg;
         _r.Ton = Ton;
         _r.Usd = Usd;

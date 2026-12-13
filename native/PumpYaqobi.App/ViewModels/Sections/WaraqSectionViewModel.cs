@@ -218,8 +218,8 @@ public sealed partial class WaraqPumpViewModel : RowViewModel, IFlaggedRow
     protected override void Apply()
     {
         _p.Num = Num; _p.Fuel = Fuel; _p.Start = Start; _p.End = End; _p.TestLiters = Test;
-        _p.PricePerLiter = Price; _p.Debt = Debt; _p.Note = Note;
-        _p.Worker = Worker; _p.DateShamsi = PumpDate; _p.LowBase = LowBase;
+        _p.PricePerLiter = Price; _p.Debt = Debt; _p.Note = EditedText(_p.Note, Note);
+        _p.Worker = EditedText(_p.Worker, Worker); _p.DateShamsi = EditedText(_p.DateShamsi, PumpDate); _p.LowBase = LowBase;
     }
 
     protected override Task SaveAsync() => _owner.SavePumpAsync(_p);
@@ -444,7 +444,7 @@ public sealed partial class WaraqTxnViewModel : RowViewModel
 
     protected override void Apply()
     {
-        _t.Name = Name; _t.Liters = Liters; _t.Amount = Amount;
+        _t.Name = EditedText(_t.Name, Name); _t.Liters = Liters; _t.Amount = Amount;
         _t.Type = IsExpense ? WaraqTxnType.Expense : WaraqTxnType.Debt;
         _t.Fuel = Fuel;
         _t.Unit = IsMoney ? LedgerMode.Money : LedgerMode.Fuel;

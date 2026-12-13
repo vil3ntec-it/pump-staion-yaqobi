@@ -179,10 +179,10 @@ public sealed partial class AmanatRowViewModel : RowViewModel
 
     protected override void Apply()
     {
-        _r.DateShamsi = DateShamsi;
+        _r.DateShamsi = EditedText(_r.DateShamsi, DateShamsi);
         _r.DateKey = Shamsi.Key(DateShamsi);
-        _r.Name = Name;
-        _r.ToAccount = ToAccount;
+        _r.Name = EditedText(_r.Name, Name);
+        _r.ToAccount = EditedText(_r.ToAccount, ToAccount);
         _r.Liters = Liters == 0m ? null : Liters;
         _r.Taken = Taken == 0m ? null : Taken;
         _r.Days = Days;
@@ -190,7 +190,7 @@ public sealed partial class AmanatRowViewModel : RowViewModel
         _r.MyPct = MyPct;
         _r.Actual = Actual;
         _r.State = IsClosed ? AmanatRowState.Closed : AmanatRowState.Open;
-        _r.Note = Note;
+        _r.Note = EditedText(_r.Note, Note);
     }
 
     protected override Task SaveAsync() => _owner.SaveRowAsync(_r);

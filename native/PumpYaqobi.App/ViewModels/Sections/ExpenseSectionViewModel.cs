@@ -42,10 +42,10 @@ public sealed partial class ExpenseRowViewModel : RowViewModel
 
     protected override void Apply()
     {
-        _e.DateShamsi = DateShamsi;
-        _e.Title = Title;
+        _e.DateShamsi = EditedText(_e.DateShamsi, DateShamsi);
+        _e.Title = EditedText(_e.Title, Title);
         _e.Amount = Amount;
-        _e.Note = Note;
+        _e.Note = EditedText(_e.Note, Note);
     }
 
     protected override Task SaveAsync() => _owner.SaveEntityAsync(_e);

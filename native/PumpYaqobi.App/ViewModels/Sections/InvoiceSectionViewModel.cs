@@ -144,8 +144,8 @@ public sealed partial class InvoiceRowViewModel : RowViewModel
 
     protected override void Apply()
     {
-        _v.DateShamsi = DateShamsi; _v.CustomerName = Customer; _v.DebtAlias = DebtAlias;
-        _v.VehicleType = Vehicle; _v.Phone = Phone; _v.Fuel = Fuel;
+        _v.DateShamsi = EditedText(_v.DateShamsi, DateShamsi); _v.CustomerName = EditedText(_v.CustomerName, Customer); _v.DebtAlias = EditedText(_v.DebtAlias, DebtAlias);
+        _v.VehicleType = EditedText(_v.VehicleType, Vehicle); _v.Phone = EditedText(_v.Phone, Phone); _v.Fuel = Fuel;
         _v.PricePerLiter = Price; _v.Liters = Liters; _v.Amount = Amount;
     }
 

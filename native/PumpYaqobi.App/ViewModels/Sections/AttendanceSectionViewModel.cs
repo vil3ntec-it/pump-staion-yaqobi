@@ -68,7 +68,7 @@ public sealed partial class AttendanceRowViewModel : RowViewModel
 
     protected override void Apply()
     {
-        _r.DateShamsi = DateShamsi; _r.In = In; _r.Out = Out; _r.Note = Note;
+        _r.DateShamsi = EditedText(_r.DateShamsi, DateShamsi); _r.In = EditedText(_r.In, In); _r.Out = EditedText(_r.Out, Out); _r.Note = EditedText(_r.Note, Note);
     }
 
     protected override Task SaveAsync() => _owner.SaveRowAsync(_r);

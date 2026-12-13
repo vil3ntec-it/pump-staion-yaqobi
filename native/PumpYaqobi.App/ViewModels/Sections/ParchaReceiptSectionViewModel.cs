@@ -111,8 +111,8 @@ public sealed partial class ParchaReceiptRowViewModel : RowViewModel
 
     protected override void Apply()
     {
-        _e.DateShamsi = DateShamsi; _e.Account = Account; _e.Name = Name;
-        _e.Hawala = Hawala; _e.Liters = Liters; _e.PricePerLiter = PricePerLiter; _e.Rasid = Rasid;
+        _e.DateShamsi = EditedText(_e.DateShamsi, DateShamsi); _e.Account = EditedText(_e.Account, Account); _e.Name = EditedText(_e.Name, Name);
+        _e.Hawala = EditedText(_e.Hawala, Hawala); _e.Liters = Liters; _e.PricePerLiter = PricePerLiter; _e.Rasid = Rasid;
         _e.Fuel = Fuel;
     }
 

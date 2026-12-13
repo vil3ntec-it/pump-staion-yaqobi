@@ -78,6 +78,34 @@ public class SyncOpLogTests : IDisposable
     }
 
     [Fact]
+    public async Task CashboxAmountEditKeepsBlankCellsOutOfTheUpdate()
+    {
+        var host = new PumpYaqobi.App.Services.AppHost(_file);
+        host.Session.SignIn(UserRole.Admin, "test");
+        var entry = new SafeEntry { Amount = 100m, Note = null, DateShamsi = "1405/07/01" };
+        await host.SafeLedger.AddAsync(entry);
+        var section = new PumpYaqobi.App.ViewModels.Sections.SafeSectionViewModel(host);
+        var row = new PumpYaqobi.App.ViewModels.Sections.SafeRowViewModel(
+            Assert.Single(await host.SafeLedger.ListAsync(null)), section);
+        row.AmountText = "250";
+        await row.FlushAsync();
+
+        using var db = _dbf.Create();
+        var saved = Assert.Single(db.SafeEntries);
+        Assert.Null(saved.Note);
+        Assert.Equal(250m, saved.Amount);
+        var update = Assert.Single(db.SyncOps.Where(o => o.OpType == "update" && o.RowUid == saved.SyncUid));
+        using var fields = JsonDocument.Parse(update.FieldsJson);
+        Assert.Equal(new[] { "Amount" }, fields.RootElement.EnumerateObject().Select(p => p.Name));
+
+        row.Note = "receipt";
+        await row.FlushAsync();
+        row.Note = "";
+        await row.FlushAsync();
+        Assert.Equal("", (await host.SafeLedger.ListAsync(null)).Single().Note);
+    }
+
+    [Fact]
     public async Task DetachedEditorsSaveOnlyTheirOwnFields()
     {
         var session = new UserSession();

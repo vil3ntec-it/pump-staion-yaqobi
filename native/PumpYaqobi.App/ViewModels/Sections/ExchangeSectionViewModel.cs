@@ -129,8 +129,8 @@ public sealed partial class ExchangeRowViewModel : RowViewModel
 
     protected override void Apply()
     {
-        _e.DateShamsi = DateShamsi;
-        _e.Description = Description;
+        _e.DateShamsi = EditedText(_e.DateShamsi, DateShamsi);
+        _e.Description = EditedText(_e.Description, Description);
         _e.Amount = Amount;
         _e.Currency = Currency;
         _e.Rate = Rate;

@@ -103,14 +103,17 @@ public partial class ExcelGrid
     /// می‌شود، پس عوض شدنِ اندازه‌اش هم دیده می‌شود.
     private Border? _navBar;
 
-    private double BlindTop()
+    private Border? NavigationBar()
     {
-        if (_navBar is { } cached && cached.GetVisualRoot() is not null) return Blind(cached);
-        if (Page?.GetVisualRoot() is not Visual root) return 0;
-        _navBar = root.GetVisualDescendants().OfType<Border>()
-                      .FirstOrDefault(b => b.Name == "NavBar");
-        return _navBar is { } nb ? Blind(nb) : 0;
+        if (Page?.GetVisualRoot() is not Visual root) return null;
+        if (_navBar is { } cached && ReferenceEquals(cached.GetVisualRoot(), root)) return cached;
+        // The main window registers NavBar in its XAML name scope.
+        // Embedded hosts may put it in a different scope.
+        var named = root is Control host ? NameScope.GetNameScope(host)?.Find("NavBar") as Border : null;
+        return _navBar = named ?? root.GetVisualDescendants().OfType<Border>().FirstOrDefault(b => b.Name == "NavBar");
     }
+
+    private double BlindTop() => NavigationBar() is { } bar ? Blind(bar) : 0;
 
     /// <summary>
     /// ⛔ نوارِ **پنهان** جایی را کور نمی‌کند. صفحهٔ باز (تاریخچهٔ یک بخش، حسابِ
@@ -497,17 +500,14 @@ public partial class ExcelGrid
 
         var cell = this.GetVisualDescendants().OfType<DataGridCell>()
                        .FirstOrDefault(c => c.IsVisible && c.Bounds.Height > 0
-                                         && ReferenceEquals(ColumnOfCell(c), CurrentColumn)
                                          && c.DataContext is not null
-                                         && ReferenceEquals(c.DataContext, SelectedItem));
+                                         && ReferenceEquals(c.DataContext, SelectedItem)
+                                         && ReferenceEquals(ColumnOfCell(c), CurrentColumn));
         if (cell is null) return;
         if (cell.TranslatePoint(new Point(0, 0), page) is not { } at) return;
 
         // نوارِ بخش‌ها روی صفحه شناور است، پس بالای دید به اندازهٔ او کور است.
-        var blind = page.GetVisualRoot() is Visual root
-            ? root.GetVisualDescendants().OfType<Border>()
-                  .FirstOrDefault(b => b.Name == "NavBar")?.Bounds.Height ?? 0
-            : 0;
+        var blind = NavigationBar()?.Bounds.Height ?? 0;
 
         var top = at.Y;
         var bottom = at.Y + cell.Bounds.Height;
