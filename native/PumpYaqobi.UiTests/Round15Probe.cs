@@ -76,9 +76,7 @@ internal static class Round15Probe
     }
 
     // ══ ۱الف) یک کلیدِ کپسولی برای هر دو تم (عکسِ مرجعِ صاحب ریپو، ۱۴۰۵/۰۷/۱۵) ══
-    //  «هر دو توی یک کادر»: روی روشن ⇒ نارنجی، خورشید، گوی راست؛ روی تیره ⇒
-    //  بنفش، ماه، گوی چپ. زدنِ واقعیِ کلید هر دو سو را می‌رود، پهنا ثابت
-    //  می‌ماند (سربرگ جابه‌جا نمی‌شود) و نوشته کامل جا می‌شود.
+    // هر دو حالت آبی‌اند. خورشید و ماه، نوشته و جای گوی، حالت را مشخص می‌کنند.
     private static void Switch(Window win, MainViewModel vm, string shots)
     {
         var sw = win.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>()
@@ -102,8 +100,8 @@ internal static class Round15Probe
             var tag = dark ? "تیره" : "روشن";
             Check($"[{tag}] کلید و تم یکی‌اند", t.IsChecked == dark && vm.SelectedTheme.IsDark == dark, vm.SelectedTheme.Id);
             var pill = t.GetVisualDescendants().OfType<Border>().First(b => b.Name == "PART_Pill");
-            Check($"[{tag}] رنگِ کپسول: {(dark ? "بنفش" : "نارنجی")}", pill.Background is Avalonia.Media.LinearGradientBrush g
-                  && g.GradientStops.Any(x => x.Color == Avalonia.Media.Color.Parse(dark ? "#7C3AED" : "#FFC107")));
+            Check($"[{tag}] رنگ آبی کلید", pill.Background is Avalonia.Media.ISolidColorBrush blue
+                  && blue.Color == Avalonia.Media.Color.Parse("#21549B"));
             var side = t.GetVisualDescendants().OfType<Grid>().First(x => x.Classes.Contains(dark ? "nightside" : "dayside"));
             var other = t.GetVisualDescendants().OfType<Grid>().First(x => x.Classes.Contains(dark ? "dayside" : "nightside"));
             Check($"[{tag}] فقط روی «{tag}» دیده می‌شود", side.IsEffectivelyVisible && !other.IsEffectivelyVisible);
