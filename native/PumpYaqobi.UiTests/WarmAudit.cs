@@ -147,7 +147,7 @@ internal static class WarmAudit
         var splashWarmed = vm.Warm.Warmed;
 
         // ── بقیه پشتِ صفحهٔ قفل، همان چند ثانیه‌ای که کاربر رمز می‌زند ──────
-        var target = vm.Warm.PreloadHiddenPages ? all.Count : 1;
+        var target = vm.Warm.PreloadAllPages ? all.Count : 4;
         var sw2 = Stopwatch.StartNew();
         while (sw2.ElapsedMilliseconds < 120_000)
         {

@@ -39,7 +39,7 @@ namespace PumpYaqobi.App.Services;
 public sealed class WarmUp
 {
     /// <summary>Preload optional hidden pages only when the process has CPU and memory headroom.</summary>
-    public bool PreloadHiddenPages { get; } = Environment.Is64BitProcess
+    public bool PreloadAllPages { get; } = Environment.Is64BitProcess
         && Environment.ProcessorCount > 2
         && GC.GetGCMemoryInfo().TotalAvailableMemoryBytes > 4L * 1024 * 1024 * 1024;
 

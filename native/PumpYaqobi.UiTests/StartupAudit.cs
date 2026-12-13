@@ -67,7 +67,7 @@ internal static class StartupAudit
         Mark("بقیهٔ صفحه‌ها پشتِ صفحهٔ قفل (کاربر رمز می‌زند)", () =>
         {
             var t = DateTime.UtcNow + TimeSpan.FromSeconds(120);
-            var target = vm.Warm.PreloadHiddenPages ? pages.Count : 1;
+            var target = vm.Warm.PreloadAllPages ? pages.Count : 4;
             while (DateTime.UtcNow < t && vm.Warm.Warmed < target)
             { Dispatcher.UIThread.RunJobs(); win.UpdateLayout(); Thread.Sleep(1); }
             Console.WriteLine($"   ({vm.Warm.Warmed} صفحه گرم)");
