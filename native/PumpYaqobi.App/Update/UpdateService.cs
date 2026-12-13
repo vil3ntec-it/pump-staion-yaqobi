@@ -170,12 +170,15 @@ public sealed class UpdateService
     /// مخزن باید در کلِ برنامه **یک جا** نوشته شود (آزمونِ
     /// ‎TheUpdateServiceItselfKeepsTheAddressPrivate‎ همین را قفل کرده).
     /// </summary>
-    private static string FileUrl(string feed, string name)
+    internal static string PortableFileUrl(string version, string name) =>
+        FileUrl(FeedUrl, name, "portable-v" + Uri.EscapeDataString(version));
+
+    private static string FileUrl(string feed, string name, string tag = RollingTag)
     {
         var parts = new Uri(feed).AbsolutePath
             .Split('/', StringSplitOptions.RemoveEmptyEntries);   // repos/<owner>/<repo>/releases/latest
         return "https://github.com/" + parts[1] + "/" + parts[2]
-             + "/releases/download/" + RollingTag + "/" + name;
+             + "/releases/download/" + tag + "/" + name;
     }
 
 

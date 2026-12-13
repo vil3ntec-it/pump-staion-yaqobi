@@ -35,9 +35,11 @@ public static class PortableUpdate
                 uri.Segments.Last().Equals(FileName, StringComparison.OrdinalIgnoreCase)) return info;
             return info with { Available = false, DownloadUrl = null, Problem = "بستهٔ قابل‌حملِ این نسخهٔ آزمایشی برای این حساب عرضه نشده است." };
         }
-        var tag = "portable-v" + Uri.EscapeDataString(info.LatestVersion);
-        var release = "https://github.com/vil3ntec-it/pump-staion-yaqobi/releases/download/" + tag + "/";
-        return info with { DownloadUrl = release + FileName, SumsUrl = release + "SHA256SUMS.txt", SizeBytes = 0, IsSmallPackage = false };
+        return info with {
+            DownloadUrl = UpdateService.PortableFileUrl(info.LatestVersion, FileName),
+            SumsUrl = UpdateService.PortableFileUrl(info.LatestVersion, "SHA256SUMS.txt"),
+            SizeBytes = 0, IsSmallPackage = false
+        };
     }
 
     internal static bool Apply(FileStream verified, string launcher, string? targetVersion, Action<ProcessStartInfo> start)
