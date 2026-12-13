@@ -51,6 +51,33 @@ public class SyncOpLogTests : IDisposable
     // ── ۱) هر نوشتن یک op ──────────────────────────────────────────────
 
     [Fact]
+    public async Task NoteDraftKeepsSubmissionOrderAcrossSendAndLedgerSwitch()
+    {
+        using var other = new SyncOpLogTests();
+        var notes = new SectionNoteService(_dbf);
+        var writes = Enumerable.Range(1, 12).Select(i => notes.SaveDraftAsync("safe", $"v{i}")).ToList();
+        var submitted = notes.SendAsync("safe", "v12", "1405/07/01");
+        var next = notes.SaveDraftAsync("safe", "next draft");
+        _dbf.SwitchTo(other._file);
+        await notes.SaveDraftAsync("safe", "other account");
+
+        await Task.WhenAll(writes.Append(next));
+        Assert.Equal("v12", (await submitted)!.Text);
+        Assert.Equal("other account", await notes.GetDraftAsync("safe"));
+        Assert.Empty(await notes.ListAsync("safe"));
+        _dbf.SwitchTo(_file);
+        Assert.Equal("next draft", await notes.GetDraftAsync("safe"));
+        Assert.Equal("v12", Assert.Single(await notes.ListAsync("safe")).Text);
+
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            notes.SaveDraftAsync("safe", "cancelled", cancelled.Token));
+        await notes.SaveDraftAsync("safe", "retry");
+        Assert.Equal("retry", await notes.GetDraftAsync("safe"));
+    }
+
+    [Fact]
     public async Task DetachedEditorsSaveOnlyTheirOwnFields()
     {
         var session = new UserSession();

@@ -213,6 +213,7 @@ public sealed partial class MainViewModel
     /// </summary>
     /// <summary>نسخهٔ داده‌ای که نوار با آن حساب شده — تا با هر جابه‌جایی از نو نخواند.</summary>
     private long _bannerVersion = -1;
+    private int _bannerLedger = -1;
 
     public async Task RefreshBannerAsync()
     {
@@ -220,7 +221,6 @@ public sealed partial class MainViewModel
         //  همان لحظه از نو بخواند (‎BannerPref‎)
         if (!Services.BannerPref.Show) return;
         var host = AppHost.Current;
-        var calc = new DashboardService();
 
         // ⚠️ سنجشِ «پنج سال داده»: این تابع با هر بار عوض کردنِ بخش همهٔ
         // ردیف‌های شرکت‌ها و همهٔ گزارش‌های پارچه را می‌خواند — یک ثانیه روی
@@ -228,47 +228,67 @@ public sealed partial class MainViewModel
         // نشده، عددها همان‌اند.
         // ⚠️ روز هم بخشی از کلید است: «مفادِ امروز» و «مصارفِ امروز» با نیمه‌شب
         // عوض می‌شوند بی آن‌که چیزی ذخیره شده باشد (چک‌لیستِ تحویل، بندِ ۶۲).
-        var version = PumpYaqobi.Services.Data.DataVersion.Current * 100000L + AppClock.Now.DayOfYear;
-        if (version == _bannerVersion) return;
+        var version = PumpYaqobi.Persistence.PumpDbContext.FinancialSummaryVersion * 100000L + AppClock.Now.DayOfYear;
+        var ledger = Services.LedgerGen.Current;
+        if (version == _bannerVersion && ledger == _bannerLedger) return;
         _bannerVersion = version;
+        _bannerLedger = ledger;
 
         // ۱) الباقیِ شرکت‌های تیل
-        var companies = await host.Companies.ListAsync();
-        var compAlbaqi = companies.Sum(c => host.Company.Summarize(c, c.Rows).AlbaqiAfn);
+        // SQLite executes its async reads synchronously. Keep the rollups off the
+        // input dispatcher and publish all four values together on the caller's context.
+        (decimal compAlbaqi, decimal debt, decimal profit, decimal expToday) totals;
+        try
+        {
+            totals = await Task.Run(async () =>
+            {
+                var companies = await host.Companies.ListAsync();
+                var compAlbaqi = companies.Sum(c => host.Company.Summarize(c, c.Rows).AlbaqiAfn);
 
-        // ۲) قرضِ کلِ قرض‌داران
-        //
-        // ⚠️ این‌جا پیش از این **همهٔ ردیف‌های همهٔ حساب‌ها** خوانده می‌شد — و
-        // چون نوارِ بالا با هر بار عوض کردنِ بخش تازه می‌شود، همان هزینه به
-        // ازای هر جابه‌جایی تکرار می‌گشت. سنجشِ کارایی همین را نشان داد:
-        // باز کردنِ هر بخش، حتی سبک‌ترینشان، شش ثانیهٔ ثابت.
-        //
-        // ‎CardAccountsAsync‎ همان جمع‌ها را از خودِ دیتابیس می‌گیرد (با همان
-        // خوددرمانیِ ردیف، داخلِ کوئری) و هیچ ردیفی نمی‌خواند.
-        var accounts = await host.Debtors.CardAccountsAsync();
-        decimal debt = 0;
-        foreach (var list in accounts.Values) debt += host.Debt.SumTotals(list).All.Albaqi;
+                // ۲) قرضِ کلِ قرض‌داران
+                //
+                // ⚠️ این‌جا پیش از این **همهٔ ردیف‌های همهٔ حساب‌ها** خوانده می‌شد — و
+                // چون نوارِ بالا با هر بار عوض کردنِ بخش تازه می‌شود، همان هزینه به
+                // ازای هر جابه‌جایی تکرار می‌گشت. سنجشِ کارایی همین را نشان داد:
+                // باز کردنِ هر بخش، حتی سبک‌ترینشان، شش ثانیهٔ ثابت.
+                //
+                // ‎CardAccountsAsync‎ همان جمع‌ها را از خودِ دیتابیس می‌گیرد (با همان
+                // خوددرمانیِ ردیف، داخلِ کوئری) و هیچ ردیفی نمی‌خواند.
+                var accounts = await host.Debtors.CardAccountsAsync();
+                decimal debt = 0;
+                foreach (var list in accounts.Values) debt += host.Debt.SumTotals(list).All.Albaqi;
 
-        // ۳) مفادِ امروز — ⛔ از ۱۴۰۵/۰۷/۲۰ همان قاعدهٔ «مفاد و ضرر»: پولِ لیترِ
-        //    فروخته‌شدهٔ ورقِ امروز، پطرول و دیزل هر دو (نه فایدهٔ پارچه). فقط همان
-        //    چهار ستونِ امروز خوانده می‌شود، نه همهٔ پارچه‌ها.
-        var tk = Shamsi.Key(Shamsi.Today());
-        var profit = (await host.WaraqData.SalesLinesAsync((tk, tk))).Sum(l => l.PetrolMoney + l.DieselMoney);
+                // ۳) مفادِ امروز — ⛔ از ۱۴۰۵/۰۷/۲۰ همان قاعدهٔ «مفاد و ضرر»: پولِ لیترِ
+                //    فروخته‌شدهٔ ورقِ امروز، پطرول و دیزل هر دو (نه فایدهٔ پارچه). فقط همان
+                //    چهار ستونِ امروز خوانده می‌شود، نه همهٔ پارچه‌ها.
+                var tk = Shamsi.Key(Shamsi.Today());
+                var profit = (await host.WaraqData.SalesLinesAsync((tk, tk))).Sum(l => l.PetrolMoney + l.DieselMoney);
 
-        // ۴) مصارفِ امروز — فقط ماهِ جاری، نه همهٔ مصارفِ تاریخ. «امروز» همیشه
-        //    داخلِ همین ماه است، پس عدد همان است و خواندن هزار برابر کمتر.
-        var expToday = calc.ExpQuick(await host.ExpenseLedger.ListAsync(Shamsi.ThisMonth())).Day;
+                // ۴) مصارفِ امروز — فقط ماهِ جاری، نه همهٔ مصارفِ تاریخ. «امروز» همیشه
+                //    داخلِ همین ماه است، پس عدد همان است و خواندن هزار برابر کمتر.
+                var expToday = new DashboardService().ExpQuick(await host.ExpenseLedger.ListAsync(Shamsi.ThisMonth())).Day;
+                return (compAlbaqi, debt, profit, expToday);
+            });
+        }
+        catch
+        {
+            if (_bannerVersion == version && _bannerLedger == ledger) _bannerVersion = -1;
+            throw;
+        }
+
+        if (ledger != Services.LedgerGen.Current || version != _bannerVersion
+            || _bannerLedger != ledger || !Services.BannerPref.Show) return;
 
         string M(decimal v) => Shamsi.Money(Math.Round(v, 0, MidpointRounding.AwayFromZero)) + " افغانی";
-        Banner[0].Value = M(compAlbaqi);
-        Banner[1].Value = M(debt);
+        Banner[0].Value = M(totals.compAlbaqi);
+        Banner[1].Value = M(totals.debt);
         //  ⛔ «مفاد و ضرر هم یک نوع اس تو صفحهٔ اصلی است و دیده نمیشه» —
         //  جملهٔ خودِ صاحب ریپو دربارهٔ پلنِ استاندارد. عدد **حساب می‌شود**
         //  (چون بقیهٔ برنامه به آن نیاز دارد) ولی روی نوار «•••» می‌نشیند.
-        _bannerProfit = Entitlements.Allows(Entitlements.Profit) ? M(profit) : "•••";
+        _bannerProfit = Entitlements.Allows(Entitlements.Profit) ? M(totals.profit) : "•••";
         //  ⛔ رمزِ «مفاد/ضرر» این‌جا هم (۱۴۰۵/۰۷/۱۶) — ‎ProfitVeil‎ تنها جای تصمیم
         Banner[2].Value = ProfitVeil.Show(_bannerProfit);
-        Banner[3].Value = M(expToday);
+        Banner[3].Value = M(totals.expToday);
     }
 
     /// <summary>
