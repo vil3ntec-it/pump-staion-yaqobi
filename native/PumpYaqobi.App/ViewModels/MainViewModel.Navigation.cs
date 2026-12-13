@@ -166,7 +166,7 @@ public sealed partial class MainViewModel
             // «قرض‌های کهنه» جلویش می‌ماند.
             s.OpenSub = null;
             await s.OnActivatedAsync();
-            QueueBannerRefresh();
+            await QueueBannerRefreshAsync();
             return;
         }
         if (Current is not null)
@@ -198,7 +198,7 @@ public sealed partial class MainViewModel
         if (!(fresh && s.ActivationRepeatsLoad) && !s.ActivationCanBeSkipped)
             await s.OnActivatedAsync();
         s.MarkActivationSeen();
-        QueueBannerRefresh();
+        await QueueBannerRefreshAsync();
     }
 
     /// <summary>

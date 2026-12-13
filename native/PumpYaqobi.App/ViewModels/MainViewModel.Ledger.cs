@@ -185,11 +185,14 @@ public sealed partial class MainViewModel
     /// در جریان است بقیه فقط «یک‌بارِ دیگر» را علامت می‌زنند و در پایان همان
     /// یک‌بار اجرا می‌شود — پس عددِ آخر همیشه عددِ درست است.
     /// </summary>
-    public void QueueBannerRefresh()
+    public void QueueBannerRefresh() => _ = QueueBannerRefreshAsync();
+
+    private Task _bannerWork = Task.CompletedTask;
+    private Task QueueBannerRefreshAsync()
     {
-        if (_bannerBusy) { _bannerAgain = true; return; }
+        if (_bannerBusy) { _bannerAgain = true; return _bannerWork; }
         _bannerBusy = true;
-        _ = RunAsync();
+        return _bannerWork = RunAsync();
 
         async Task RunAsync()
         {
@@ -228,7 +231,7 @@ public sealed partial class MainViewModel
         // نشده، عددها همان‌اند.
         // ⚠️ روز هم بخشی از کلید است: «مفادِ امروز» و «مصارفِ امروز» با نیمه‌شب
         // عوض می‌شوند بی آن‌که چیزی ذخیره شده باشد (چک‌لیستِ تحویل، بندِ ۶۲).
-        var version = PumpYaqobi.Persistence.PumpDbContext.FinancialSummaryVersion * 100000L + AppClock.Now.DayOfYear;
+        var version = PumpYaqobi.Services.Data.DataVersion.FinancialSummary * 100000L + AppClock.Now.DayOfYear;
         var ledger = Services.LedgerGen.Current;
         if (version == _bannerVersion && ledger == _bannerLedger) return;
         _bannerVersion = version;
