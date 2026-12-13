@@ -299,6 +299,19 @@ internal static class Round14Probe
 
     internal static void Pump(Window w) { for (var i = 0; i < 8; i++) { Dispatcher.UIThread.RunJobs(); w.UpdateLayout(); } }
     internal static void Settle(Window w) { for (var i = 0; i < 40; i++) { Pump(w); Thread.Sleep(5); } }
+    internal static void WaitForCommand(Window window, Task command)
+    {
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        while (!command.IsCompleted && elapsed.Elapsed < TimeSpan.FromSeconds(30))
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Thread.Sleep(1);
+        }
+        if (!command.IsCompleted) throw new TimeoutException("UI command did not complete in 30 seconds.");
+        command.GetAwaiter().GetResult();
+    }
+
     internal static void Wait(Window w, Task t)
     {
         for (var i = 0; i < 600 && !t.IsCompleted; i++) { Pump(w); Thread.Sleep(2); }

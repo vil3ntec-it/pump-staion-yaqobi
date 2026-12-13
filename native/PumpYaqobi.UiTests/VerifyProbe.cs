@@ -74,7 +74,7 @@ internal static class VerifyProbe
         Console.WriteLine("── ۱) رسیدِ سربرگِ قرض‌دار در اولین ردیفِ خالی می‌نشیند");
         var debt = (DebtSectionViewModel)vm.Sections.First(s => s.Id == "debt");
         Wait(win, vm.GoAsync(debt)); Wait(win, debt.RefreshAsync());
-        debt.OpenCommand.Execute(debt.Cards.First()); Pump(win);
+        Round14Probe.WaitForCommand(win, debt.OpenCommand.ExecuteAsync(debt.Cards.First())); Pump(win);
         var acct = debt.Person!.Current!;
         var before = acct.Rows.Count;
         Wait(win, acct.AddRowsAsync(3)); Pump(win);
@@ -344,7 +344,7 @@ internal static class VerifyProbe
             if (again is null) Check("همان قرض‌دار پیدا شد", false);
             else
             {
-                debt.OpenCommand.Execute(again); Pump(win);
+                Round14Probe.WaitForCommand(win, debt.OpenCommand.ExecuteAsync(again)); Pump(win);
                 var rows = debt.Person!.Accounts.SelectMany(a => a.Rows).ToList();
                 var hit = rows.FirstOrDefault(r => r.Entity.InvoiceId == inv.Id);
                 Check("ردیفِ رسیدِ همان فاکتور در حسابش نشست", hit is not null,
@@ -426,19 +426,9 @@ internal static class VerifyProbe
             for (var i = 0; i < 60; i++) Pump(win);          // عکس روی نخِ دیگر باز می‌شود
 
             Check("صفحهٔ پروفایل باز شد", vm.Content == account);
-            //  ⚠️ «این آدمک‌ها هم باشند» — و از ۱۴۰۵/۰۶/۲۹ **برداری**‌اند
-            //  («باسازی کن… با رنگ و تمِ خودِ برنامه… با کیفیتِ خیلی بالا»).
-            //  پس به‌جای اندازهٔ بیت‌مپ، خودِ نقشه را در درخت می‌سنجیم.
-            //  سنجهٔ کاملش `loginart` است.
-            var artwork = win.GetVisualDescendants()
-                             .OfType<PumpYaqobi.App.Controls.LoginArt>()
-                             .FirstOrDefault(a => a.IsEffectivelyVisible);
-            var vector = artwork?.GetVisualDescendants().OfType<Image>()
-                                 .FirstOrDefault()?.Source as Avalonia.Svg.Skia.SvgImage;
-            Check("آدمک‌های برداری آمدند و کشیده شدند",
-                  artwork is not null && artwork.Bounds.Width > 100 && vector is not null,
-                  artwork is null ? "نیامد"
-                  : $"{artwork.Bounds.Width:0}×{artwork.Bounds.Height:0} · {(vector is null ? "بی نقشه" : "SVG")}");
+            var mark = win.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>()
+                          .FirstOrDefault(p => p.Name == "LoginMark" && p.IsEffectivelyVisible);
+            Check("نشان برداری صفحهٔ ورود دیده می‌شود", mark?.Data is not null && mark.Bounds.Width > 0);
             //  ⚠️ «این صفحهٔ لاگین اولویت باشد و تمامِ صفحه همین را نشان بدهد
             //  برای کسانی که حساب ندارند» — پس تا گامِ سه، خودِ پروفایل دیده
             //  نمی‌شود.

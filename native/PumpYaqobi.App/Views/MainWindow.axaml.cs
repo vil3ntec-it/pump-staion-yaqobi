@@ -121,7 +121,19 @@ public partial class MainWindow : Window
             if (_closing) { vm.HurryExit(); return; }
             _closing = true;
             try { Controls.ExcelGrid.CommitFocused(this); } catch { }
-            try { await vm.FlushEverythingAsync(); } catch { }
+            ExitSaving.IsVisible = true;
+            // The native close must return with Cancel before Close() can be issued again.
+            await Task.Yield();
+            var pending = 1;
+            try { pending = await vm.FlushEverythingAsync(); }
+            catch (Exception ex) { Services.SaveGuard.ReportFailure(ex.Message); }
+            finally { ExitSaving.IsVisible = false; }
+            if (pending > 0)
+            {
+                vm.ResetExitRequest();
+                _closing = false;
+                return;
+            }
             try { await vm.OfferBackupBeforeExitAsync(); } catch { }
             try { await vm.SendToServerBeforeExitAsync(); } catch { }
             _flushed = true;

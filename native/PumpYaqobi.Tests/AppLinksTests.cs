@@ -333,14 +333,14 @@ public class AppLinksTests
         //  آورد. آن‌چه **عوض نشد** خودِ قاعده است: هیچ کادرِ سفیدِ
         //  سفت‌وسختی دورِ نقشه نیست و بومش شفاف می‌ماند.
         var xaml = Read("PumpYaqobi.App", "Views", "Sections", "AccountSectionView.axaml");
-        Assert.Contains("<c:LoginArt", xaml);
+        Assert.Contains("Name=\"LoginMark\"", xaml);
         Assert.DoesNotContain("<Image Source=\"{Binding LoginArt}\"", xaml);
         Assert.DoesNotContain("#f4eefd", xaml);
         //  ⚠️ از ۱۴۰۵/۰۷/۰۵ نقشه دیگر کنارِ فرم نیست: فرم وسطِ صفحه است و
         //  نقشه تزئینِ خودِ آسمان، کم‌رنگ و گوشهٔ پایین. پس پس‌زمینه‌اش
         //  `Login.Sky` است، نه `Login.Grad`ِ پنلِ برندِ برداشته‌شده.
         Assert.Contains("Background=\"{StaticResource Login.Sky}\"", xaml);
-        Assert.Contains("<c:LoginArt Width=", xaml);
+        Assert.DoesNotContain("<c:LoginArt", xaml);
     }
 
     /// <summary>
@@ -458,17 +458,14 @@ public class AppLinksTests
         var xaml = Read("PumpYaqobi.App", "Views", "Sections", "AccountSectionView.axaml");
         var palette = new[]
         {
-            "#070b1e", "#14225c", "#2d1b69",    // آسمانِ شب
-            "#3f8cff", "#6c5ce7", "#a855f7",    // گرادیانِ تاکید
-            "#101935",                          // نوشتهٔ تیره
-            "#5a6a8c", "#8d9ab5",               // متن و کم‌رنگ
-            "#f0f5ff", "#dbe5f7",               // کادرِ تایپ و خطش
+            "#F9FBFF", "#F1F6FF", "#C9DBFA", "#112C51", "#354F73", "#4C6180", "#B9CAE3",
         };
         foreach (var hex in palette) Assert.Contains(hex, xaml);
+        Assert.Contains("<SolidColorBrush x:Key=\"Login.Ink\" Color=\"#2563EB\"", xaml);
 
         //  کارتِ شیشه‌ای با گوشهٔ ۳۰ و سایهٔ عمیق
         Assert.Contains("CornerRadius=\"30\"", xaml);
-        Assert.Contains("0 40 90 0 #66050a24", xaml);
+        Assert.DoesNotContain("0 40 90 0 #66050a24", xaml);
 
         //  ⛔ و هیچ‌کدام در **صفحهٔ پروفایل** نیست: آن‌جا تمِ خودِ برنامه است
         var profile = xaml[xaml.IndexOf("👤 خودِ پروفایل", StringComparison.Ordinal)..];
@@ -540,7 +537,7 @@ public class AppLinksTests
 
         //  ۳) ⛔ ظاهرِ تازه: آسمانِ شب و کارتِ شیشه‌ای، نه کارتِ سفیدِ دوپنلی
         Assert.Contains("{StaticResource Login.Sky}", login);
-        Assert.Contains("{StaticResource Login.Grad}", login);
+        Assert.Contains("{StaticResource Login.Ink}", login);
 
         //  برچسبِ بالای هر کادرِ گامِ حساب — این یکی از ریمیکِ قبلی ماند
         foreach (var label in new[] { "نامِ شما", "ایمیل", "رمز", "تکرارِ رمز" })

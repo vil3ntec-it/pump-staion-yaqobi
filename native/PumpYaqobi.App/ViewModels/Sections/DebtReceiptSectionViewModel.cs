@@ -264,6 +264,7 @@ public sealed partial class DebtReceiptSectionViewModel : SectionViewModel
     /// پس از برگشتن، فهرست تا بستنِ برنامه کهنه می‌ماند. با ترمزِ ‎Version‎.
     /// </summary>
     public override bool ActivationOnlyReadsDb => true;
+    public override bool ActivationRepeatsLoad => true;
 
     public override Task OnActivatedAsync() => IsLoaded ? LoadAsync() : Task.CompletedTask;
 

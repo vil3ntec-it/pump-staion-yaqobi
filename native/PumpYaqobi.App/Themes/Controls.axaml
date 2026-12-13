@@ -14,10 +14,7 @@
         <Ellipse Classes="monthdot" IsVisible="{Binding Dot}" VerticalAlignment="Center" />
       </StackPanel>
     </DataTemplate>
-    <!-- فونتِ برنامه + پشتیبانِ ایموجیِ سیستم. Vazirmatn ایموجی ندارد؛ روی
-         ویندوز «Segoe UI Emoji» و روی لینوکس «Noto Color Emoji» جایش را پر
-         می‌کنند، وگرنه نشانه‌ها (⛽ 🟤 💵) خالی دیده می‌شوند. -->
-    <FontFamily x:Key="Pump.Font">avares://PumpYaqobi/Assets/Vazirmatn.ttf#Vazirmatn, Segoe UI Emoji, Noto Color Emoji, Apple Color Emoji</FontFamily>
+    <FontFamily x:Key="Pump.Font">avares://PumpYaqobi/Assets/PumpOffice.ttf#Pump Office, Segoe UI</FontFamily>
   </Styles.Resources>
   <!-- ══ سبکِ مشترکِ برنامه ═══════════════════════════════════════════════
        همه‌چیز از {DynamicResource Pump.*} رنگ می‌گیرد، پس تعویضِ تم آنی است.
@@ -110,7 +107,7 @@
   <Style Selector="TextBlock.num2">
     <Setter Property="FontSize" Value="18" />
     <Setter Property="FontWeight" Value="Bold" />
-    <Setter Property="Foreground" Value="{DynamicResource Pump.Ink.Info}" />
+    <Setter Property="Foreground" Value="{DynamicResource Pump.Text}" />
   </Style>
 
   <!-- ══ کارت — ‎.card‎ نسخهٔ وب ══
@@ -389,16 +386,18 @@
     <Setter Property="BorderBrush" Value="{DynamicResource Pump.Accent}" />
     <Setter Property="BorderThickness" Value="2" />
   </Style>
-  <!-- نشانِ گردِ پشتِ آیکونِ بخش در نوار (زمینه از ‎IconColorConverter‎، پارامترِ badge) -->
   <Style Selector="Border.icon-badge">
-    <Setter Property="Width" Value="27" />
-    <Setter Property="Height" Value="27" />
-    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="24" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="Border.icon-badge > Path">
+  <Style Selector="Path.section-icon">
+    <Setter Property="Stroke" Value="{DynamicResource Pump.IconFg}" />
     <Setter Property="HorizontalAlignment" Value="Center" />
     <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.nav.active Path.section-icon">
+    <Setter Property="Stroke" Value="{DynamicResource Pump.NavActiveFg}" />
   </Style>
 
   <!-- ══ دکمه‌های «یکی از چند تا» — همان رادیوییِ سایت ═══════════════════════
@@ -494,12 +493,12 @@
   <Style Selector="Button.pill-btn">
     <Setter Property="CornerRadius" Value="999" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="Background" Value="{DynamicResource Pump.Danger}" />
-    <Setter Property="Foreground" Value="White" />
+    <Setter Property="Background" Value="{DynamicResource Pump.Accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource Pump.OnAccent}" />
   </Style>
   <Style Selector="Button.pill-btn /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource Pump.Danger}" />
-    <Setter Property="TextBlock.Foreground" Value="White" />
+    <Setter Property="Background" Value="{DynamicResource Pump.Accent}" />
+    <Setter Property="TextBlock.Foreground" Value="{DynamicResource Pump.OnAccent}" />
   </Style>
   <!-- ══ دکمه‌های گردِ سربرگ (۱۴۰۵/۰۷/۲۲) — خواستهٔ صاحب ریپو: «همه را دایره‌ای کن و آیکون
        بساز، دقیق که دیده شود.» نام هر کدام در ‎ToolTip‎ است؛ رنگ‌ها همان کپسول‌های پیشین. -->
@@ -522,11 +521,24 @@
     <Setter Property="Width" Value="22" />
     <Setter Property="Height" Value="22" />
     <Setter Property="Stretch" Value="Uniform" />
-    <Setter Property="Fill" Value="White" />
+    <Setter Property="Stroke" Value="{DynamicResource Pump.OnAccent}" />
+    <Setter Property="StrokeThickness" Value="1.75" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
     <Setter Property="HorizontalAlignment" Value="Center" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <!-- عددِ کوچکِ گوشهٔ دکمهٔ گرد (روزِ اشتراک، پیامِ نخوانده) -->
+  <Style Selector="Border#HeaderBlock Button.pill-btn /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#21549B" />
+    <Setter Property="TextBlock.Foreground" Value="#F4F9FF" />
+  </Style>
+  <Style Selector="Border#HeaderBlock Button.pill-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#535A56" />
+  </Style>
+  <Style Selector="Border#HeaderBlock Path.hicon">
+    <Setter Property="Stroke" Value="#F4F9FF" />
+  </Style>
   <Style Selector="Border.hbadge">
     <Setter Property="MinWidth" Value="18" />
     <Setter Property="Height" Value="18" />
@@ -543,23 +555,6 @@
     <Setter Property="FontWeight" Value="Black" />
     <Setter Property="HorizontalAlignment" Value="Center" />
     <Setter Property="VerticalAlignment" Value="Center" />
-  </Style>
-
-  <!-- دکمهٔ پشتیبانی رنگِ تاکید، نه سرخ — سرخ مالِ «قفل» است -->
-  <Style Selector="Button.pill-btn.support">
-    <Setter Property="Background" Value="{DynamicResource Pump.Accent}" />
-  </Style>
-  <Style Selector="Button.pill-btn.support /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource Pump.Accent}" />
-  </Style>
-
-  <!-- دکمهٔ پروفایل رنگِ برند (‎Pump.Info‎)، نه سرخ و نه تاکید — تا سه دکمهٔ
-       سربرگ از هم جدا باشند -->
-  <Style Selector="Button.pill-btn.profile">
-    <Setter Property="Background" Value="{DynamicResource Pump.Info}" />
-  </Style>
-  <Style Selector="Button.pill-btn.profile /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource Pump.Info}" />
   </Style>
 
   <!-- ══ ورودی‌ها ═══════════════════════════════════════════════════════════
@@ -1278,7 +1273,7 @@
                                 CommandParameter="{Binding}">
                           <Grid ColumnDefinitions="Auto,*,Auto">
                             <Path Grid.Column="0" Data="{Binding IconKey, Converter={x:Static th:IconLookupConverter.Instance}}"
-                                  Stroke="{Binding IconKey, Converter={x:Static th:IconColorConverter.Instance}}"
+                                  Stroke="{DynamicResource Pump.Text}"
                                   StrokeThickness="1.75" StrokeLineCap="Round" StrokeJoin="Round"
                                   Width="15" Height="15" Stretch="Uniform" Margin="0,0,7,0" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="1" Text="{Binding LinkTitle}"
@@ -1497,18 +1492,18 @@
     <Setter Property="Padding" Value="12,10" />
     <Setter Property="CornerRadius" Value="13,13,0,0" />
   </Style>
-  <!-- روز: نارنجی · شب: بنفش — همان دو رنگِ نسخهٔ وب -->
+  <!-- عنوان روز و شب روی دو سطحِ روشن و تیرهٔ همان پالت. -->
   <Style Selector="Border.shift-header.day">
-    <Setter Property="Background" Value="#f0952b" />
+    <Setter Property="Background" Value="{DynamicResource Pump.HeadBand}" />
   </Style>
   <Style Selector="Border.shift-header.day TextBlock">
-    <Setter Property="Foreground" Value="#1a1102" />
+    <Setter Property="Foreground" Value="{DynamicResource Pump.OnHeadBand}" />
   </Style>
   <Style Selector="Border.shift-header.night">
-    <Setter Property="Background" Value="#7c4dbe" />
+    <Setter Property="Background" Value="{DynamicResource Pump.Accent}" />
   </Style>
   <Style Selector="Border.shift-header.night TextBlock">
-    <Setter Property="Foreground" Value="#ffffff" />
+    <Setter Property="Foreground" Value="{DynamicResource Pump.OnAccent}" />
   </Style>
 
   <!-- ══ نامِ کادرهای فرم — سرِ کادر، سمتِ راست ═════════════════════════════
@@ -1580,20 +1575,20 @@
     <Setter Property="BorderThickness" Value="0" />
   </Style>
   <Style Selector="Button.wside.day /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="#f0952b" />
-    <Setter Property="TextBlock.Foreground" Value="#1a1102" />
+    <Setter Property="Background" Value="{DynamicResource Pump.HeadBand}" />
+    <Setter Property="TextBlock.Foreground" Value="{DynamicResource Pump.OnHeadBand}" />
   </Style>
   <Style Selector="Button.wside.day:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="#ffab4d" />
-    <Setter Property="TextBlock.Foreground" Value="#1a1102" />
+    <Setter Property="Background" Value="{DynamicResource Pump.Selected}" />
+    <Setter Property="TextBlock.Foreground" Value="{DynamicResource Pump.Text}" />
   </Style>
   <Style Selector="Button.wside.night /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="#7c4dbe" />
-    <Setter Property="TextBlock.Foreground" Value="#ffffff" />
+    <Setter Property="Background" Value="{DynamicResource Pump.Accent}" />
+    <Setter Property="TextBlock.Foreground" Value="{DynamicResource Pump.OnAccent}" />
   </Style>
   <Style Selector="Button.wside.night:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="#9468d4" />
-    <Setter Property="TextBlock.Foreground" Value="#ffffff" />
+    <Setter Property="Background" Value="{DynamicResource Pump.Selected}" />
+    <Setter Property="TextBlock.Foreground" Value="{DynamicResource Pump.Text}" />
   </Style>
 
   <Style Selector="Border.calc">
@@ -1622,12 +1617,12 @@
     <Setter Property="BorderThickness" Value="0" />
   </Style>
   <Style Selector="Button.save-btn.day /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="#f0952b" />
-    <Setter Property="TextBlock.Foreground" Value="#1a1102" />
+    <Setter Property="Background" Value="{DynamicResource Pump.HeadBand}" />
+    <Setter Property="TextBlock.Foreground" Value="{DynamicResource Pump.OnHeadBand}" />
   </Style>
   <Style Selector="Button.save-btn.night /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="#7c4dbe" />
-    <Setter Property="TextBlock.Foreground" Value="#ffffff" />
+    <Setter Property="Background" Value="{DynamicResource Pump.Accent}" />
+    <Setter Property="TextBlock.Foreground" Value="{DynamicResource Pump.OnAccent}" />
   </Style>
 
   <!-- ══ سربرگِ داخلِ کارت — ‎.card-head‎ ══
@@ -1961,18 +1956,6 @@
     <Setter Property="RenderTransform" Value="scale(0.93)" />
   </Style>
 
-  <!-- فقط رنگِ لبه نرم می‌شود، نه زمینه.
-       خودِ CSS هم همین است: ‎transition: transform .3s, box-shadow .3s,
-       border-color .3s‎ — زمینه در فهرست نیست. یک‌بار زمینه را هم گذاشتم و
-       نتیجه‌اش این شد که کارت‌ها هنگامِ باز شدنِ بخش از رنگِ اولیه به رنگِ
-       خودشان «محو» می‌شدند و صفحه یک لحظه مه‌آلود دیده می‌شد. -->
-  <Style Selector="Border.card, Border.person-card, Border.shift-card, Border.stat">
-    <Setter Property="Transitions">
-      <Transitions>
-        <BrushTransition Property="BorderBrush" Duration="0:0:0.3" />
-      </Transitions>
-    </Setter>
-  </Style>
   <Style Selector="Border.person-card:pointerover, Border.shift-card:pointerover">
     <Setter Property="BorderBrush" Value="{DynamicResource Pump.Accent}" />
   </Style>
@@ -1997,16 +1980,7 @@
     <Setter Property="Background" Value="Transparent" />
   </Style>
 
-  <!-- ورودی‌ها هم نرم روشن شوند، نه پرشی -->
-  <Style Selector="TextBox">
-    <Setter Property="Transitions">
-      <Transitions>
-        <BrushTransition Property="BorderBrush" Duration="0:0:0.2" />
-      </Transitions>
-    </Setter>
-  </Style>
-
-  <!-- ══ اسکرول‌بار ═══════════════════════════════════════════════════════════
+<!-- ══ اسکرول‌بار ═══════════════════════════════════════════════════════════
        بندِ ۶ی «پرامپت کیفیت بصری»: «عرض ۱۰px، دستگیره ‎border‎ با شعاعِ کامل،
        روی hover پررنگ‌تر. اسکرول‌بارِ پیش‌فرضِ ویندوز کیفیتِ کلِ برنامه را
        پایین می‌آورد.» -->

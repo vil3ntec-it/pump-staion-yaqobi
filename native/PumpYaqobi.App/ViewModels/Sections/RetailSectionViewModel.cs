@@ -123,6 +123,7 @@ public sealed partial class RetailSectionViewModel
     /// دیده نمی‌شد، و تایپ در ردیفِ کهنه رسیدِ برگشته را دوباره زنده می‌کرد.
     /// </summary>
     public override bool ActivationOnlyReadsDb => true;
+    public override bool ActivationRepeatsLoad => true;
 
     public override async Task OnActivatedAsync()
     {

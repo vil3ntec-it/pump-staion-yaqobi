@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace PumpYaqobi.App.Services;
 
 /// <summary>چیزی که نوشتهٔ ذخیره‌نشده دارد و می‌شود همین حالا نشاندش.</summary>
@@ -44,6 +46,10 @@ public static class SaveGuard
 {
     private static readonly object Gate = new();
     private static readonly List<WeakReference<IPendingWrite>> Pending = new();
+    private static readonly ConditionalWeakTable<IPendingWrite, object> Tracked = new();
+    private static readonly object Present = new();
+    private static int _pruneAt = 256;
+
 
     /// <summary>
     /// شکستِ نوشتن — پوسته این را به کاربر می‌گوید.
@@ -66,10 +72,11 @@ public static class SaveGuard
     {
         lock (Gate)
         {
-            for (var i = Pending.Count - 1; i >= 0; i--)
+            if (!Tracked.TryAdd(w, Present)) return;
+            if (Pending.Count >= _pruneAt)
             {
-                if (!Pending[i].TryGetTarget(out var t)) { Pending.RemoveAt(i); continue; }
-                if (ReferenceEquals(t, w)) return;
+                Pending.RemoveAll(reference => !reference.TryGetTarget(out _));
+                _pruneAt = Math.Max(256, Pending.Count * 2);
             }
             Pending.Add(new WeakReference<IPendingWrite>(w));
         }
@@ -177,7 +184,7 @@ public static class SaveGuard
             }
             all = Snapshot().Where(w => w.IsDirty && !done.Contains(w)).ToList();
         }
-        all = done.ToList();
+
 
         //  ⚠️ این‌جا ‎WhenAll‎ بی‌خطر است: کارِ تازه‌ای **شروع** نمی‌کند، فقط
         //  منتظرِ نوشتن‌هایی می‌ماند که از قبل در جریان‌اند.
@@ -188,7 +195,7 @@ public static class SaveGuard
                 try { await Task.WhenAll(running).WaitAsync(mandeh2); } catch { }
         }
 
-        var left = all.Count(w => w.IsDirty) + running.Count(t => !t.IsCompleted);
+        var left = DirtyCount;
         if (left > 0)
             ReportFailure(left + " نوشته ذخیره نشد — اینترنت لازم نیست، ولی دیسک باید " +
                           "نوشتنی باشد. برنامه را نبندید و دوباره بزنید.");

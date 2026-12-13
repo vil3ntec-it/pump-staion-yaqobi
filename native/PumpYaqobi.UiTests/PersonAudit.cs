@@ -83,7 +83,7 @@ internal static class PersonAudit
         Pump(win);
         Wait(win, debt.RefreshAsync());
         Pump(win);
-        debt.OpenCommand.Execute(debt.Cards.FirstOrDefault());
+        Round14Probe.WaitForCommand(win, debt.OpenCommand.ExecuteAsync(debt.Cards.FirstOrDefault()));
         Pump(win);
 
         var person = debt.Person;
@@ -362,7 +362,7 @@ internal static class PersonAudit
         // باز کردنِ دوباره همیشه ‎LoadFullAsync‎ می‌زند، یعنی از خودِ دیتابیس
         // می‌خواند — پس همین یک کار برای سنجشِ ماندگاری بس است.
         var before = debt.Person;
-        debt.OpenCommand.Execute(debt.Cards.FirstOrDefault());
+        Round14Probe.WaitForCommand(win, debt.OpenCommand.ExecuteAsync(debt.Cards.FirstOrDefault()));
         Pump(win);
         for (var i = 0; i < 60 && ReferenceEquals(debt.Person, before); i++) Pump(win);
 

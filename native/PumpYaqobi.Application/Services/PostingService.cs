@@ -190,14 +190,15 @@ public sealed class PostingService
             .Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Where(x => x.Length >= 2).ToArray();
 
+        var query = string.Join(' ', qTokens);
+
         int Score(string? acctName)
         {
             var an = NormFa(acctName);
             if (an.Length == 0) return 0;
+            if (query.Length > 0 && an == query) return 3000 + an.Length;
             var aTokens = an.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (aTokens.Length == 0) return 0;
-            if (qTokens.Length > 0 && string.Join(' ', aTokens) == string.Join(' ', qTokens))
-                return 3000 + an.Length;                                       // برابر
             if (aTokens.All(rawSet.Contains)) return 2000 + an.Length;         // متن ⊇ نامِ حساب
             if (qTokens.Length > 0 && qTokens.All(aTokens.Contains))
                 return 1000 + an.Length;                                       // نامِ حساب ⊇ تایپ

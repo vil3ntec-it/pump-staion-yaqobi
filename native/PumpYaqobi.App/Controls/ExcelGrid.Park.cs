@@ -14,7 +14,10 @@ public partial class ExcelGrid
     public static TimeSpan ParkGrace { get; set; } = TimeSpan.FromSeconds(8);
 
     private static readonly Dictionary<ExcelGrid, DateTime> _parkAt = new();
-    private static DispatcherTimer? _parkTimer;
+    // The timer only queues work. The collection and controls are accessed on the UI thread.
+    private static readonly System.Threading.Timer ParkTimer = new(
+        _ => Dispatcher.UIThread.Post(() => ParkDue(PumpYaqobi.Domain.AppClock.Mono)),
+        null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
 
     private void ParkNow()
     {
@@ -38,13 +41,18 @@ public partial class ExcelGrid
             if (w != _wave) { _parkAt.Remove(old); _parkWave.Remove(old); if (!old.IsEffectivelyVisible && !old.SectionShown()) old.ParkNow(); }
         _parkWave[g] = _wave;
         _parkAt[g] = PumpYaqobi.Domain.AppClock.Mono + ParkGrace;
-        if (_parkTimer is null)
+        ScheduleNextPark();
+    }
+
+    private static void ScheduleNextPark()
+    {
+        var delay = Timeout.InfiniteTimeSpan;
+        if (_parkAt.Count > 0)
         {
-            //  ⚠️ فقط تا وقتی جدولی در صفِ پارک است می‌تپد؛ صفِ خالی ⇒ ایستاده (بی‌کاری صفر)
-            _parkTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-            _parkTimer.Tick += (_, _) => ParkDue(PumpYaqobi.Domain.AppClock.Mono);
+            delay = _parkAt.Values.Min() - PumpYaqobi.Domain.AppClock.Mono;
+            if (delay < TimeSpan.FromMilliseconds(1)) delay = TimeSpan.FromMilliseconds(1);
         }
-        if (!_parkTimer.IsEnabled) _parkTimer.Start();
+        ParkTimer.Change(delay, Timeout.InfiniteTimeSpan);
     }
 
     /// <summary>هر جدولی که مهلتش گذشته و هنوز پنهان است پارک می‌شود.</summary>
@@ -58,7 +66,7 @@ public partial class ExcelGrid
             if (g.GetVisualRoot() is null || g.IsEffectivelyVisible || g.SectionShown()) continue;
             g.ParkNow();
         }
-        if (_parkAt.Count == 0) _parkTimer?.Stop();
+        ScheduleNextPark();
     }
 
     /// <summary>سنجه‌ها: همهٔ جدول‌های در صف همین حالا پارک شوند (مثلِ گذشتنِ مهلت).</summary>

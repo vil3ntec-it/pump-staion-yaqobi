@@ -34,7 +34,8 @@ public sealed partial class MainViewModel
         }
         // ⛔ اول هر نوشتهٔ در صف: پس از ‎Auth.SignOut()‎ نقش «بیننده» است و ذخیرهٔ
         // تأخیریِ همان خانه‌ای که همین حالا تایپ شد با «اجازه ندارید» گم می‌شد.
-        await FlushEverythingAsync();
+        var pending = await FlushEverythingAsync();
+        if (pending > 0) return;
         AppHost.Current.Auth.SignOut();
         // ⚠️ به ‎Locked‎ برمی‌گردیم، نه به ‎Starting‎: لودینگ یک بار در عمرِ
         // اجرای برنامه است و خروج نباید دوباره راهش بیندازد.

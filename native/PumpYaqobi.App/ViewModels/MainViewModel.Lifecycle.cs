@@ -243,7 +243,8 @@ public sealed partial class MainViewModel
         //  ⛔ برای نصب بسته می‌شود ⇒ نپرس (‎Update.UpdateExit‎): پنجرهٔ پرسش برنامه را
         //  باز نگه می‌داشت و نسخهٔ تازه دوباره باز نمی‌شد.
         if (Update.UpdateExit.Active) return;
-        if (Phase != AppPhase.Ready || !ExitBackup.Needed(AppSettings.Load().AskBackupOnExit)) return;
+        if (_exitHurry || Phase != AppPhase.Ready || !ExitBackup.Needed(true)) return;
+        if (!await Task.Run(() => AppSettings.Load().AskBackupOnExit)) return;
         var last = BackupSectionViewModel.LastFullPath();
         var where = last is null ? "روی همین کامپیوتر (عکسِ امروز)" : $"در فایلِ قبلی «{Path.GetFileName(last)}»";
         //  ⛔ داخلِ همین پنجره، نه پنجرهٔ جدا (۱۴۰۵/۰۸/۰۲ — شرح در ‎MainViewModel.Ask.cs‎)؛
@@ -289,6 +290,8 @@ public sealed partial class MainViewModel
     /// کنار می‌رود و بستن همان لحظه پس از نوشتنِ همه‌چیز روی دیسک تمام می‌شود.
     /// ⚠️ نوشتن (‎FlushEverythingAsync‎) هرگز کنار نمی‌رود — سقفِ وقتِ خودش را دارد.
     /// </summary>
+    public void ResetExitRequest() => _exitHurry = false;
+
     public void HurryExit()
     {
         _exitHurry = true;
@@ -342,20 +345,32 @@ public sealed partial class MainViewModel
     /// </summary>
     public async Task<int> FlushEverythingAsync()
     {
+        var failed = 0;
         foreach (var target in new object?[] { ActiveSection?.ActivePage, ActiveSection })
         {
-            var task = target?.GetType()
-                             .GetMethod(Services.ShortcutService.FlushMethodName, Type.EmptyTypes)?
-                             .Invoke(target, null) as Task;
-            if (task is null) continue;
-            try { await task; } catch { /* نگهبانِ پایین دوباره امتحانش می‌کند */ }
+            try
+            {
+                var task = target?.GetType()
+                    .GetMethod(Services.ShortcutService.FlushMethodName, Type.EmptyTypes)?
+                    .Invoke(target, null) as Task;
+                if (task is not null) await task;
+            }
+            catch (Exception ex)
+            {
+                failed++;
+                Services.SaveGuard.ReportFailure(ex.GetBaseException().Message);
+            }
         }
         //  ⛔ و مقدارهای راحتیِ در صف (پهنای ستون‌ها، تم، آخرین بخش): بی
         //  این، ستونی که همین حالا پهن شده و برنامه بسته شود گم می‌شود.
-        try { Services.AppSettings.FlushNow(); } catch { }
+        try { await Task.Run(() => Services.AppSettings.FlushNow()); } catch { }
 
-        try { return await Services.SaveGuard.FlushAllAsync(); }
-        catch { return 0; }
+        try { return failed + await Services.SaveGuard.FlushAllAsync(); }
+        catch (Exception ex)
+        {
+            Services.SaveGuard.ReportFailure(ex.Message);
+            return 1;
+        }
     }
 
     /// <summary>پیام‌های کوتاهِ پایینِ صفحه.</summary>

@@ -464,6 +464,7 @@ internal static class PerfAudit
             {
                 ins.Reset();
                 Common(ins, i, now);
+                ins.Set("LegacyId", "perf-" + i);
                 ins.Run();
             }
         }

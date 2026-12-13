@@ -4,10 +4,10 @@
              x:Class="PumpYaqobi.App.Views.LockView"
              x:DataType="vm:LockViewModel">
   <Border Background="{DynamicResource Pump.AppBg}">
-    <Border Classes="panel" Width="420" Padding="30,28" VerticalAlignment="Center" HorizontalAlignment="Center">
+    <Border Classes="panel" MaxWidth="396" Margin="18" CornerRadius="16" Padding="28,24" VerticalAlignment="Center" HorizontalAlignment="Center">
       <StackPanel Spacing="14">
         <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
-          <Path Data="{StaticResource Icon.pump}" Stroke="{DynamicResource Pump.Accent}"
+          <Path Data="{StaticResource Icon.lock}" StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource Pump.Accent}"
                 StrokeThickness="1.6" Width="30" Height="30" Stretch="Uniform" />
           <TextBlock Text="{Binding Title}" Classes="h1" VerticalAlignment="Center" />
         </StackPanel>
@@ -32,7 +32,7 @@
                 HorizontalAlignment="Stretch" IsEnabled="{Binding !Busy}" Margin="0,4,0,0" />
 
         <TextBlock Classes="muted" TextWrapping="Wrap" HorizontalAlignment="Center"
-                   Text="رمز با PBKDF2 و نمکِ تصادفی نگه داشته می‌شود — نه خودِ رمز، نه چیزی که بشود از آن بازش کرد." />
+                   Text="رمز برنامه را برای باز کردن دفتر وارد کنید." />
 
         <!-- ⛔ هشدارِ کپی‌رایت (۳.۱.۲۷۰) — همان پروانهٔ ‎LICENSE‎ِ ریشه -->
         <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Center" TextAlignment="Center"

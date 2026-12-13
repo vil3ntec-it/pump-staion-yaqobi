@@ -225,7 +225,7 @@ public abstract partial class LedgerSectionViewModel<TRow, TEntity> : SectionVie
             //  دیسک، پس از نشستنِ تایپِ در صف، تا تاریخِ همین حالا ویرایش‌شده هم شمرده شود.
             foreach (var r in Rows.ToList())
                 try { await r.FlushAsync(); } catch { }
-            var dates = (await Service.ListAsync(Month)).Select(x => x.DateShamsi);
+            var dates = await Service.DatesInMonthAsync(Month);
             e.DateShamsi = Shamsi.NextInMonth(Month, dates);
         }
         await Service.AddAsync(e);

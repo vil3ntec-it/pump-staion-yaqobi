@@ -17,12 +17,18 @@ public static class Shamsi
 {
     private static readonly PersianCalendar Cal = new();
 
-    public static string Of(DateTime d) =>
-        $"{Cal.GetYear(d):0000}/{Cal.GetMonth(d):00}/{Cal.GetDayOfMonth(d):00}";
+    [ThreadStatic] private static (DateTime Day, int Key) _lastDay;
+    [ThreadStatic] private static (int Key, DateTime? Date)[]? _convertedDates;
+
+    public static string Of(DateTime d)
+    {
+        var key = Key(d);
+        return $"{key / 10000:0000}/{key / 100 % 100:00}/{key % 100:00}";
+    }
 
     public static string Today() => Of(AppClock.Now);
 
-    public static string MonthOf(DateTime d) => $"{Cal.GetYear(d):0000}/{Cal.GetMonth(d):00}";
+    public static string MonthOf(DateTime d) => PumpYaqobi.Domain.DateKeys.Month(Key(d));
 
     public static string ThisMonth() => MonthOf(AppClock.Now);
 
@@ -78,6 +84,8 @@ public static class Shamsi
     public static string ToEnDigits(string? s)
     {
         if (string.IsNullOrEmpty(s)) return "";
+        if (s.AsSpan().IndexOfAnyInRange('۰', '۹') < 0 &&
+            s.AsSpan().IndexOfAnyInRange('٠', '٩') < 0) return s;
         var sb = new StringBuilder(s.Length);
         foreach (var ch in s)
         {
@@ -100,8 +108,15 @@ public static class Shamsi
         var k = Key(shamsi);
         if (k == 0) return null;
         int y = k / 10000, m = k / 100 % 100, d = k % 100;
-        try { return Cal.ToDateTime(y, m, d, 0, 0, 0, 0); }
-        catch { return null; }
+        // Calendrical conversion is expensive in reports that repeat the same dates.
+        var dates = _convertedDates ??= new (int, DateTime?)[128];
+        ref var slot = ref dates[k % dates.Length];
+        if (slot.Key == k) return slot.Date;
+        DateTime? date;
+        try { date = Cal.ToDateTime(y, m, d, 0, 0, 0, 0); }
+        catch { date = null; }
+        slot = (k, date);
+        return date;
     }
 
     /// <summary>«1404/06/15» → 14040615. رشتهٔ ناقص یا خراب → صفر.</summary>
@@ -117,8 +132,13 @@ public static class Shamsi
         return k != 0 && k == Key(b);
     }
 
-    public static int Key(DateTime d) =>
-        Cal.GetYear(d) * 10000 + Cal.GetMonth(d) * 100 + Cal.GetDayOfMonth(d);
+    public static int Key(DateTime d)
+    {
+        if (_lastDay.Key != 0 && _lastDay.Day == d.Date) return _lastDay.Key;
+        var key = Cal.GetYear(d) * 10000 + Cal.GetMonth(d) * 100 + Cal.GetDayOfMonth(d);
+        _lastDay = (d.Date, key);
+        return key;
+    }
 
     /// <summary>
     /// ‎_shDateKey(s)‎ — کلیدِ «تقریباً روز»: سال×۳۷۲ + ماه×۳۱ + روز.

@@ -92,11 +92,27 @@ public sealed class DebtQuickReceiptService
         _perm.Require(Permission.EditData);
 
         await using var db = _dbf.Create();
-        var people = await LoadPeopleAsync(db, ct);
-        var found = PostingService.FindAccountForText(people, name, name);
-        if (found is null) return (QuickReceiptResult.NotFound, "");
+        // Match on the same ordered names as before, then track only the chosen person's ledger.
+        var candidates = await db.Debtors.AsNoTracking().OrderBy(d => d.Id)
+            .Select(d => new Debtor
+            {
+                Id = d.Id,
+                Name = d.Name,
+                SubAccounts = d.SubAccounts.OrderBy(a => a.Id)
+                    .Select(a => new DebtAccount { Id = a.Id, Name = a.Name }).ToList()
+            }).ToListAsync(ct);
+        var match = PostingService.FindAccountForText(candidates, name, name);
+        if (match is null) return (QuickReceiptResult.NotFound, "");
 
-        var person = found.Value.Person;
+        var ownerId = match.Value.Person.Id;
+        var person = await db.Debtors.Include(d => d.MainAccount).Include(d => d.SubAccounts)
+            .SingleOrDefaultAsync(d => d.Id == ownerId, ct);
+        if (person is null) return (QuickReceiptResult.NotFound, "");
+        var account = match.Value.Account == match.Value.Person.MainAccount
+            ? person.MainAccount
+            : person.SubAccounts.FirstOrDefault(a => a.Id == match.Value.Account.Id);
+        if (account is null) return (QuickReceiptResult.NotFound, "");
+
         // حالا که صاحبِ رسید معلوم شد، فقط ردیف‌های **او** خوانده می‌شوند
         await FillRowsAsync(db, person, ct);
         //  ⛔ پیش از افزودنِ ردیفِ رسید — رسیدِ کهنهٔ حسابِ مهاجرت‌نکرده گم نشود
@@ -138,10 +154,10 @@ public sealed class DebtQuickReceiptService
         // ⚠️ متنِ راهنما «توضیحات» است، نه نامِ تایپ‌شده — همان آرگومانی که
         // نسخهٔ وب می‌دهد. حسابِ مقصد از پیش پیدا شده، پس این فقط وقتی به کار
         // می‌آید که مقصد حسابِ اصلی باشد و توضیحات نامِ یک حسابِ فرعی را داشته باشد.
-        var placed = PostingService.PlaceRow(person, row, text, found.Value.Account);
+        var placed = PostingService.PlaceRow(person, row, text, account);
         if (placed.Id == 0 && placed.FuelAccountId is null && placed.MoneyAccountId is null)
-            placed.FuelAccountId = found.Value.Account.Id != 0
-                ? found.Value.Account.Id : person.MainAccount.Id;
+            placed.FuelAccountId = account.Id != 0
+                ? account.Id : person.MainAccount.Id;
 
         db.DebtQuickReceipts.Add(new DebtQuickReceipt
         {
@@ -324,21 +340,6 @@ public sealed class DebtQuickReceiptService
     }
 
     /// <summary>
-    /// همهٔ قرض‌داران با حساب‌هایشان — ردیابی‌شده — ولی **بی هیچ ردیفی**.
-    ///
-    /// ⚠️ پیش‌تر هر دو دفترِ همهٔ حساب‌ها هم خوانده می‌شد: با ده هزار قرض‌دار و
-    /// یک میلیون ردیف یعنی یک میلیون شیءِ ردیابی‌شده، فقط برای پیدا کردنِ یک
-    /// حساب از روی نام — کاری که اصلاً به ردیف‌ها ربطی ندارد.
-    ///
-    /// ردیف‌ها فقط برای همان یک شخص خوانده می‌شوند (<see cref="FillRowsAsync"/>).
-    /// </summary>
-    private static async Task<List<Debtor>> LoadPeopleAsync(PumpDbContext db, CancellationToken ct) =>
-        await db.Debtors
-            .Include(d => d.MainAccount)
-            .Include(d => d.SubAccounts)
-            .ToListAsync(ct);
-
-    /// <summary>
     /// ردیف‌های **یک** شخص را می‌آورد؛ چون حساب‌ها ردیابی‌شده‌اند، خودِ EF
     /// هر ردیف را به دفترِ خودش وصل می‌کند و بقیهٔ کد فرقی نمی‌فهمد.
     /// </summary>
@@ -347,9 +348,9 @@ public sealed class DebtQuickReceiptService
         foreach (var a in person.AllAccounts())
         {
             if (a.Id == 0) continue;
-            var aid = a.Id;
-            await db.DebtRows.Where(r => r.FuelAccountId == aid).LoadAsync(ct);
-            await db.DebtRows.Where(r => r.MoneyAccountId == aid).LoadAsync(ct);
+            var entry = db.Entry(a);
+            await entry.Collection(x => x.FuelRows).LoadAsync(ct);
+            await entry.Collection(x => x.MoneyRows).LoadAsync(ct);
         }
     }
 }

@@ -132,7 +132,9 @@ public sealed class CardGrid : Control
     {
         if (ItemsSource is not IList) _items = ItemsSource?.Cast<object>().ToList() ?? (IList)Array.Empty<object>();
         //  شمارهٔ قلم‌ها جابه‌جا می‌شود ⇒ همه به انبار، و دوباره از روی شماره‌ها
-        ReleaseAll();
+        // Appends after the visible range leave all live indices and items intact.
+        if (e.Action != NotifyCollectionChangedAction.Add || e.NewStartingIndex < 0 || e.NewStartingIndex <= _range.Last)
+            ReleaseAll();
         InvalidateMeasure();
     }
 

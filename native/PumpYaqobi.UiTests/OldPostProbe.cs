@@ -207,7 +207,7 @@ internal static class OldPostProbe
         var debt = (DebtSectionViewModel)Go(win, vm, "debt");
         var card = debt.Cards.FirstOrDefault(c => c.Name.Contains("شمارهٔ 2"));
         if (card is null) { Check("کارتِ قرض‌دارِ ۲", false); return; }
-        debt.OpenCommand.Execute(card);
+        Round14Probe.WaitForCommand(win, debt.OpenCommand.ExecuteAsync(card));
         Settle(win);
         Look(win, "حسابِ " + card.Name, "person");
     }
