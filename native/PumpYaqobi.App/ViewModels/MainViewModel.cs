@@ -344,7 +344,8 @@ public sealed partial class MainViewModel : ObservableObject
         // ══ بقیه پشتِ صفحهٔ قفل ═══════════════════════════════════════════
         // پوسته زیرِ قفل هم «دیده‌شونده» است (‎IsShellVisible‎) ولی صفحهٔ رمز
         // مات و رویش است. با اولین ‎Ready‎ می‌ایستد.
-        _ = WarmRestAsync(locator, layout);
+        if (Warm.PreloadHiddenPages)
+            _ = WarmRestAsync(locator, layout);
     }
 
     /// <summary>

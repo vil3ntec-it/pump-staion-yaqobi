@@ -182,7 +182,15 @@ public partial class ExcelGrid : DataGrid
         LayoutUpdated += (_, _) =>
         {
             if (!IsEffectivelyVisible) return;
-            SpreadColumns(); PinOnUserResize(); DragStep(); if (!KeepInsideStep() && !FillGapStep()) RememberWidths(); Settle(); SyncSticky();
+            SpreadColumns();
+            if (!CaptureFlexibleWidths())
+            {
+                PinOnUserResize();
+                DragStep();
+                if (!KeepInsideStep() && !FillGapStep()) RememberWidths();
+            }
+            Settle();
+            SyncSticky();
             EnsureGridLinesForWidths();
         };
 

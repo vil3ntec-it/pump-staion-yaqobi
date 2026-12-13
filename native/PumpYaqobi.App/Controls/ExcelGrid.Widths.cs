@@ -590,6 +590,16 @@ public partial class ExcelGrid
     private bool FillGapStep()
     {
         if (!_spread || _headerDown || !IsEffectivelyVisible) return false;
+        double remaining = CellRoom();
+        for (int i = 0; i < Columns.Count; i++)
+        {
+            var col = Columns[i];
+            if (!col.IsVisible) continue;
+            if (col.Width.UnitType != DataGridLengthUnitType.Pixel) return false;
+            remaining -= col.ActualWidth;
+        }
+        // Leave the exact boundary calculation in display order to the fitting path.
+        if (remaining < 1) return false;
         var cols = Columns.Where(c => c.IsVisible).OrderBy(c => c.DisplayIndex).ToList();
         if (cols.Count == 0 || cols.Any(c => c.Width.UnitType != DataGridLengthUnitType.Pixel)) return false;
         var w = cols.Select(c => c.ActualWidth).ToArray();
@@ -983,6 +993,28 @@ public partial class ExcelGrid
 
     /// <summary>پهنای ستون‌ها وقتی هنوز همه ستاره‌ای بودند — خطِ پایهٔ «خودکار».</summary>
     private double[]? _starBase;
+
+    // With no pixel columns, the only resize bookkeeping is the current pre-drag baseline.
+    private bool CaptureFlexibleWidths()
+    {
+        if (!_spread || _pinned || _headerDown) return false;
+        int visible = 0;
+        for (int i = 0; i < Columns.Count; i++)
+        {
+            var column = Columns[i];
+            if (!column.IsVisible) continue;
+            if (column.Width.UnitType == DataGridLengthUnitType.Pixel) return false;
+            if (!(column.ActualWidth > 0)) return false;
+            visible++;
+        }
+        if (visible == 0) return false;
+        if (_starBase?.Length != visible || ReferenceEquals(_starBase, _autoWidths))
+            _starBase = new double[visible];
+        int slot = 0;
+        for (int i = 0; i < Columns.Count; i++)
+            if (Columns[i].IsVisible) _starBase[slot++] = Columns[i].ActualWidth;
+        return true;
+    }
 
     private bool _pinned;
 
