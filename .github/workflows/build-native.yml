@@ -443,7 +443,7 @@ jobs:
           files: |
             rel/PumpYaqobi-Portable.exe
             rel/SHA256SUMS.txt
-            rel/SHA256SUMS.txt.sig
+            ${{ hashFiles('rel/SHA256SUMS.txt.sig') != '' && 'rel/SHA256SUMS.txt.sig' || '' }}
       - name: لینک ثابت دانلود نسخهٔ فلش
         uses: softprops/action-gh-release@v2
         with:
@@ -456,7 +456,7 @@ jobs:
             rel/PumpYaqobi-Portable.exe
             rel/version.txt
             rel/SHA256SUMS.txt
-            rel/SHA256SUMS.txt.sig
+            ${{ hashFiles('rel/SHA256SUMS.txt.sig') != '' && 'rel/SHA256SUMS.txt.sig' || '' }}
       - name: انتشار
         uses: softprops/action-gh-release@v2
         with:
