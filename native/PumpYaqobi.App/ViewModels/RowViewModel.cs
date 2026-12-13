@@ -12,6 +12,12 @@ namespace PumpYaqobi.App.ViewModels;
 /// </summary>
 public abstract partial class RowViewModel : ObservableObject, IPendingWrite
 {
+    // An untouched optional cell displays as blank. Preserve its stored null
+    // so editing another cell cannot enqueue an unrelated empty-string update.
+    [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(stored))]
+    protected static string? EditedText(string? stored, string value) =>
+        stored is null && value == "" ? null : value;
+
     private CancellationTokenSource? _debounce;
 
     /// <summary>

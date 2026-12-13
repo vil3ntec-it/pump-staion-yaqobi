@@ -218,8 +218,8 @@ public sealed partial class WaraqPumpViewModel : RowViewModel, IFlaggedRow
     protected override void Apply()
     {
         _p.Num = Num; _p.Fuel = Fuel; _p.Start = Start; _p.End = End; _p.TestLiters = Test;
-        _p.PricePerLiter = Price; _p.Debt = Debt; _p.Note = Note;
-        _p.Worker = Worker; _p.DateShamsi = PumpDate; _p.LowBase = LowBase;
+        _p.PricePerLiter = Price; _p.Debt = Debt; _p.Note = EditedText(_p.Note, Note);
+        _p.Worker = EditedText(_p.Worker, Worker); _p.DateShamsi = EditedText(_p.DateShamsi, PumpDate); _p.LowBase = LowBase;
     }
 
     protected override Task SaveAsync() => _owner.SavePumpAsync(_p);
@@ -444,7 +444,7 @@ public sealed partial class WaraqTxnViewModel : RowViewModel
 
     protected override void Apply()
     {
-        _t.Name = Name; _t.Liters = Liters; _t.Amount = Amount;
+        _t.Name = EditedText(_t.Name, Name); _t.Liters = Liters; _t.Amount = Amount;
         _t.Type = IsExpense ? WaraqTxnType.Expense : WaraqTxnType.Debt;
         _t.Fuel = Fuel;
         _t.Unit = IsMoney ? LedgerMode.Money : LedgerMode.Fuel;
@@ -679,7 +679,7 @@ public sealed partial class WaraqPageViewModel : ObservableObject, IRowBatchHost
         if (_filling) return;
         var sd = Shift;
         if (sd is null) return;
-        sd.WorkerName = WorkerName;
+        if (WorkerName != (sd.WorkerName ?? "")) sd.WorkerName = WorkerName;
         sd.FabricDebt = FabricDebt;
         SaveGuard.Watch(_host.WaraqData.SaveShiftAsync(sd), "سربرگِ ورق");
         Recalc();
@@ -860,25 +860,12 @@ public sealed partial class WaraqPageViewModel : ObservableObject, IRowBatchHost
         var data = _host.WaraqData;
         var copy = Detached(t);
         await Task.Run(() => data.SaveTxnAsync(copy));
-        if (t.Id == 0) t.Id = copy.Id;
-        t.SyncUid ??= copy.SyncUid;
-        t.CreatedAt = copy.CreatedAt;
-        t.UpdatedAt = copy.UpdatedAt;
+        t.AcceptBackgroundSave(copy);
         Recalc();
         PostSoon();
     }
 
-    /// <summary>
-    /// نسخهٔ جدای یک ردیف — فقط ستون‌ها، بی ‎Shift‎. ⛔ ستونِ تازه‌ای که به
-    /// ‎WaraqTransaction‎ اضافه شود باید این‌جا هم بنشیند (‎WaraqDetachedSaveTests‎ می‌شمارد).
-    /// </summary>
-    public static WaraqTransaction Detached(WaraqTransaction t) => new()
-    {
-        Id = t.Id, CreatedAt = t.CreatedAt, UpdatedAt = t.UpdatedAt, DeletedAt = t.DeletedAt,
-        SyncUid = t.SyncUid, ShiftId = t.ShiftId, SortIndex = t.SortIndex, Name = t.Name,
-        Liters = t.Liters, Amount = t.Amount, Type = t.Type, Fuel = t.Fuel,
-        AmountAuto = t.AmountAuto, Unit = t.Unit,
-    };
+    public static WaraqTransaction Detached(WaraqTransaction t) => t.DetachedForSave();
 
     // ══════════════════════════════════════════════════════════════════════
     //  ══ «توی ورق نوشتن خیلی کند است… یک دفعه نوشته می‌شه» (۱۴۰۵/۰۷/۱۹) ══

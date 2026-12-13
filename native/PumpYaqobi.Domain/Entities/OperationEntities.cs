@@ -426,6 +426,27 @@ public enum WaraqTxnType { Debt = 1, Expense = 2 }
 /// <summary>یک ردیفِ «قرض/مصرف» در ورق.</summary>
 public class WaraqTransaction : EntityBase
 {
+    public WaraqTransaction DetachedForSave()
+    {
+        // Keep the editor's read snapshot and ledger identity when dispatching
+        // a write to a worker thread. Only the navigation belongs to the UI.
+        var copy = (WaraqTransaction)MemberwiseClone();
+        copy.Shift = null;
+        return copy;
+    }
+
+    public void AcceptBackgroundSave(WaraqTransaction saved)
+    {
+        if (Id == 0) Id = saved.Id;
+        SyncUid ??= saved.SyncUid;
+        CreatedAt = saved.CreatedAt;
+        UpdatedAt = saved.UpdatedAt;
+        // Typing may have continued during the write. Advance the baseline
+        // to the acknowledged copy while keeping the live editor's values.
+        EditOriginal = saved.EditOriginal;
+        EditLedger = saved.EditLedger;
+    }
+
     public long ShiftId { get; set; }
     public WaraqShift? Shift { get; set; }
     public int SortIndex { get; set; }

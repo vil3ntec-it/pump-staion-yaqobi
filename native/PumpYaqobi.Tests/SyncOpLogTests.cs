@@ -78,6 +78,92 @@ public class SyncOpLogTests : IDisposable
     }
 
     [Fact]
+    public async Task DailySheetSavesOnlyTheColumnEachEditorChanged()
+    {
+        var host = new PumpYaqobi.App.Services.AppHost(_file);
+        host.Session.SignIn(UserRole.Admin, "test");
+        // Start with a settled row. A legacy null AmountAuto can legitimately
+        // become true on the first liters edit under the sheet's pricing rules.
+        var sheet = new WaraqEntry { DateShamsi = "1405/07/01" };
+        var day = new WaraqShift { Kind = ShiftKind.Day };
+        day.Transactions.Add(new WaraqTransaction { AmountAuto = true });
+        sheet.Shifts.Add(day);
+        using (var seed = _dbf.Create())
+        {
+            seed.WaraqEntries.Add(sheet);
+            await seed.SaveChangesAsync();
+        }
+        var first = (await host.WaraqData.LoadAsync(sheet.Id))!;
+        var second = (await host.WaraqData.LoadAsync(sheet.Id))!;
+        var page = new PumpYaqobi.App.ViewModels.Sections.WaraqPageViewModel(host, first,
+            new PumpYaqobi.App.ViewModels.Sections.WaraqSectionViewModel(host));
+        var shift = first.Shifts.Single(s => s.Kind == ShiftKind.Day);
+        var other = second.Shifts.Single(s => s.Id == shift.Id);
+        var row = shift.Transactions.First();
+        var remote = other.Transactions.Single(t => t.Id == row.Id);
+
+        remote.Name = "updated on another device";
+        await host.WaraqData.SaveTxnAsync(remote);
+        row.Liters = 12m;
+        await page.SaveTxnAsync(row);
+        row.Liters = 14m;
+        await page.SaveTxnAsync(row);
+        other.WorkerName = "new worker";
+        await host.WaraqData.SaveShiftAsync(other);
+        shift.CashCount = "500:2";
+        await host.WaraqData.SaveShiftAsync(shift);
+
+        using var db = _dbf.Create();
+        var saved = db.WaraqTransactions.Single(t => t.Id == row.Id);
+        Assert.Equal(remote.Name, saved.Name);
+        Assert.Equal(14m, saved.Liters);
+        var header = db.WaraqShifts.Single(s => s.Id == shift.Id);
+        Assert.Equal(other.WorkerName, header.WorkerName);
+        Assert.Equal(shift.CashCount, header.CashCount);
+        foreach (var (uid, expected) in new[] {
+            (row.SyncUid, new[] { "Name", "Liters", "Liters" }),
+            (shift.SyncUid, new[] { "WorkerName", "CashCount" }) })
+        {
+            var changes = db.SyncOps.Where(o => o.RowUid == uid && o.OpType == "update")
+                .OrderBy(o => o.Id).Select(o => o.FieldsJson).ToList();
+            Assert.Equal(expected, changes.Select(json =>
+            {
+                using var fields = JsonDocument.Parse(json);
+                return string.Join(",", fields.RootElement.EnumerateObject().Select(p => p.Name));
+            }));
+        }
+        await page.PostPendingAsync();
+    }
+
+    [Fact]
+    public async Task CashboxAmountEditKeepsBlankCellsOutOfTheUpdate()
+    {
+        var host = new PumpYaqobi.App.Services.AppHost(_file);
+        host.Session.SignIn(UserRole.Admin, "test");
+        var entry = new SafeEntry { Amount = 100m, Note = null, DateShamsi = "1405/07/01" };
+        await host.SafeLedger.AddAsync(entry);
+        var section = new PumpYaqobi.App.ViewModels.Sections.SafeSectionViewModel(host);
+        var row = new PumpYaqobi.App.ViewModels.Sections.SafeRowViewModel(
+            Assert.Single(await host.SafeLedger.ListAsync(null)), section);
+        row.AmountText = "250";
+        await row.FlushAsync();
+
+        using var db = _dbf.Create();
+        var saved = Assert.Single(db.SafeEntries);
+        Assert.Null(saved.Note);
+        Assert.Equal(250m, saved.Amount);
+        var update = Assert.Single(db.SyncOps.Where(o => o.OpType == "update" && o.RowUid == saved.SyncUid));
+        using var fields = JsonDocument.Parse(update.FieldsJson);
+        Assert.Equal(new[] { "Amount" }, fields.RootElement.EnumerateObject().Select(p => p.Name));
+
+        row.Note = "receipt";
+        await row.FlushAsync();
+        row.Note = "";
+        await row.FlushAsync();
+        Assert.Equal("", (await host.SafeLedger.ListAsync(null)).Single().Note);
+    }
+
+    [Fact]
     public async Task DetachedEditorsSaveOnlyTheirOwnFields()
     {
         var session = new UserSession();

@@ -170,7 +170,7 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
     private readonly bool _noInvoice;
     private List<DebtorCardViewModel> _all = new();
     private int _refreshRequest;
-    private int _openRequest;
+    private CancellationTokenSource? _opening;
 
     public DebtSectionViewModel(AppHost host, bool noInvoice = false)
         : base(noInvoice ? "noinv" : "debt",
@@ -258,12 +258,12 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
     /// <summary>دفتر عوض شد ⇒ حسابِ بازِ قرض‌دارِ دفترِ قبلی بسته شود.</summary>
     public override void CloseOpenPage()
     {
-        _openRequest++;
+        _opening?.Cancel();
         PersonOpen = false;
         Overlay = null;
     }
 
-    public override void OnDeactivated() => _openRequest++;
+    public override void OnDeactivated() => _opening?.Cancel();
 
     partial void OnPersonOpenChanged(bool v)
     {
@@ -562,12 +562,22 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
     private async Task OpenAsync(DebtorCardViewModel? card)
     {
         if (card is null) return;
-        var request = ++_openRequest;
+        _opening?.Cancel();
+        using var opening = new CancellationTokenSource();
+        _opening = opening;
         var ledger = _host.DbPath;
-        var full = PersonOpen
-            ? await _host.Debtors.LoadFullAsync(card.Entity.Id)
-            : await Task.Run(() => _host.Debtors.LoadFullAsync(card.Entity.Id));
-        if (full is null || request != _openRequest || ledger != _host.DbPath) return;
+        Debtor? full;
+        try
+        {
+            // SQLite reads synchronously even through its async provider.
+            full = await Task.Run(() => _host.Debtors.LoadFullAsync(card.Entity.Id, opening.Token), opening.Token);
+        }
+        catch (OperationCanceledException) when (opening.IsCancellationRequested) { return; }
+        finally
+        {
+            if (ReferenceEquals(_opening, opening)) _opening = null;
+        }
+        if (full is null || opening.IsCancellationRequested || ledger != _host.DbPath) return;
         // همان صفحه، دادهٔ تازه — چرایی‌اش بالای ‎PersonOpen‎
         if (Person is null) Person = new PersonViewModel(_host, full, this);
         else Person.Load(full);
@@ -695,6 +705,7 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
     [RelayCommand]
     private async Task BackAsync()
     {
+        _opening?.Cancel();
         if (Person is not null) await Person.FlushAsync();
         PersonOpen = false;
         await RefreshAsync();

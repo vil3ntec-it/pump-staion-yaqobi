@@ -106,8 +106,8 @@ public sealed partial class PurchaseRowViewModel : RowViewModel
 
     protected override void Apply()
     {
-        _p.DateShamsi = DateShamsi; _p.Seller = Seller; _p.Kg = Kg; _p.Density = Density;
-        _p.PriceTon = PriceTon; _p.UsdRate = UsdRate; _p.Note = Note;
+        _p.DateShamsi = EditedText(_p.DateShamsi, DateShamsi); _p.Seller = EditedText(_p.Seller, Seller); _p.Kg = Kg; _p.Density = Density;
+        _p.PriceTon = PriceTon; _p.UsdRate = UsdRate; _p.Note = EditedText(_p.Note, Note);
     }
 
     protected override Task SaveAsync() => _owner.SavePurchaseAsync(_p);
@@ -174,7 +174,7 @@ public sealed partial class DipRowViewModel : RowViewModel
 
     protected override void Apply()
     {
-        _d.DateShamsi = DateShamsi; _d.Measured = Measured; _d.Expected = Expected; _d.Note = Note;
+        _d.DateShamsi = EditedText(_d.DateShamsi, DateShamsi); _d.Measured = Measured; _d.Expected = Expected; _d.Note = EditedText(_d.Note, Note);
         _d.BookAdjust = ApplyToBook ? Measured - Expected : 0m;
     }
 

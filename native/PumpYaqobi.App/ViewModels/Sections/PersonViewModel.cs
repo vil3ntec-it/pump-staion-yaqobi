@@ -199,10 +199,10 @@ public sealed partial class DebtRowViewModel : RowViewModel
 
     protected override void Apply()
     {
-        _r.DateShamsi = DateShamsi;
+        _r.DateShamsi = EditedText(_r.DateShamsi, DateShamsi);
         _r.DateKey = Shamsi.Key(DateShamsi);
-        _r.Name = Name;
-        _r.Hawala = Hawala;
+        _r.Name = EditedText(_r.Name, Name);
+        _r.Hawala = EditedText(_r.Hawala, Hawala);
         _r.Plate = null;   // پلاک از این پس همان حواله است (‎MergeHawala‎)
         _r.Fuel = Fuel;
         _r.Liters = Liters;
@@ -678,7 +678,7 @@ public sealed partial class AccountViewModel : ObservableObject, IRowBatchHost
         var pct = fuel == FuelType.Diesel ? PercentDiesel : PercentPetrol;
 
         var bord = IsMoney ? t.Bardagi : t.Liters;
-        var rasid = HeadRasid(fuel);
+        var rasid = IsMoney ? t.Rasid : t.RasidFuel;
         var comm = rasid * pct / 100m;
         return DebtCalculationService.RoundMoney(bord + comm - rasid);
     }
@@ -1289,13 +1289,15 @@ public sealed partial class AccountViewModel : ObservableObject, IRowBatchHost
 
         // ⚠️ اول ساخته می‌شوند، بعد **یک‌جا** جای‌گزین: با ‎Rows.Add‎ی تک‌تک،
         // حسابی با صدهزار ردیف صدهزار بار جدول را از نو می‌سنجید.
-        var built = new List<DebtRowViewModel>();
-        foreach (var r in Entity.ActiveRows()
+        var active = Entity.ActiveRows();
+        var built = new List<DebtRowViewModel>(want is null ? active.Count : 0);
+        Action recalculate = _person.Recalc;
+        foreach (var r in active
                                 .Where(r => want is null || r.Fuel == want)
                                 .OrderBy(r => r.SortIndex).ThenBy(r => r.Id))
         {
             var vm = new DebtRowViewModel(r, this);
-            vm.Recalculated += _person.Recalc;
+            vm.Recalculated += recalculate;
             built.Add(vm);
         }
         Rows.ResetTo(built);

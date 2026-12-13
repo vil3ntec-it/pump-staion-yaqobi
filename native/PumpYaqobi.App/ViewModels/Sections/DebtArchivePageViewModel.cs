@@ -104,10 +104,10 @@ public sealed partial class DebtArchiveRowViewModel : RowViewModel
 
     protected override void Apply()
     {
-        _r.DateShamsi = DateShamsi;
+        _r.DateShamsi = EditedText(_r.DateShamsi, DateShamsi);
         _r.DateKey = Shamsi.Key(DateShamsi);
-        _r.Name = Name;
-        _r.Hawala = Hawala;
+        _r.Name = EditedText(_r.Name, Name);
+        _r.Hawala = EditedText(_r.Hawala, Hawala);
         _r.Fuel = Fuel;
         _r.Liters = Liters;
         _r.PricePerLiter = Price == 0m ? null : Price;
