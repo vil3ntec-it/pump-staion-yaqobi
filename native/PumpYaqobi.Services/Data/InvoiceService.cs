@@ -186,8 +186,7 @@ public sealed class InvoiceService
         v.DateKey = Shamsi.Key(v.DateShamsi);
         v.ByMoney = IsMoneyOnly(v);
         await using var db = _dbf.Create();
-        db.Invoices.Attach(v);
-        db.Entry(v).State = EntityState.Modified;
+        db.TrackEdit(v);
         await db.SaveChangesAsync(ct);
     }
 

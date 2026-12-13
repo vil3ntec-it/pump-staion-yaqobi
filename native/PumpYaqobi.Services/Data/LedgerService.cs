@@ -155,7 +155,7 @@ public sealed class LedgerService<T> where T : EntityBase, ILedgerRow, new()
         _perm.Require(_write);
         Normalize(row);
         await using var db = _dbf.Create();
-        db.Set<T>().Update(row);
+        db.TrackEdit(row);
         await db.SaveChangesAsync(ct);
     }
 

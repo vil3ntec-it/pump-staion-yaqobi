@@ -72,7 +72,7 @@ public sealed class CompanyDataService
         _perm.Require(Permission.EditData);
         await using var db = _dbf.Create();
         db.ChangeTracker.AutoDetectChangesEnabled = false;
-        db.Entry(c).State = EntityState.Modified;
+        db.TrackEdit(c);
         await db.SaveChangesAsync(ct);
     }
 
@@ -82,7 +82,7 @@ public sealed class CompanyDataService
         r.DateKey = Shamsi.Key(r.DateShamsi);
         await using var db = _dbf.Create();
         if (r.Id == 0) db.CompanyRows.Add(r);
-        else { db.CompanyRows.Attach(r); db.Entry(r).State = EntityState.Modified; }
+        else db.TrackEdit(r);
         await db.SaveChangesAsync(ct);
     }
 

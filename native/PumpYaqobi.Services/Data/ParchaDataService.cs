@@ -443,7 +443,7 @@ public sealed class ParchaDataService
 
         await using var db = _dbf.Create();
         if (shift.Id == 0) db.ShiftDataSet.Add(shift);
-        else { db.ShiftDataSet.Attach(shift); db.Entry(shift).State = EntityState.Modified; }
+        else db.TrackEdit(shift);
         await db.SaveChangesAsync(ct);
 
         var rep = await db.Reports.FirstOrDefaultAsync(x => x.Id == report.Id, ct);

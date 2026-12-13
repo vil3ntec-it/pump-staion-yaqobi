@@ -89,7 +89,6 @@ public sealed class SyncEngine : IAsyncDisposable
     /// </summary>
     public bool RunWhenDisabled { get; init; }
 
-    private readonly SyncStore _store;
     private readonly SemaphoreSlim _wake = new(0, 1);
     /// <summary>«مکثِ نخست را رد کن» — فقط از <see cref="PrimeNow"/>.</summary>
     private readonly SemaphoreSlim _startNow = new(0, 1);
@@ -127,7 +126,6 @@ public sealed class SyncEngine : IAsyncDisposable
     public SyncEngine(AppHost host)
     {
         _host = host;
-        _store = new SyncStore(host.Db);
     }
 
     // ── آن‌چه بیرون می‌بیند ────────────────────────────────────────────
@@ -342,7 +340,7 @@ public sealed class SyncEngine : IAsyncDisposable
         //  (<see cref="PrimeNow"/>) — نه یک ‎Task.Delay‎ی شکست‌ناپذیر.
         try { await _startNow.WaitAsync(FirstDelay, ct); } catch { return; }
         //  ⛔ «جدولِ ناشناس»ِ سرورِ کهنه دوباره در صف — شرحش بالای ‎RequeueUnknownTables‎
-        try { _store.RequeueUnknownTables(); } catch { /* دورِ بعد */ }
+        try { new SyncStore(_host.Db).RequeueUnknownTables(); } catch { /* دورِ بعد */ }
 
         while (!ct.IsCancellationRequested)
         {
@@ -444,17 +442,20 @@ public sealed class SyncEngine : IAsyncDisposable
         //  نخِ رابط، در حالی که این‌جا منتظرِ شبکه‌ایم). پس از هر ‎await‎ پیش از
         //  هر نوشتنی می‌سنجیم؛ وگرنه نتیجهٔ opهای حسابِ الف و opهای رسیدهٔ
         //  حسابِ الف در دفترِ حسابِ ب می‌نشستند.
-        var ledger = _host.Db.DbPath;
+        var ledger = _host.LedgerPathForSync(mine);
+        if (ledger is null) { _lastVersion = -1; Nudge(); return; }
+        // Keep the token, pending batch, acknowledgements and incoming changes on one ledger.
+        var store = new SyncStore(new PumpDbFactory(ledger));
         bool Moved() => Volatile.Read(ref _held)
                         || !string.Equals(_host.Db.DbPath, ledger, StringComparison.Ordinal);
 
-        var state = _store.State();
+        var state = store.State();
         //  ⛔ شناسهٔ همگام‌سازیِ همین دفتر — شرحش بالای ‎CloudLink.SyncDeviceFor‎
         cloud.SyncDeviceOverride = CloudLink.SyncDeviceFor(state.DeviceId, state.UidSeed, cloud.DeviceUid);
         if (mine.Length > 0 && !string.Equals((state.AccountId ?? "").Trim(), mine, StringComparison.Ordinal))
         {
-            var bind = _store.BindTo(mine);
-            state = _store.State();
+            var bind = store.BindTo(mine);
+            state = store.State();
             if (bind.Rebound)
             {
                 _deferred.Clear(); _deferTries.Clear(); _deferredLedger = "";
@@ -488,31 +489,31 @@ public sealed class SyncEngine : IAsyncDisposable
         //  ⚠️ و یک بار «بذرِ ترمیم» برای دفتری که پیش از ۱۴۰۵/۰۷/۲۰ بذر شده بود
         if (state.SeededAt == 0 || state.RepairSeed < SyncStore.RepairVersion)
         {
-            var step = _store.SeedStep();
+            var step = store.SeedStep();
             if (!step.Done)
             {
                 SetPrime(priming, "آماده کردنِ دفترِ این کامپیوتر…");
-                Set(SyncLight.Queued, "در حالِ آماده کردنِ دفتر برای اولین همگام‌سازی…", _store.Pending());
+                Set(SyncLight.Queued, "در حالِ آماده کردنِ دفتر برای اولین همگام‌سازی…", store.Pending());
                 Nudge();
                 return;
             }
         }
 
         // ── ۲) فرستادن ─────────────────────────────────────────────────
-        var pending = _store.Pending();
+        var pending = store.Pending();
         Queued = pending;
         if (pending > 0 && !state.Holding)
         {
             if (priming)
                 SetPrime(true, $"فرستادنِ دفترِ این کامپیوتر به حسابِ شما… ({Shamsi.Money(pending)} مانده)");
-            var batch = _store.Take();
+            var batch = store.Take();
             var res = await cloud.SyncPushAsync(batch, pending, ct);
             if (Moved()) { _lastVersion = -1; Nudge(); return; }
 
             if (res.UpgradeRequired)
             {
                 //  ⛔ هیچ opی دور ریخته نمی‌شود — فقط می‌ایستیم
-                _store.Update(x => { x.Holding = true; x.LastError = res.Why; });
+                store.Update(x => { x.Holding = true; x.LastError = res.Why; });
                 Set(SyncLight.Queued,
                     "نسخهٔ برنامه از سرورِ حساب جلوتر است — تغییرها نگه داشته شده‌اند تا سرور به‌روز شود",
                     pending);
@@ -528,20 +529,20 @@ public sealed class SyncEngine : IAsyncDisposable
                 //  نمی‌رسد و سرِ صف همهٔ تغییرهای بعدی را برای همیشه نگه می‌داشت.
                 //  «رد شد» علامت می‌خورد (همان کارِ ‎rejected‎ی خودِ سرور) و صف
                 //  جلو می‌رود؛ خودِ ردیف روی همین کامپیوتر دست نمی‌خورد.
-                _store.MarkResults(new Dictionary<string, string> { [batch[0].OpId] = "too_large" });
+                store.MarkResults(new Dictionary<string, string> { [batch[0].OpId] = "too_large" });
                 LastError = "یک تغییرِ خیلی بزرگ به سرور نرفت";
-                Queued = _store.Pending();
+                Queued = store.Pending();
                 Nudge();
             }
             else if (!res.Ok)
             {
                 _fails++;
-                _store.CountAttempt(batch.Select(x => x.OpId));
+                store.CountAttempt(batch.Select(x => x.OpId));
                 //  ⛔ ‎plan_no_services‎ با کدِ بی‌اینترنتِ وی‌آی‌پی روی همین کامپیوتر: جملهٔ
                 //  عمومیِ پلن دروغ است (سربرگ وی‌آی‌پی می‌گوید) ⇒ دلیلِ واقعی (۱۴۰۵/۰۷/۲۱)
                 var why = DeniedWhy(cloud, res.Code, res.Why);
                 await HealDeadTokenAsync(cloud, res.Code, ct);
-                _store.Update(x => x.LastError = why);
+                store.Update(x => x.LastError = why);
                 LastError = why;
                 Set(SyncLight.Queued, "در صف — " + why, pending);
                 if (priming) EndPrime(false, why);
@@ -550,12 +551,12 @@ public sealed class SyncEngine : IAsyncDisposable
             else
             {
                 _fails = 0;
-                _store.MarkResults(res.Results);
+                store.MarkResults(res.Results);
                 //  ⛔ شورا ب۱: «همین حالا رفته» — گرفتنِ همین دور مالِ ما را با opِ کهنه‌تر نمی‌پوشاند
-                _store.NotePushed(batch, res.Seqs);
-                _store.Prune();
+                store.NotePushed(batch, res.Seqs);
+                store.Prune();
                 LastOkAt = AppClock.Now;
-                _store.Update(x =>
+                store.Update(x =>
                 {
                     x.LastPushAt = AppClock.UnixMs;
                     x.LastOkAt = x.LastPushAt;
@@ -565,7 +566,7 @@ public sealed class SyncEngine : IAsyncDisposable
                     x.DeviceId = cloud.SyncDevice;
                 });
                 LastError = "";
-                Queued = _store.Pending();
+                Queued = store.Pending();
 
                 //  هنوز چیزی مانده ⇒ همین حالا دورِ بعد. ⚠️ نه «دسته پر بود»: دسته
                 //  حالا با بایت هم بسته می‌شود و دستهٔ کوتاه‌تر از دویست هم می‌تواند
@@ -577,13 +578,13 @@ public sealed class SyncEngine : IAsyncDisposable
         {
             //  هر دور یک بار می‌سنجیم که سرور به‌روز شده یا نه — با یک
             //  دستهٔ کوچک، نه کلِ صف.
-            var probe = _store.Take(1);
+            var probe = store.Take(1);
             var res = await cloud.SyncPushAsync(probe, pending, ct);
             if (Moved()) { _lastVersion = -1; Nudge(); return; }
             if (res.Ok)
             {
-                _store.MarkResults(res.Results);
-                _store.Update(x => { x.Holding = false; x.LastError = ""; });
+                store.MarkResults(res.Results);
+                store.Update(x => { x.Holding = false; x.LastError = ""; });
                 Nudge();
             }
         }
@@ -621,14 +622,14 @@ public sealed class SyncEngine : IAsyncDisposable
             if (!string.Equals(_deferredLedger, ledger, StringComparison.Ordinal))
             {
                 _deferred.Clear(); _deferTries.Clear(); _deferredLedger = "";
-                _deferred.AddRange(_store.LoadDeferred());
+                _deferred.AddRange(store.LoadDeferred());
                 _deferredLedger = ledger;
             }
             if (pull.Ops.Count > 0 || _deferred.Count > 0)
             {
                 //  کنارگذاشته‌های دورِ قبل اول (قدیمی‌ترند)، بعد رسیده‌های تازه
                 var batch = _deferred.Count == 0 ? pull.Ops : _deferred.Concat(pull.Ops).ToList();
-                var applied = _store.ApplyIncoming(batch, state.Cursor);
+                var applied = store.ApplyIncoming(batch, state.Cursor);
                 if (applied.Conflicts > 0) ConflictsFound?.Invoke(applied.Conflicts);
                 _deferred.Clear();
                 foreach (var op in applied.FailedOps)
@@ -673,7 +674,7 @@ public sealed class SyncEngine : IAsyncDisposable
             //  — فقط خطای دورِ قبل.
             LastError = applyWhy;
 
-            _store.Update(x =>
+            store.Update(x =>
             {
                 x.Cursor = pull.Cursor;
                 x.DeferredJson = SyncStore.DeferredText(_deferred);
@@ -690,13 +691,13 @@ public sealed class SyncEngine : IAsyncDisposable
                 //  ⛔ **مهرِ صریح**، نه «مکان‌نما بزرگ‌تر از صفر»: حسابی که
                 //  روی سرور هیچ چیزی ندارد هم همین‌جا تمام می‌شود و پرده‌اش
                 //  دیگر هر سی ثانیه برنمی‌گردد.
-                _store.Update(x => x.PrimedAt = AppClock.UnixMs);
+                store.Update(x => x.PrimedAt = AppClock.UnixMs);
                 EndPrime(true, "");
             }
         }
 
         // ── ۴) چراغ ────────────────────────────────────────────────────
-        Queued = _store.Pending();
+        Queued = store.Pending();
         if (Queued > 0) Set(SyncLight.Queued, $"{Queued} تغییر در صفِ رفتن", Queued);
         else if (LastError.Length > 0) Set(SyncLight.Failed, LastError, 0);
         else Set(SyncLight.Synced,

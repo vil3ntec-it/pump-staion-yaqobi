@@ -192,8 +192,7 @@ public sealed class StorageDataService
         p.DateKey = Shamsi.Key(p.DateShamsi);
         await using (var db = _dbf.Create())
         {
-            db.FuelPurchases.Attach(p);
-            db.Entry(p).State = EntityState.Modified;
+            db.TrackEdit(p);
             await db.SaveChangesAsync(ct);
         }
 
@@ -384,7 +383,7 @@ public sealed class StorageDataService
         d.MonthKey = Shamsi.MonthKey(d.DateShamsi);
         await using var db = _dbf.Create();
         if (d.Id == 0) db.TankDips.Add(d);
-        else { db.TankDips.Attach(d); db.Entry(d).State = EntityState.Modified; }
+        else db.TrackEdit(d);
         await db.SaveChangesAsync(ct);
     }
 
@@ -404,7 +403,7 @@ public sealed class StorageDataService
         u.MonthKey = Shamsi.MonthKey(u.DateShamsi);
         await using var db = _dbf.Create();
         if (u.Id == 0) db.TankerUnloads.Add(u);
-        else { db.TankerUnloads.Attach(u); db.Entry(u).State = EntityState.Modified; }
+        else db.TrackEdit(u);
         await db.SaveChangesAsync(ct);
     }
 
@@ -430,7 +429,7 @@ public sealed class StorageDataService
         if (await db.FuelTanks.AnyAsync(x => x.Fuel == t.Fuel && x.Num == t.Num && x.Id != t.Id, ct))
             return "مخزنِ شمارهٔ " + t.Num + " از قبل هست";
         if (t.Id == 0) db.FuelTanks.Add(t);
-        else { db.FuelTanks.Attach(t); db.Entry(t).State = EntityState.Modified; }
+        else db.TrackEdit(t);
         await db.SaveChangesAsync(ct);
         await RefreshBuyPerLiterAsync(t.Fuel, ct);
         return null;

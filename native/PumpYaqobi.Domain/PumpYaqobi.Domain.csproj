@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <!-- 🌐 فرهنگِ «فارسی ⇐ پشتو» — Lang.cs -->
+    <InternalsVisibleTo Include="PumpYaqobi.Persistence" />
     <EmbeddedResource Include="Lang\ps.json" LogicalName="PumpYaqobi.Lang.ps.json" />
   </ItemGroup>
 

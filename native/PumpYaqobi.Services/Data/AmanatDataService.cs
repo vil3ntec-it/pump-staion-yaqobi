@@ -68,8 +68,7 @@ public sealed class AmanatDataService
     {
         _perm.Require(Permission.EditData);
         await using var db = _dbf.Create();
-        db.AmanatAccounts.Attach(a);
-        db.Entry(a).State = EntityState.Modified;
+        db.TrackEdit(a);
         await db.SaveChangesAsync(ct);
     }
 
@@ -79,7 +78,7 @@ public sealed class AmanatDataService
         r.DateKey = Shamsi.Key(r.DateShamsi);
         await using var db = _dbf.Create();
         if (r.Id == 0) db.AmanatRows.Add(r);
-        else { db.AmanatRows.Attach(r); db.Entry(r).State = EntityState.Modified; }
+        else db.TrackEdit(r);
         await db.SaveChangesAsync(ct);
     }
 
@@ -94,7 +93,7 @@ public sealed class AmanatDataService
         {
             r.DateKey = Shamsi.Key(r.DateShamsi);
             if (r.Id == 0) db.AmanatRows.Add(r);
-            else { db.AmanatRows.Attach(r); db.Entry(r).State = EntityState.Modified; }
+            else db.TrackEdit(r);
         }
         await db.SaveChangesAsync(ct);
     }
