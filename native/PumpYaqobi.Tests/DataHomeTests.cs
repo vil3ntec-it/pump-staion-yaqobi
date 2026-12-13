@@ -25,6 +25,26 @@ public class DataHomeTests : IDisposable
     }
 
     [Fact]
+    public void PortableCopiesShareDataAcrossArchitecturesAndFollowTheDrive()
+    {
+        foreach (var device in new[] { "drive A", "فلش ب" })
+        {
+            var home = Dir(Path.Combine(device, "PumpYaqobi-USB"));
+            foreach (var arch in new[] { "x86-old", "x64-new" })
+            {
+                var runtime = Path.Combine(home, arch);
+                Directory.CreateDirectory(runtime);
+                Assert.Null(DataHome.PortableRoot(runtime));
+                File.WriteAllText(Path.Combine(runtime, "portable.ready"), "published");
+                Assert.Equal(Path.Combine(home, "data"), DataHome.PortableRoot(runtime));
+            }
+        }
+        var normal = Dir("installed");
+        File.WriteAllText(Path.Combine(normal, "portable.ready"), "orphan");
+        Assert.Null(DataHome.PortableRoot(normal));
+    }
+
+    [Fact]
     public void JayeKohne_KopiMishavad_Va_DastNakhorde_Mimanad()
     {
         var legacy = Dir("appdata");

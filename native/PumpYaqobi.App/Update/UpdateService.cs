@@ -170,12 +170,15 @@ public sealed class UpdateService
     /// مخزن باید در کلِ برنامه **یک جا** نوشته شود (آزمونِ
     /// ‎TheUpdateServiceItselfKeepsTheAddressPrivate‎ همین را قفل کرده).
     /// </summary>
-    private static string FileUrl(string feed, string name)
+    internal static string PortableFileUrl(string version, string name) =>
+        FileUrl(FeedUrl, name, "portable-v" + Uri.EscapeDataString(version));
+
+    private static string FileUrl(string feed, string name, string tag = RollingTag)
     {
         var parts = new Uri(feed).AbsolutePath
             .Split('/', StringSplitOptions.RemoveEmptyEntries);   // repos/<owner>/<repo>/releases/latest
         return "https://github.com/" + parts[1] + "/" + parts[2]
-             + "/releases/download/" + RollingTag + "/" + name;
+             + "/releases/download/" + tag + "/" + name;
     }
 
 
@@ -318,7 +321,7 @@ public sealed class UpdateService
         {
             _lastStatus = 0;
             var (viaServer, why) = await FromApiAsync(server, current, ct);
-            if (viaServer is not null) return viaServer;
+            if (viaServer is not null) return PortableUpdate.Select(viaServer);
             serverWhy = why;
 
             //  🚦 «آپدیت روی سرور باشد ولی تا خودم نخواهم به هیچ برنامه‌ای نرود»
@@ -338,7 +341,7 @@ public sealed class UpdateService
             if (best is null || Compare(info.LatestVersion, best.LatestVersion) > 0)
             { best = info; bestFeed = feed; }
         }
-        if (best is not null) return best;
+        if (best is not null) return PortableUpdate.Select(best);
         return Broken(current, serverWhy.Length > 0 ? serverWhy : firstWhy);
     }
 
@@ -1029,6 +1032,9 @@ public sealed class UpdateService
             var got = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(held)).ToLowerInvariant();
             if (!string.Equals(got, want, StringComparison.OrdinalIgnoreCase)) return false;
             held.Position = 0;
+
+            if (PortableUpdate.LauncherPath is { } launcher)
+                return PortableUpdate.Apply(held, launcher, targetVersion, Start);
 
             // ⚠️ پیش از هر کاری: «قرار است به این نسخه برویم». اگر این تلاش
             // بگیرد، دفعهٔ بعد که برنامه باز شود خودش می‌فهمد؛ و اگر نگیرد،

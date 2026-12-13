@@ -65,6 +65,20 @@ jobs:
         run: |
           foreach ($rid in @('win-x64','win-x86')) { & installer/integrity-check.ps1 -Dir "publish/$rid" }
 
+      - name: بستهٔ قابل‌حمل از همان دو خروجی
+        shell: pwsh
+        run: |
+          $null = New-Item -ItemType Directory -Force rel
+          foreach ($rid in @('win-x64','win-x86')) {
+            $suffix = if ($rid -eq 'win-x86') { '-x86' } else { '' }
+            Compress-Archive -Path "native/publish/$rid/*" -DestinationPath "rel/PumpYaqobi-Windows$suffix.zip"
+          }
+          & native/installer/build-portable.ps1 -ReleaseDir rel -Version 9.9.9
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portable
+          path: rel/PumpYaqobi-Portable.exe
+          compression-level: 0
       - name: نصاب و مُهر
         shell: pwsh
         run: |
@@ -141,6 +155,15 @@ jobs:
         with:
           name: setup-next
           path: rel2
+      - uses: actions/download-artifact@v4
+        if: needs.build.result == 'success'
+        with:
+          name: portable
+          path: rel
+      - name: اجرای قابل‌حمل از فلش و کپی دوم
+        if: needs.build.result == 'success'
+        shell: pwsh
+        run: '& native/installer/test/portable.ps1 -Launcher rel/PumpYaqobi-Portable.exe -Window'
       - name: نصب ⇐ باز کردن ⇐ اطلاعات ⇐ دوبار-کلیک ⇐ ۳۲بیتی ⇐ حذف
         shell: pwsh
         run: |

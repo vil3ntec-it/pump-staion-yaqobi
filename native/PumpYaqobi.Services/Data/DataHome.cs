@@ -54,7 +54,7 @@ public static class DataHome
     /// <summary>آیا اطلاعات داخلِ پوشهٔ برنامه است؟ (برای نوشتهٔ صفحهٔ بکاپ)</summary>
     public static bool InsideApp =>
         string.Equals(Path.GetFullPath(Root).TrimEnd('\\', '/'),
-                      Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, SubDir)).TrimEnd('\\', '/'),
+                      Path.GetFullPath(PortableRoot(AppContext.BaseDirectory) ?? Path.Combine(AppContext.BaseDirectory, SubDir)).TrimEnd('\\', '/'),
                       StringComparison.OrdinalIgnoreCase);
 
     /// <summary>پیامِ جابه‌جاییِ همین اجرا (برای یک توست) — خالی یعنی جابه‌جایی نبود.</summary>
@@ -63,8 +63,19 @@ public static class DataHome
     /// <summary>پیامِ جابه‌جایی را یک بار بده و فراموش کن.</summary>
     public static string TakeMoved() { var m = Moved; Moved = ""; return m; }
 
+    public static string? PortableRoot(string appDirectory)
+    {
+        var runtime = new DirectoryInfo(appDirectory);
+        if (runtime.Parent is not { Name: "PumpYaqobi-USB" } storage ||
+            !File.Exists(Path.Combine(runtime.FullName, "portable.ready"))) return null;
+        return Path.Combine(storage.FullName, SubDir);
+    }
+
     private static string Resolve()
     {
+        // A USB workspace belongs to this copy. Never import or register another installation's accounts.
+        if (OperatingSystem.IsWindows() && IsRealApp() && PortableRoot(AppContext.BaseDirectory) is { } portable)
+            return portable;
         try
         {
             if (!OperatingSystem.IsWindows() || !IsRealApp()) return Legacy;
