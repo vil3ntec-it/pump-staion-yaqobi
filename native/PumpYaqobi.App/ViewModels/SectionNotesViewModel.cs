@@ -41,6 +41,7 @@ public sealed partial class SectionNotesViewModel : ObservableObject
     public NoteFontViewModel Font => NoteFontViewModel.Instance;
 
     private bool _loading;
+    private long _editVersion;
 
     /// <summary>متنِ داخلِ کادر. ⚠️ هر حرف ذخیره می‌شود، مثلِ ‎saveNoteDraft‎.</summary>
     [ObservableProperty] private string _draft = "";
@@ -51,6 +52,7 @@ public sealed partial class SectionNotesViewModel : ObservableObject
     partial void OnDraftChanged(string v)
     {
         if (_loading) return;
+        _editVersion++;
         global::PumpYaqobi.App.Services.SaveGuard.Watch(_svc.SaveDraftAsync(Key, v), "یادداشتِ بخش");
     }
 
@@ -69,8 +71,11 @@ public sealed partial class SectionNotesViewModel : ObservableObject
         // ⚠️ بی این پرچم، نشستنِ پیش‌نویسِ خوانده‌شده روی ‎Draft‎ خودش یک
         // ذخیرهٔ بی‌مورد راه می‌انداخت و همان چیزی را که تازه خوانده بودیم
         // دوباره می‌نوشت.
+        var version = _editVersion;
+        var ledger = Services.LedgerGen.Current;
         var d = await _svc.GetDraftAsync(Key);
-        if (d != Draft) { _loading = true; Draft = d; _loading = false; }
+        if (ledger != Services.LedgerGen.Current) return;
+        if (version == _editVersion && d != Draft) { _loading = true; Draft = d; _loading = false; }
         Count = await _svc.CountAsync(Key);
         if (IsListOpen) await RefreshListAsync();
     }
@@ -78,10 +83,13 @@ public sealed partial class SectionNotesViewModel : ObservableObject
     [RelayCommand]
     private async Task SendAsync()
     {
+        var version = _editVersion;
+        var ledger = Services.LedgerGen.Current;
         var n = await _svc.SendAsync(Key, Draft, Shamsi.Today());
+        if (ledger != Services.LedgerGen.Current) return;
         if (n is null) { _toast?.Invoke("اول یادداشت را بنویسید", false); return; }
 
-        _loading = true; Draft = ""; _loading = false;
+        if (version == _editVersion) { _loading = true; Draft = ""; _loading = false; }
         Count = await _svc.CountAsync(Key);
         if (IsListOpen) await RefreshListAsync();
         _toast?.Invoke("📨 در صندوق نوت‌ها ثبت شد", true);

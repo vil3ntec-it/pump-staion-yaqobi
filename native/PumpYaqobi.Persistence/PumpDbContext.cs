@@ -584,6 +584,9 @@ public sealed partial class PumpDbContext : DbContext
     /// </summary>
     public static long Version => Interlocked.Read(ref _version);
     private static long _version = 1;
+    public static long FinancialSummaryVersion => Interlocked.Read(ref _financialSummaryVersion);
+    private static long _financialSummaryVersion = 1;
+    private bool _refreshFinancialSummary;
 
     /// <summary>
     /// هر ذخیره — موتورِ همگام‌سازی از همین‌جا بیدار می‌شود (مکثِ ۵۰۰ms
@@ -611,10 +614,13 @@ public sealed partial class PumpDbContext : DbContext
     private sealed class Quiet : IDisposable { public void Dispose() => _quiet.Value = false; }
 
     /// <summary>‎Bump‎ِ پس از ذخیره — جز در دامنهٔ <see cref="QuietSaves"/>.</summary>
-    private static void BumpAfterSave() { if (!_quiet.Value) Bump(); }
+    private void BumpAfterSave() { if (!_quiet.Value) Bump(_refreshFinancialSummary); }
 
-    public static void Bump()
+    public static void Bump() => Bump(true);
+
+    private static void Bump(bool refreshFinancialSummary)
     {
+        if (refreshFinancialSummary) Interlocked.Increment(ref _financialSummaryVersion);
         Interlocked.Increment(ref _version);
         try { Saved?.Invoke(); } catch { /* شنونده نباید ذخیره را بشکند */ }
     }
@@ -699,6 +705,7 @@ public sealed partial class PumpDbContext : DbContext
         // ChangeTracker اضافه می‌شوند و شمارشِ زنده همان‌جا می‌شکست.
         var entries = ChangeTracker.Entries<EntityBase>().ToList();
         _savedRows.Clear();
+        _refreshFinancialSummary = false;
         var ops = OpLog.Enabled && !SuppressOps ? new List<SyncOp>() : null;
 
         foreach (var entry in entries)
@@ -728,6 +735,9 @@ public sealed partial class PumpDbContext : DbContext
             // ══ دفترِ تغییرات ═══════════════════════════════════════════════
             // همین‌جا و نه جای دیگر: هر سرویسی که چیزی می‌نویسد سرِ آخر به
             // همین `SaveChanges` می‌رسد، پس «یک نقطه»ی بندِ ۲۰٫۱ همین است.
+            // Typing in section notes cannot change any of the four financial totals.
+            if (entry.Entity is not (SectionNoteDraft or SectionNote))
+                _refreshFinancialSummary = true;
             if (Editable(entry.Entity)) _savedRows.Add(entry.Entity);
             if (!OpLog.Tracked(entry)) continue;
             //  ⚠️ شناسهٔ سراسری حتی وقتی op ساخته نمی‌شود: ردیفِ بی‌SyncUid را

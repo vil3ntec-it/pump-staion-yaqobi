@@ -9,5 +9,6 @@ namespace PumpYaqobi.Services.Data;
 /// </summary>
 public static class DataVersion
 {
+    public static long FinancialSummary => PumpYaqobi.Persistence.PumpDbContext.FinancialSummaryVersion;
     public static long Current => PumpYaqobi.Persistence.PumpDbContext.Version;
 }
