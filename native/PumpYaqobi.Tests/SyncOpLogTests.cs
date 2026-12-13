@@ -82,7 +82,17 @@ public class SyncOpLogTests : IDisposable
     {
         var host = new PumpYaqobi.App.Services.AppHost(_file);
         host.Session.SignIn(UserRole.Admin, "test");
-        var sheet = await host.WaraqData.OpenOrCreateAsync("1405/07/01", "test");
+        // Start with a settled row. A legacy null AmountAuto can legitimately
+        // become true on the first liters edit under the sheet's pricing rules.
+        var sheet = new WaraqEntry { DateShamsi = "1405/07/01" };
+        var day = new WaraqShift { Kind = ShiftKind.Day };
+        day.Transactions.Add(new WaraqTransaction { AmountAuto = true });
+        sheet.Shifts.Add(day);
+        using (var seed = _dbf.Create())
+        {
+            seed.WaraqEntries.Add(sheet);
+            await seed.SaveChangesAsync();
+        }
         var first = (await host.WaraqData.LoadAsync(sheet.Id))!;
         var second = (await host.WaraqData.LoadAsync(sheet.Id))!;
         var page = new PumpYaqobi.App.ViewModels.Sections.WaraqPageViewModel(host, first,
@@ -119,7 +129,7 @@ public class SyncOpLogTests : IDisposable
             Assert.Equal(expected, changes.Select(json =>
             {
                 using var fields = JsonDocument.Parse(json);
-                return Assert.Single(fields.RootElement.EnumerateObject()).Name;
+                return string.Join(",", fields.RootElement.EnumerateObject().Select(p => p.Name));
             }));
         }
         await page.PostPendingAsync();
