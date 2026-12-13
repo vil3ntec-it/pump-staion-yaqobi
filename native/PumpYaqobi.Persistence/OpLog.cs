@@ -186,7 +186,9 @@ public static class OpLog
                 if (Skip.Contains(name)) continue;
                 //  ⚠️ ویرایش فقط فیلدهای **عوض‌شده** را می‌برد — همان چیزی که
                 //  «تغییرِ یک حرف در یک اسم = یک op با یک فیلد» را ممکن می‌کند.
-                if (type == "update" && !p.IsModified) continue;
+                // ClientTs already carries the edit time. A local save timestamp must
+                // never compete with another device's change as a user-editable field.
+                if (type == "update" && (!p.IsModified || name == nameof(EntityBase.UpdatedAt))) continue;
                 fields[name] = Plain(p.CurrentValue);
             }
             //  ویرایشی که چیزی عوض نکرده، op هم ندارد

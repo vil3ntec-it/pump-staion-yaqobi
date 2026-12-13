@@ -85,7 +85,7 @@ public class SyncOpLogTests : IDisposable
         {
             using var doc = JsonDocument.Parse(json);
             Assert.Equal(new[] { field }, doc.RootElement.EnumerateObject()
-                .Select(p => p.Name).Where(p => p != "UpdatedAt"));
+                .Select(p => p.Name));
         }
     }
 
@@ -160,9 +160,7 @@ public class SyncOpLogTests : IDisposable
         Assert.Contains("Title", keys);
         //  مبلغ عوض نشده، پس نباید برود
         Assert.DoesNotContain("Amount", keys);
-        //  ⚠️ `UpdatedAt` را خودِ `Stamp` پس از تشخیصِ تغییرها می‌زند، پس
-        //  ممکن است در فهرست باشد و ممکن است نباشد — هیچ‌کدام مهم نیست و
-        //  عمداً سنجیده نمی‌شود: دستگاهِ گیرنده خودش مهرِ زمان می‌زند.
+        Assert.DoesNotContain("UpdatedAt", keys);
         Assert.Equal("نامِ تازه", doc.RootElement.GetProperty("Title").GetString());
     }
 

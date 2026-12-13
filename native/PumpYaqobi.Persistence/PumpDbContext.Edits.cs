@@ -1,5 +1,8 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
+using System.Linq.Expressions;
+using Microsoft.EntityFrameworkCore.Query;
+using Microsoft.EntityFrameworkCore.Query.Internal;
+using Microsoft.EntityFrameworkCore.Storage;
 using PumpYaqobi.Domain.Entities;
 
 namespace PumpYaqobi.Persistence;
@@ -17,22 +20,34 @@ public sealed partial class PumpDbContext
         or StaffShortage or AttendanceRow or TilCompany or CompanyRow or Invoice or FuelPurchase
         or FuelTank or WaraqPump or WaraqTransaction or ShiftData or ParchaReceipt;
 
-    private sealed class EditReader : IMaterializationInterceptor
+    // Put one snapshot call into EF's compiled row reader. A general materialization
+    // interceptor prepares per-property accessors on every read, including read-only reports.
+    private sealed class EditReader : EntityMaterializerSource, IEntityMaterializerSource
     {
-        internal static readonly EditReader Instance = new();
-        public object InitializedInstance(MaterializationInterceptionData data, object entity)
+        public EditReader(EntityMaterializerSourceDependencies dependencies) : base(dependencies) { }
+
+        Expression IEntityMaterializerSource.CreateMaterializeExpression(EntityMaterializerSourceParameters parameters,
+            Expression materializationContextExpression)
         {
-            if (entity is EntityBase row && Editable(row))
+            var create = base.CreateMaterializeExpression(parameters, materializationContextExpression);
+            if (!typeof(EntityBase).IsAssignableFrom(parameters.StructuralType.ClrType)) return create;
+            return Expression.Call(typeof(EditReader), nameof(Remember), new[] { create.Type }, create,
+                Expression.Property(materializationContextExpression, nameof(MaterializationContext.Context)));
+        }
+
+        public static T Remember<T>(T row, DbContext context) where T : EntityBase
+        {
+            if (Editable(row))
             {
-                row.EditLedger = ((PumpDbContext)data.Context).EditLedger;
+                row.EditLedger = ((PumpDbContext)context).EditLedger;
                 row.EditOriginal = row.CopyForEdit();
             }
-            return entity;
+            return row;
         }
     }
 
     protected override void OnConfiguring(DbContextOptionsBuilder options)
-        => options.AddInterceptors(EditReader.Instance);
+        => options.ReplaceService<IEntityMaterializerSource, EditReader>();
 
     // Compare against what the editor actually read. Another device may have
     // changed a different column since then. Neither SQL nor the sync log
