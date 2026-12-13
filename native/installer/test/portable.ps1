@@ -41,11 +41,12 @@ function OpenWindow([string]$location) {
 }
 try {
     Copy-Item -LiteralPath $launcherFile -Destination $a
-    $arch = if ([Environment]::Is64BitOperatingSystem -and $env:PROCESSOR_ARCHITECTURE -eq 'AMD64') { 'x64' } else { 'x86' }
+    $os = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture
+    $arch = if ("$os" -eq 'X64') { 'x64' } else { 'x86' }
     Probe $a @()
     $workspace = Join-Path $a $storage
     $cache = Get-ChildItem $workspace -Directory -Filter "$arch-*" | Select-Object -First 1
-    if (!$cache) { throw 'Wrong architecture or missing runtime' }
+    if (!$cache) { throw "Expected $arch for $os. Found $((Get-ChildItem $workspace -Directory).Name -join ', ')" }
     $ready = Join-Path $cache.FullName 'portable.ready'
     $stamp = (Get-Item $ready).LastWriteTimeUtc
     Probe $a @()

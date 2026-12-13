@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -19,10 +20,7 @@ internal static class PortableLauncher
         bool probe = args.Contains("--integrity");
         try
         {
-            bool amd64 = Environment.Is64BitOperatingSystem && string.Equals(
-                Environment.GetEnvironmentVariable("PROCESSOR_ARCHITEW6432") ??
-                Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE"), "AMD64", StringComparison.OrdinalIgnoreCase);
-            string arch = amd64 && !args.Contains("--portable-x86") ? "x64" : "x86";
+            string arch = NativeAmd64() && !args.Contains("--portable-x86") ? "x64" : "x86";
             string hash = arch == "x64" ? Payload.X64 : Payload.X86;
             string root = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "PumpYaqobi-USB");
             string runtime = Path.Combine(root, arch + "-" + hash.Substring(0, 16));
@@ -61,6 +59,24 @@ internal static class PortableLauncher
             else Console.Error.WriteLine(ex.Message);
             return 1;
         }
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern bool IsWow64Process2(IntPtr process, out ushort processMachine, out ushort nativeMachine);
+
+    private static bool NativeAmd64()
+    {
+        try
+        {
+            ushort processMachine, nativeMachine;
+            using (var current = Process.GetCurrentProcess())
+                if (IsWow64Process2(current.Handle, out processMachine, out nativeMachine))
+                    return nativeMachine == 0x8664;
+        }
+        catch (EntryPointNotFoundException) { }
+        return Environment.Is64BitOperatingSystem && string.Equals(
+            Environment.GetEnvironmentVariable("PROCESSOR_ARCHITEW6432") ??
+            Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE"), "AMD64", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool HasRuntime(string dir)
