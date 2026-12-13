@@ -36,6 +36,7 @@ public class SiteHomeTests
     {
         var home = Read("index.html");
         Assert.Contains("./downloads/PumpYaqobi-Setup.exe", home);
+        Assert.Contains("./downloads/PumpYaqobi-Portable.exe", home);
         Assert.Contains("./downloads/PumpYaqobiKar.apk", home);
         Assert.Contains("./kar/", home);
 
