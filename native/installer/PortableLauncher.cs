@@ -26,9 +26,10 @@ internal static class PortableLauncher
             string hash = arch == "x64" ? Payload.X64 : Payload.X86;
             string root = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "PumpYaqobi-USB");
             string runtime = Path.Combine(root, arch + "-" + hash.Substring(0, 16));
-            if (!Ready(runtime))
+            string stamp = hash + "\n" + Environment.MachineName + "\n" + Path.GetFullPath(runtime);
+            if (!Ready(runtime, stamp))
             {
-                Action extract = () => Prepare(root, runtime, arch, hash);
+                Action extract = () => Prepare(root, runtime, arch, hash, stamp);
                 if (probe) extract();
                 else WithProgress(extract);
             }
@@ -61,20 +62,41 @@ internal static class PortableLauncher
         }
     }
 
-    private static bool Ready(string dir)
+    private static bool HasRuntime(string dir)
     {
-        return File.Exists(Path.Combine(dir, "portable.ready")) && File.Exists(Path.Combine(dir, "PumpYaqobi.exe"))
+        return File.Exists(Path.Combine(dir, "PumpYaqobi.exe"))
             && File.Exists(Path.Combine(dir, "PumpYaqobi.dll")) && File.Exists(Path.Combine(dir, "coreclr.dll"));
     }
 
-    private static void Prepare(string root, string runtime, string arch, string hash)
+    private static bool Ready(string dir, string stamp)
+    {
+        string marker = Path.Combine(dir, "portable.ready");
+        return HasRuntime(dir) && File.Exists(marker) && File.ReadAllText(marker) == stamp;
+    }
+
+    private static bool CompleteCopy(ZipArchive zip, string runtime)
+    {
+        if (!HasRuntime(runtime)) return false;
+        string prefix = Path.GetFullPath(runtime) + Path.DirectorySeparatorChar;
+        foreach (var entry in zip.Entries)
+        {
+            if (entry.Name.Length == 0) continue;
+            string file = Path.GetFullPath(Path.Combine(runtime, entry.FullName));
+            if (!file.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return false;
+            var info = new FileInfo(file);
+            if (!info.Exists || info.Length != entry.Length) return false;
+        }
+        return true;
+    }
+
+    private static void Prepare(string root, string runtime, string arch, string hash, string stamp)
     {
         using (var mutex = new Mutex(false, @"Local\PumpYaqobi-USB-" + hash))
         {
             try { mutex.WaitOne(); } catch (AbandonedMutexException) { }
             try
             {
-                if (Ready(runtime)) return;
+                if (Ready(runtime, stamp)) return;
                 Directory.CreateDirectory(root);
                 string stage = Directory.CreateDirectory(Path.Combine(root, ".extract-" + Guid.NewGuid().ToString("N"))).FullName;
                 try
@@ -89,10 +111,17 @@ internal static class PortableLauncher
                         }
                         stream.Position = 0;
                         using (var zip = new ZipArchive(stream, ZipArchiveMode.Read))
+                        {
+                            if (CompleteCopy(zip, runtime))
+                            {
+                                File.WriteAllText(Path.Combine(runtime, "portable.ready"), stamp);
+                                return;
+                            }
                             zip.ExtractToDirectory(stage);
+                        }
                     }
-                    File.WriteAllText(Path.Combine(stage, "portable.ready"), hash);
-                    if (!Ready(stage)) throw new InvalidDataException("بستهٔ برنامه کامل نیست.");
+                    if (!HasRuntime(stage)) throw new InvalidDataException("بستهٔ برنامه کامل نیست.");
+                    File.WriteAllText(Path.Combine(stage, "portable.ready"), stamp);
                     if (Directory.Exists(runtime))
                         Directory.Move(runtime, runtime + ".previous-" + Guid.NewGuid().ToString("N"));
                     Directory.Move(stage, runtime);

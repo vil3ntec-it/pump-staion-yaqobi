@@ -59,7 +59,20 @@ try {
     # The release file plus its workspace are sufficient on a second path.
     Copy-Item -LiteralPath $launcherFile -Destination $b
     Copy-Item -LiteralPath $workspace -Destination $b -Recurse
+    if ($Window) {
+        $sourceDb = Join-Path $data 'pump.db'
+        $copyDb = Join-Path $b "$storage\data\pump.db"
+        if (!(Test-Path $copyDb) -or (Get-FileHash $sourceDb).Hash -ne (Get-FileHash $copyDb).Hash) {
+            throw 'The copied ledger differs from the closed original'
+        }
+    }
+    # Simulate an interrupted copy which retained the ready marker and the executable.
+    $dll = Join-Path $b "$storage\$($cache.Name)\PumpYaqobi.dll"
+    [IO.File]::WriteAllBytes($dll, [byte[]](1,2))
     Probe $b @()
+    if ((Get-FileHash $dll).Hash -ne (Get-FileHash (Join-Path $cache.FullName 'PumpYaqobi.dll')).Hash) {
+        throw 'The launcher did not repair the incomplete copied runtime'
+    }
     if ($Window) { OpenWindow $b }
     if ([IO.File]::ReadAllText((Join-Path $b "$storage\data\portable-test.txt")) -ne 'persistent') { throw 'Copy lost data' }
     $broken = Join-Path $root 'unwritable target'
