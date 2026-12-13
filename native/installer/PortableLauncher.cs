@@ -1,0 +1,138 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+// Built with Windows' .NET Framework compiler; the embedded applications include their own .NET runtimes.
+internal static class PortableLauncher
+{
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        bool probe = args.Contains("--integrity");
+        try
+        {
+            bool amd64 = Environment.Is64BitOperatingSystem && string.Equals(
+                Environment.GetEnvironmentVariable("PROCESSOR_ARCHITEW6432") ??
+                Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE"), "AMD64", StringComparison.OrdinalIgnoreCase);
+            string arch = amd64 && !args.Contains("--portable-x86") ? "x64" : "x86";
+            string hash = arch == "x64" ? Payload.X64 : Payload.X86;
+            string root = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "PumpYaqobi-USB");
+            string runtime = Path.Combine(root, arch + "-" + hash.Substring(0, 16));
+            if (!Ready(runtime))
+            {
+                Action extract = () => Prepare(root, runtime, arch, hash);
+                if (probe) extract();
+                else WithProgress(extract);
+            }
+            if (!probe)
+            {
+                string data = Directory.CreateDirectory(Path.Combine(root, "data")).FullName;
+                using (new FileStream(Path.Combine(data, ".write-" + Guid.NewGuid().ToString("N")),
+                    FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose)) { }
+            }
+
+            string exe = Path.Combine(runtime, "PumpYaqobi.exe");
+            var start = new ProcessStartInfo(exe, string.Join(" ", args.Where(a => a != "--portable-x86").Select(Quote)))
+            {
+                WorkingDirectory = runtime, UseShellExecute = false
+            };
+            using (var child = Process.Start(start))
+            {
+                if (!probe) return 0;
+                child.WaitForExit();
+                return child.ExitCode;
+            }
+        }
+        catch (Exception ex)
+        {
+            if (!probe)
+                MessageBox.Show("نسخهٔ قابل‌حمل باز نشد. فضای خالی و اجازهٔ نوشتن در پوشهٔ کنار فایل را بررسی کنید."
+                    + Environment.NewLine + ex.Message, "پمپ یعقوبی", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            else Console.Error.WriteLine(ex.Message);
+            return 1;
+        }
+    }
+
+    private static bool Ready(string dir)
+    {
+        return File.Exists(Path.Combine(dir, "portable.ready")) && File.Exists(Path.Combine(dir, "PumpYaqobi.exe"))
+            && File.Exists(Path.Combine(dir, "PumpYaqobi.dll")) && File.Exists(Path.Combine(dir, "coreclr.dll"));
+    }
+
+    private static void Prepare(string root, string runtime, string arch, string hash)
+    {
+        using (var mutex = new Mutex(false, @"Local\PumpYaqobi-USB-" + hash))
+        {
+            try { mutex.WaitOne(); } catch (AbandonedMutexException) { }
+            try
+            {
+                if (Ready(runtime)) return;
+                Directory.CreateDirectory(root);
+                string stage = Directory.CreateDirectory(Path.Combine(root, ".extract-" + Guid.NewGuid().ToString("N"))).FullName;
+                try
+                {
+                    using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(arch))
+                    {
+                        using (var sha = SHA256.Create())
+                        {
+                            string actual = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
+                            if (!string.Equals(actual, hash, StringComparison.OrdinalIgnoreCase))
+                                throw new InvalidDataException("فایل هنگام کپی ناقص شده است. آن را دوباره کپی کنید.");
+                        }
+                        stream.Position = 0;
+                        using (var zip = new ZipArchive(stream, ZipArchiveMode.Read))
+                            zip.ExtractToDirectory(stage);
+                    }
+                    File.WriteAllText(Path.Combine(stage, "portable.ready"), hash);
+                    if (!Ready(stage)) throw new InvalidDataException("بستهٔ برنامه کامل نیست.");
+                    if (Directory.Exists(runtime))
+                        Directory.Move(runtime, runtime + ".previous-" + Guid.NewGuid().ToString("N"));
+                    Directory.Move(stage, runtime);
+                }
+                finally { if (Directory.Exists(stage)) Directory.Delete(stage, true); }
+            }
+            finally { mutex.ReleaseMutex(); }
+        }
+    }
+
+    private static void WithProgress(Action extract)
+    {
+        Exception failure = null;
+        Application.EnableVisualStyles();
+        using (var box = new Form { Text = "آماده‌سازی نسخهٔ قابل‌حمل پمپ یعقوبی", Width = 380, Height = 88,
+            StartPosition = FormStartPosition.CenterScreen, FormBorderStyle = FormBorderStyle.FixedDialog,
+            ControlBox = false, RightToLeft = RightToLeft.Yes })
+        {
+            box.Controls.Add(new ProgressBar { Dock = DockStyle.Fill, Style = ProgressBarStyle.Marquee });
+            box.Shown += async delegate {
+                try { await Task.Run(extract); } catch (Exception ex) { failure = ex; }
+                finally { box.Close(); }
+            };
+            Application.Run(box);
+        }
+        if (failure != null) throw failure;
+    }
+
+    // Windows CommandLineToArgvW quoting, including paths ending in a backslash.
+    private static string Quote(string arg)
+    {
+        if (arg.Length > 0 && !arg.Any(c => char.IsWhiteSpace(c) || c == '"')) return arg;
+        var result = new StringBuilder("\"");
+        int slashes = 0;
+        foreach (char c in arg)
+        {
+            if (c == '\\') { slashes++; continue; }
+            result.Append('\\', c == '"' ? slashes * 2 + 1 : slashes).Append(c);
+            slashes = 0;
+        }
+        return result.Append('\\', slashes * 2).Append('"').ToString();
+    }
+}

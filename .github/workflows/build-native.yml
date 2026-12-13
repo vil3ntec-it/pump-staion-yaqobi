@@ -357,11 +357,18 @@ jobs:
           #  کپیِ خراب‌شده روی فلش/دانلود پیش از نوشتنِ هر فایلی با پیامِ فارسی رد می‌شود.
           & native/installer/seal.ps1 -Path rel/PumpYaqobi-Setup.exe
           & native/installer/seal.ps1 -Path rel/PumpYaqobi-Setup.exe -Check
+      - name: ساخت و اجرای واقعی نسخهٔ قابل‌حمل از دو پوشه
+        shell: pwsh
+        run: |
+          & native/installer/build-portable.ps1 -ReleaseDir rel -Version "${{ steps.ver.outputs.version }}"
+          & native/installer/test/portable.ps1 -Launcher rel/PumpYaqobi-Portable.exe -Window
+
       - name: چک‌سام‌ها
         shell: pwsh
         run: |
           $names = @(
             'PumpYaqobi-Setup.exe',
+            'PumpYaqobi-Portable.exe',
             'PumpYaqobi-Windows.zip',
             'PumpYaqobi-Windows-x86.zip',
             "PumpYaqobi-app-${{ steps.pack.outputs.baseId }}.zip",
@@ -482,6 +489,8 @@ jobs:
             رسیده یا نه — اگر نرسیده باشد، ساکت نمی‌ماند.
 
             ---
+            برای اجرا از فلش، `PumpYaqobi-Portable.exe` را در یک پوشهٔ قابل‌نوشتن باز کنید. برای انتقال دفتر، پس از بستن برنامه پوشهٔ `PumpYaqobi-USB` را هم همراه فایل ببرید.
+
             `PumpYaqobi-Windows.zip` (۶۴بیتی؛ `-x86` برای ۳۲بیتی) هم معمولاً هست، برای کسی
             که نصب نمی‌خواهد و ترجیح می‌دهد خودش جایی بازش کند. آن فایل بزرگ
             است و گاهی بالا رفتنش نیمه‌کاره می‌ماند؛ اگر در فهرستِ پایین
@@ -497,6 +506,7 @@ jobs:
           #  فایلی که «راحتی» است نباید جلوی فایلی را که «محصول» است بگیرد.
           files: |
             rel/PumpYaqobi-Setup.exe
+            rel/PumpYaqobi-Portable.exe
             rel/PumpYaqobi-app-${{ steps.pack.outputs.baseId }}.zip
             rel/PumpYaqobi-app-${{ steps.pack.outputs.baseId86 }}.zip
             rel/version.txt
@@ -542,6 +552,7 @@ jobs:
           make_latest: false
           files: |
             rel/PumpYaqobi-Setup.exe
+            rel/PumpYaqobi-Portable.exe
             rel/PumpYaqobi-app-${{ steps.pack.outputs.baseId }}.zip
             rel/PumpYaqobi-app-${{ steps.pack.outputs.baseId86 }}.zip
             rel/version.txt
@@ -583,6 +594,7 @@ jobs:
             © VILL3N — همهٔ حقوق محفوظ است.
           files: |
             rel/PumpYaqobi-Setup.exe
+            rel/PumpYaqobi-Portable.exe
             rel/PumpYaqobi-app-${{ steps.pack.outputs.baseId }}.zip
             rel/PumpYaqobi-app-${{ steps.pack.outputs.baseId86 }}.zip
             rel/version.txt
@@ -604,6 +616,7 @@ jobs:
           make_latest: false
           files: |
             rel/PumpYaqobi-Setup.exe
+            rel/PumpYaqobi-Portable.exe
             rel/PumpYaqobi-app-${{ steps.pack.outputs.baseId }}.zip
             rel/PumpYaqobi-app-${{ steps.pack.outputs.baseId86 }}.zip
             rel/version.txt
