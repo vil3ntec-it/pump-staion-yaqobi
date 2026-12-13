@@ -3,11 +3,11 @@ using PumpYaqobi.Services.Data;
 
 namespace PumpYaqobi.App.Update;
 
-internal static class PortableUpdate
+public static class PortableUpdate
 {
     internal const string FileName = "PumpYaqobi-Portable.exe";
 
-    public static string? LauncherPath
+    internal static string? LauncherPath
     {
         get
         {
@@ -20,13 +20,13 @@ internal static class PortableUpdate
         }
     }
 
-    public static UpdateInfo Select(UpdateInfo info)
+    internal static UpdateInfo Select(UpdateInfo info)
     {
         if (!info.Available || LauncherPath is null) return info;
         return Package(info);
     }
 
-    internal static UpdateInfo Package(UpdateInfo info)
+    public static UpdateInfo Package(UpdateInfo info)
     {
         if (info.IsTester)
         {
@@ -40,7 +40,7 @@ internal static class PortableUpdate
         return info with { DownloadUrl = release + FileName, SumsUrl = release + "SHA256SUMS.txt", SizeBytes = 0, IsSmallPackage = false };
     }
 
-    public static bool Apply(FileStream verified, string launcher, string? targetVersion, Action<ProcessStartInfo> start)
+    internal static bool Apply(FileStream verified, string launcher, string? targetVersion, Action<ProcessStartInfo> start)
     {
         var metadata = FileVersionInfo.GetVersionInfo(verified.Name);
         if (metadata.ProductName != "Pump Yaqobi Portable" || !Version.TryParse(targetVersion, out var target) ||
