@@ -216,14 +216,14 @@ public static class ThemeManager
         Br("NavActiveFg", t.NavActiveFg ?? t.OnAccent);
 
         // نمودارها و آیکون‌ها: لایت آبی (#3B82F6 / #60A5FA)، دارک طلایی (#FFD700 / #FFF3C4)
-        Br("ChartLine", t.Accent);
-        Br("ChartPoint", t.Muted);
-        Br("ChartBarSel", t.Text);
+        Br("ChartLine", t.IsDark ? PumpTheme.C("#ffd700") : PumpTheme.C("#3b82f6"));
+        Br("ChartPoint", t.IsDark ? PumpTheme.C("#fff3c4") : PumpTheme.C("#60a5fa"));
+        Br("ChartBarSel", t.IsDark ? PumpTheme.C("#fff3c4") : PumpTheme.C("#1e3a8a"));
         Br("ChartBarFill", Mix(t.Card, t.Accent, 0.45));
         Br("ChartBarSelFill", t.Accent);
         Br("ChartTrack", Mix(t.Card, t.Accent, 0.07));
-        Br("IconFg", t.Accent);
-        Br("IconBadge", Mix(t.Card, t.Accent, 0.07));
+        Br("IconFg", t.IsDark ? PumpTheme.C("#ffd700") : PumpTheme.C("#3b82f6"));
+        Br("IconBadge", t.IsDark ? Color.FromArgb(0x2e, 0xff, 0xd7, 0x00) : PumpTheme.C("#e0f2fe"));
         Br("Border", t.Border);
         Br("Text", t.Text);
         Br("Muted", t.Muted);
@@ -265,7 +265,7 @@ public static class ThemeManager
         var ok = t.IsDark ? PumpTheme.C("#4ade80") : PumpTheme.C("#15803d");
         var warn = t.IsDark ? PumpTheme.C("#fbbf24") : PumpTheme.C("#b45309");
         var danger = t.IsDark ? PumpTheme.C("#f87171") : PumpTheme.C("#b91c1c");
-        var info = t.Accent;
+        var info = t.IsDark ? PumpTheme.C("#60a5fa") : PumpTheme.C("#1d4ed8");
         // پلهٔ چهارمِ نوارِ کارت‌ها (۸۵٪ تا ۹۰٪) — بینِ زرد و سرخ
         var orange = t.IsDark ? PumpTheme.C("#fb923c") : PumpTheme.C("#c2410c");
         Br("Ok", ok);
@@ -317,10 +317,10 @@ public static class ThemeManager
         // همیشگی. ⛔ خودِ ‎Pump.Ok/Danger/…‎ دست نخوردند — زمینهٔ نشان‌ها، دکمه‌ها
         // و آیکون‌ها همان رنگ را می‌خواهند. فقط ‎Foreground‎ به ‎Pump.Ink.*‎ رفت.
         Color Ink(Color c) => t.IsDark ? t.Text : c;
-        Br("Ink.Ok", t.Text);
+        Br("Ink.Ok", Ink(ok));
         Br("Ink.Warn", Ink(warn));
         Br("Ink.Danger", Ink(danger));
-        Br("Ink.Info", t.Text);
+        Br("Ink.Info", Ink(info));
         Br("Ink.Orange", Ink(orange));
         Br("Ink.Accent", Ink(t.Accent));
         Br("Ink.Purple", Ink(PumpTheme.C("#805ad5")));

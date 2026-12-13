@@ -148,8 +148,8 @@ public class ThemeReadabilityTests
         Assert.NotEqual(PumpTheme.C("#4a4322"), g.Border);     // خطِ زردِ محو
         Assert.NotEqual(PumpTheme.C("#3a3418"), g.HeadBand);   // نوارِ زیتونی
 
-        foreach (var theme in PumpTheme.All)
-            Assert.True(theme.Accent.B > theme.Accent.G && theme.Accent.G > theme.Accent.R);
+        Assert.Equal(PumpTheme.C("#3b82f6"), PumpTheme.Blue.Accent);
+        Assert.Equal(PumpTheme.C("#ffd700"), g.Accent);
         Assert.True(Ratio(g.Accent, g.Dark) >= MinText);
         Assert.True(Luma(g.Dark) < 0.02, "بومِ دارک مود باید مشکی بماند");
     }

@@ -107,7 +107,7 @@
   <Style Selector="TextBlock.num2">
     <Setter Property="FontSize" Value="18" />
     <Setter Property="FontWeight" Value="Bold" />
-    <Setter Property="Foreground" Value="{DynamicResource Pump.Text}" />
+    <Setter Property="Foreground" Value="{DynamicResource Pump.Ink.Info}" />
   </Style>
 
   <!-- ══ کارت — ‎.card‎ نسخهٔ وب ══
@@ -416,7 +416,7 @@
     <Setter Property="FontWeight" Value="Bold" />
     <Setter Property="CornerRadius" Value="9" />
     <Setter Property="Background" Value="Transparent" />
-    <Setter Property="BorderBrush" Value="{DynamicResource Pump.Border}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pump.ChromeBorder}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="Foreground" Value="{DynamicResource Pump.Muted}" />
   </Style>
@@ -493,15 +493,27 @@
   <Style Selector="Button.pill-btn">
     <Setter Property="CornerRadius" Value="999" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="Background" Value="{DynamicResource Pump.Accent}" />
-    <Setter Property="Foreground" Value="{DynamicResource Pump.OnAccent}" />
+    <Setter Property="Background" Value="{DynamicResource Pump.Danger}" />
+    <Setter Property="Foreground" Value="White" />
   </Style>
   <Style Selector="Button.pill-btn /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource Pump.Accent}" />
-    <Setter Property="TextBlock.Foreground" Value="{DynamicResource Pump.OnAccent}" />
+    <Setter Property="Background" Value="{DynamicResource Pump.Danger}" />
+    <Setter Property="TextBlock.Foreground" Value="White" />
   </Style>
   <!-- ══ دکمه‌های گردِ سربرگ (۱۴۰۵/۰۷/۲۲) — خواستهٔ صاحب ریپو: «همه را دایره‌ای کن و آیکون
        بساز، دقیق که دیده شود.» نام هر کدام در ‎ToolTip‎ است؛ رنگ‌ها همان کپسول‌های پیشین. -->
+  <Style Selector="Button.pill-btn.support">
+    <Setter Property="Background" Value="{DynamicResource Pump.Accent}" />
+  </Style>
+  <Style Selector="Button.pill-btn.support /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Pump.Accent}" />
+  </Style>
+  <Style Selector="Button.pill-btn.profile">
+    <Setter Property="Background" Value="{DynamicResource Pump.Info}" />
+  </Style>
+  <Style Selector="Button.pill-btn.profile /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Pump.Info}" />
+  </Style>
   <Style Selector="Button.round">
     <Setter Property="Width" Value="40" />
     <Setter Property="Height" Value="40" />
@@ -521,7 +533,7 @@
     <Setter Property="Width" Value="22" />
     <Setter Property="Height" Value="22" />
     <Setter Property="Stretch" Value="Uniform" />
-    <Setter Property="Stroke" Value="{DynamicResource Pump.OnAccent}" />
+    <Setter Property="Stroke" Value="White" />
     <Setter Property="StrokeThickness" Value="1.75" />
     <Setter Property="StrokeLineCap" Value="Round" />
     <Setter Property="StrokeJoin" Value="Round" />
@@ -529,16 +541,6 @@
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <!-- عددِ کوچکِ گوشهٔ دکمهٔ گرد (روزِ اشتراک، پیامِ نخوانده) -->
-  <Style Selector="Border#HeaderBlock Button.pill-btn /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="#21549B" />
-    <Setter Property="TextBlock.Foreground" Value="#F4F9FF" />
-  </Style>
-  <Style Selector="Border#HeaderBlock Button.pill-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="#535A56" />
-  </Style>
-  <Style Selector="Border#HeaderBlock Path.hicon">
-    <Setter Property="Stroke" Value="#F4F9FF" />
-  </Style>
   <Style Selector="Border.hbadge">
     <Setter Property="MinWidth" Value="18" />
     <Setter Property="Height" Value="18" />
@@ -1494,16 +1496,16 @@
   </Style>
   <!-- عنوان روز و شب روی دو سطحِ روشن و تیرهٔ همان پالت. -->
   <Style Selector="Border.shift-header.day">
-    <Setter Property="Background" Value="{DynamicResource Pump.HeadBand}" />
+    <Setter Property="Background" Value="#f0952b" />
   </Style>
   <Style Selector="Border.shift-header.day TextBlock">
-    <Setter Property="Foreground" Value="{DynamicResource Pump.OnHeadBand}" />
+    <Setter Property="Foreground" Value="#1a1102" />
   </Style>
   <Style Selector="Border.shift-header.night">
-    <Setter Property="Background" Value="{DynamicResource Pump.Accent}" />
+    <Setter Property="Background" Value="#7c4dbe" />
   </Style>
   <Style Selector="Border.shift-header.night TextBlock">
-    <Setter Property="Foreground" Value="{DynamicResource Pump.OnAccent}" />
+    <Setter Property="Foreground" Value="#ffffff" />
   </Style>
 
   <!-- ══ نامِ کادرهای فرم — سرِ کادر، سمتِ راست ═════════════════════════════
@@ -1575,20 +1577,20 @@
     <Setter Property="BorderThickness" Value="0" />
   </Style>
   <Style Selector="Button.wside.day /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource Pump.HeadBand}" />
-    <Setter Property="TextBlock.Foreground" Value="{DynamicResource Pump.OnHeadBand}" />
+    <Setter Property="Background" Value="#f0952b" />
+    <Setter Property="TextBlock.Foreground" Value="#1a1102" />
   </Style>
   <Style Selector="Button.wside.day:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource Pump.Selected}" />
-    <Setter Property="TextBlock.Foreground" Value="{DynamicResource Pump.Text}" />
+    <Setter Property="Background" Value="#ffab4d" />
+    <Setter Property="TextBlock.Foreground" Value="#1a1102" />
   </Style>
   <Style Selector="Button.wside.night /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource Pump.Accent}" />
-    <Setter Property="TextBlock.Foreground" Value="{DynamicResource Pump.OnAccent}" />
+    <Setter Property="Background" Value="#7c4dbe" />
+    <Setter Property="TextBlock.Foreground" Value="#ffffff" />
   </Style>
   <Style Selector="Button.wside.night:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource Pump.Selected}" />
-    <Setter Property="TextBlock.Foreground" Value="{DynamicResource Pump.Text}" />
+    <Setter Property="Background" Value="#9468d4" />
+    <Setter Property="TextBlock.Foreground" Value="#ffffff" />
   </Style>
 
   <Style Selector="Border.calc">
@@ -1617,12 +1619,12 @@
     <Setter Property="BorderThickness" Value="0" />
   </Style>
   <Style Selector="Button.save-btn.day /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource Pump.HeadBand}" />
-    <Setter Property="TextBlock.Foreground" Value="{DynamicResource Pump.OnHeadBand}" />
+    <Setter Property="Background" Value="#f0952b" />
+    <Setter Property="TextBlock.Foreground" Value="#1a1102" />
   </Style>
   <Style Selector="Button.save-btn.night /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource Pump.Accent}" />
-    <Setter Property="TextBlock.Foreground" Value="{DynamicResource Pump.OnAccent}" />
+    <Setter Property="Background" Value="#7c4dbe" />
+    <Setter Property="TextBlock.Foreground" Value="#ffffff" />
   </Style>
 
   <!-- ══ سربرگِ داخلِ کارت — ‎.card-head‎ ══
@@ -1899,12 +1901,12 @@
   <!-- ستونِ نمودارِ فروش — نرم و گرد، با گرادیان (۱۴۰۵/۰۷/۱۹: «مربع و گوشه‌دار و قدیمی است»).
        ⚠️ بی سایهٔ محو: کارتِ بزرگ است و قاعدهٔ سرعت محو را فقط برای کارتِ کوچک می‌خواهد. -->
   <Style Selector="Border.db-bar">
-    <Setter Property="Background" Value="{DynamicResource Pump.ChartBarFill}" />
+    <Setter Property="Background" Value="{DynamicResource Pump.ChartLine}" />
     <Setter Property="CornerRadius" Value="9" />
     <Setter Property="Opacity" Value="0.78" />
   </Style>
   <Style Selector="Border.db-bar.sel">
-    <Setter Property="Background" Value="{DynamicResource Pump.ChartBarSelFill}" />
+    <Setter Property="Background" Value="{DynamicResource Pump.ChartBarSel}" />
     <Setter Property="Opacity" Value="1" />
   </Style>
   <Style Selector="Button.card-shell:pointerover Border.db-bar">
