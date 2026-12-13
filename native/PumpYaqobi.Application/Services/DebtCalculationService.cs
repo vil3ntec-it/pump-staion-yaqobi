@@ -233,7 +233,11 @@ public sealed class DebtCalculationService
     public DebtBalances Balances(IEnumerable<DebtAccount> accounts)
     {
         var list = accounts.Where(a => a is not null).ToList();
-        var t = SumTotals(list);
+        return BalancesFromTotals(list, SumTotals(list));
+    }
+
+    private static DebtBalances BalancesFromTotals(List<DebtAccount> list, SplitTotals t)
+    {
         decimal rP = 0, rD = 0;
         foreach (var a in list) { rP += a.RasidFuelPetrol; rD += a.RasidFuelDiesel; }
         static decimal R2(decimal v) => Math.Round(v, 2, MidpointRounding.AwayFromZero);
@@ -296,7 +300,9 @@ public sealed class DebtCalculationService
     ///     ⚠️ هر دفتر با الباقیِ خودش سنجیده می‌شود، نه با جمعشان — وگرنه بدهیِ
     ///     دیزل با پیش‌پرداختِ پطرول پاک می‌شود.
     /// </summary>
-    public DebtStatusInfo Status(IEnumerable<DebtAccount> accounts)
+    public DebtStatusInfo Status(IEnumerable<DebtAccount> accounts) => Status(accounts, out _, out _);
+
+    public DebtStatusInfo Status(IEnumerable<DebtAccount> accounts, out DebtBalances balances, out SplitTotals totals)
     {
         var list = accounts.Where(a => a is not null).ToList();
         var per = new Dictionary<string, DebtStatus>
@@ -311,10 +317,19 @@ public sealed class DebtCalculationService
             if (st > per[kind]) per[kind] = st;
         }
 
-        EachCheck(list, Check);
+        var petrol = new FuelTotals();
+        var diesel = new FuelTotals();
+        foreach (var account in list)
+        {
+            var part = AccountTotals(account);
+            petrol += part.Petrol;
+            diesel += part.Diesel;
+            CheckAccount(account, part, Check);
+        }
+        totals = new SplitTotals(petrol, diesel);
 
         // حسابِ تسویه‌شده «تمام‌شده» نیست
-        var b = Balances(list);
+        var b = balances = BalancesFromTotals(list, totals);
         if (per["petrol"] == DebtStatus.Out && !(b.Petrol > 0m)) per["petrol"] = DebtStatus.Ok;
         if (per["diesel"] == DebtStatus.Out && !(b.Diesel > 0m)) per["diesel"] = DebtStatus.Ok;
         if (per["money"]  == DebtStatus.Out && !(b.Money  > 0m)) per["money"]  = DebtStatus.Ok;
@@ -353,7 +368,7 @@ public sealed class DebtCalculationService
                 per[kind] = u;
         }
 
-        EachCheck(list, Check);
+        foreach (var account in list) CheckAccount(account, AccountTotals(account), Check);
         return new DebtUsageInfo(per["petrol"], per["diesel"], per["money"]);
     }
 
@@ -361,37 +376,33 @@ public sealed class DebtCalculationService
     /// هر سنجشِ «اعتبار در برابرِ مصرف» — یک جا، برای <see cref="Status"/> و
     /// <see cref="Usage"/>. ⛔ دو نسخه یعنی روزی کارت سرخ است و هشدار ساکت.
     /// </summary>
-    private void EachCheck(List<DebtAccount> list, Action<decimal, decimal, string> check)
+    private void CheckAccount(DebtAccount a, SplitTotals t, Action<decimal, decimal, string> check)
     {
-        foreach (var a in list)
+        var effP = 1m - (PercentOf(a, FuelType.Petrol) / 100m);
+        var effD = 1m - (PercentOf(a, FuelType.Diesel) / 100m);
+        check(a.RasidFuelPetrol * effP, t.Petrol.Liters, "petrol");
+        check(a.RasidFuelDiesel * effD, t.Diesel.Liters, "diesel");
+        // ⚠️ اعتبارِ پول، یک‌بار — نه دو بار.
+        //
+        // در نسخهٔ وب رسیدِ سربرگ و رسیدِ جدول دو انبارِ **جدا** بودند، پس
+        // این خط جمعشان می‌کرد و درست بود. حالا که رسید فقط یک جا زندگی
+        // می‌کند، ‎a.RasidMoneyPetrol‎ خودش همان بخشِ پولیِ
+        // ‎t.Petrol.Rasid‎ است و جمع کردنشان یعنی دو برابر شمردنِ همان
+        // رسید — کارت‌ها دیگر هرگز سرخ نمی‌شدند.
+        //
+        // حساب‌هایی که هنوز مهاجرت نکرده‌اند (دادهٔ نسخهٔ وب، و همان دادهٔ
+        // طلاییِ آزمونِ برابری) هنوز دو انبار دارند، پس همان فرمولِ سایت
+        // برایشان می‌ماند. این‌طور نه پاریتی می‌شکند و نه دادهٔ تازه دو
+        // برابر شمرده می‌شود.
+        if (a.ReceiptsMigrated)
         {
-            var t = AccountTotals(a);
-            var effP = 1m - (PercentOf(a, FuelType.Petrol) / 100m);
-            var effD = 1m - (PercentOf(a, FuelType.Diesel) / 100m);
-            check(a.RasidFuelPetrol * effP, t.Petrol.Liters, "petrol");
-            check(a.RasidFuelDiesel * effD, t.Diesel.Liters, "diesel");
-            // ⚠️ اعتبارِ پول، یک‌بار — نه دو بار.
-            //
-            // در نسخهٔ وب رسیدِ سربرگ و رسیدِ جدول دو انبارِ **جدا** بودند، پس
-            // این خط جمعشان می‌کرد و درست بود. حالا که رسید فقط یک جا زندگی
-            // می‌کند، ‎a.RasidMoneyPetrol‎ خودش همان بخشِ پولیِ
-            // ‎t.Petrol.Rasid‎ است و جمع کردنشان یعنی دو برابر شمردنِ همان
-            // رسید — کارت‌ها دیگر هرگز سرخ نمی‌شدند.
-            //
-            // حساب‌هایی که هنوز مهاجرت نکرده‌اند (دادهٔ نسخهٔ وب، و همان دادهٔ
-            // طلاییِ آزمونِ برابری) هنوز دو انبار دارند، پس همان فرمولِ سایت
-            // برایشان می‌ماند. این‌طور نه پاریتی می‌شکند و نه دادهٔ تازه دو
-            // برابر شمرده می‌شود.
-            if (a.ReceiptsMigrated)
-            {
-                check(t.Petrol.Rasid * effP, t.Petrol.Bardagi, "money");
-                check(t.Diesel.Rasid * effD, t.Diesel.Bardagi, "money");
-            }
-            else
-            {
-                check(a.RasidMoneyPetrol * effP + t.Petrol.Rasid, t.Petrol.Bardagi, "money");
-                check(a.RasidMoneyDiesel * effD + t.Diesel.Rasid, t.Diesel.Bardagi, "money");
-            }
+            check(t.Petrol.Rasid * effP, t.Petrol.Bardagi, "money");
+            check(t.Diesel.Rasid * effD, t.Diesel.Bardagi, "money");
+        }
+        else
+        {
+            check(a.RasidMoneyPetrol * effP + t.Petrol.Rasid, t.Petrol.Bardagi, "money");
+            check(a.RasidMoneyDiesel * effD + t.Diesel.Rasid, t.Diesel.Bardagi, "money");
         }
     }
 

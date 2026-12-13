@@ -68,15 +68,17 @@ public static class ReceiptSync
         await db.SaveChangesAsync(ct);
 
         var id = acc.Id;
-        var fuel = await db.DebtRows.Where(r => r.FuelAccountId == id).ToListAsync(ct);
-        var money = await db.DebtRows.Where(r => r.MoneyAccountId == id).ToListAsync(ct);
+        // SQLite stores decimals as text ("0" and "0.0" both occur in old ledgers).
+        // A REAL zero test covers both. Every nonzero .NET decimal stays nonzero
+        // as a double; the projected amounts and all arithmetic remain decimal.
+        var fuel = await db.DebtRows.Where(r => r.FuelAccountId == id && (double)r.RasidFuel != 0d)
+            .Select(r => new { r.Fuel, Amount = r.RasidFuel }).ToListAsync(ct);
+        var money = await db.DebtRows.Where(r => r.MoneyAccountId == id && (double)r.Rasid != 0d)
+            .Select(r => new { r.Fuel, Amount = r.Rasid }).ToListAsync(ct);
 
-        decimal S(List<DebtRow> rows, FuelType f, bool asMoney) =>
-            rows.Where(r => r.Fuel == f).Sum(r => asMoney ? r.Rasid : r.RasidFuel);
-
-        acc.RasidFuelPetrol = S(fuel, FuelType.Petrol, false);
-        acc.RasidFuelDiesel = S(fuel, FuelType.Diesel, false);
-        acc.RasidMoneyPetrol = S(money, FuelType.Petrol, true);
-        acc.RasidMoneyDiesel = S(money, FuelType.Diesel, true);
+        acc.RasidFuelPetrol = fuel.Where(r => r.Fuel == FuelType.Petrol).Sum(r => r.Amount);
+        acc.RasidFuelDiesel = fuel.Where(r => r.Fuel == FuelType.Diesel).Sum(r => r.Amount);
+        acc.RasidMoneyPetrol = money.Where(r => r.Fuel == FuelType.Petrol).Sum(r => r.Amount);
+        acc.RasidMoneyDiesel = money.Where(r => r.Fuel == FuelType.Diesel).Sum(r => r.Amount);
     }
 }

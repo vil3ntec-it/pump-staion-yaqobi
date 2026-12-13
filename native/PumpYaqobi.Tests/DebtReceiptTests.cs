@@ -306,4 +306,34 @@ public class DebtReceiptTests : IDisposable
         Assert.Equal(500m, row.Rasid);
         Assert.Equal(0m, row.RasidFuel);
     }
+
+    [Fact]
+    public async Task ReceiptTotalsKeepDecimalPrecisionWithoutTrackingEveryLedgerRow()
+    {
+        var (_, _, factory) = Host();
+        var person = await AddPersonAsync(factory, "آزمون دقت");
+        var id = person.MainAccount.Id;
+        const decimal tiny = 0.0000000000000000000000000001m;
+        const decimal exact = 9007199254740993.125m;
+        await using (var seed = factory.Create())
+        {
+            seed.DebtRows.AddRange(
+                new DebtRow { FuelAccountId = id, Fuel = FuelType.Petrol, RasidFuel = tiny, Rasid = 90m },
+                new DebtRow { FuelAccountId = id, Fuel = FuelType.Diesel, RasidFuel = -2.25m },
+                new DebtRow { MoneyAccountId = id, Fuel = FuelType.Petrol, Rasid = exact },
+                new DebtRow { MoneyAccountId = id, Fuel = FuelType.Diesel, Rasid = -tiny },
+                new DebtRow { MoneyAccountId = id, Fuel = FuelType.Petrol, Rasid = 0m });
+            await seed.SaveChangesAsync();
+        }
+
+        await using var db = factory.Create();
+        var account = await db.DebtAccounts.SingleAsync(a => a.Id == id);
+        await ReceiptSync.FromRowsAsync(db, account);
+
+        Assert.Equal(tiny, account.RasidFuelPetrol);
+        Assert.Equal(-2.25m, account.RasidFuelDiesel);
+        Assert.Equal(exact, account.RasidMoneyPetrol);
+        Assert.Equal(-tiny, account.RasidMoneyDiesel);
+        Assert.Empty(db.ChangeTracker.Entries<DebtRow>());
+    }
 }

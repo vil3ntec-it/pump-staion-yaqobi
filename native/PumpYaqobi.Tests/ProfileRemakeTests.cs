@@ -103,8 +103,9 @@ public class ProfileRemakeTests
         //  ⛔ سه ستونِ هم‌وزنِ قدیمی رفت: هیچ‌کدامشان سرصفحه نبود
         Assert.DoesNotContain("ColumnDefinitions=\"300,*,330\"", p);
 
-        //  سرصفحهٔ پهن با آواتارِ گرد
-        Assert.Contains("CornerRadius=\"52\"", p);
+        // آواتار جمع‌وجور در سربرگ پروفایل
+        Assert.Contains("Width=\"64\" Height=\"64\" CornerRadius=\"16\"", p);
+        Assert.Contains("Text=\"{Binding Initial}\"", p);
         //  و چهار عددِ سرِ دست
         Assert.Contains("⏳ ماندهٔ اشتراک", p);
         Assert.Contains("📦 نسخهٔ برنامه", p);

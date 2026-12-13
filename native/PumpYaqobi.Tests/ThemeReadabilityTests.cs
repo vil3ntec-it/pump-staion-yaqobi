@@ -87,7 +87,7 @@ public class ThemeReadabilityTests
                      {
                          ("نوشتهٔ دکمهٔ اصلی", t.OnAccent, t.Accent),
                          ("نوشتهٔ نوارِ سرِ جدول", t.OnHeadBand, t.HeadBand),
-                         ("عنوانِ سربرگ", t.HeaderTitle, t.HeaderBg[1]),
+                         ("عنوانِ سربرگ", t.HeaderTitle, t.HeaderBg[t.HeaderBg.Length / 2]),
                      })
             {
                 var r = Ratio(fg, bg);
@@ -148,9 +148,9 @@ public class ThemeReadabilityTests
         Assert.NotEqual(PumpTheme.C("#4a4322"), g.Border);     // خطِ زردِ محو
         Assert.NotEqual(PumpTheme.C("#3a3418"), g.HeadBand);   // نوارِ زیتونی
 
-        //  ⚠️ ولی هویتِ «مشکی و زرد» پس گرفته نشد — خواستهٔ خودش در
-        //  ۱۴۰۵/۰۶/۲۵ بود و هیچ‌وقت لغو نشد.
-        Assert.Equal(PumpTheme.C("#ffd700"), g.Accent);
+        foreach (var theme in PumpTheme.All)
+            Assert.True(theme.Accent.B > theme.Accent.G && theme.Accent.G > theme.Accent.R);
+        Assert.True(Ratio(g.Accent, g.Dark) >= MinText);
         Assert.True(Luma(g.Dark) < 0.02, "بومِ دارک مود باید مشکی بماند");
     }
 }

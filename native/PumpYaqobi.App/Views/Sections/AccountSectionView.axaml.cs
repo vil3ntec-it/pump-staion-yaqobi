@@ -1,7 +1,11 @@
 using System;
+using System.ComponentModel;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using PumpYaqobi.App.Services;
+using PumpYaqobi.App.ViewModels.Sections;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Markup.Xaml;
 
 namespace PumpYaqobi.App.Views.Sections;
 
@@ -21,11 +25,86 @@ public partial class AccountSectionView : UserControl
 {
     private TopLevel? _top;
 
-    public AccountSectionView() => AvaloniaXamlLoader.Load(this);
+    private AccountSectionViewModel? _account;
+    private bool _editingCredentials;
+
+    public AccountSectionView()
+    {
+        InitializeComponent();
+        DataContextChanged += (_, _) => BindAccount(DataContext as AccountSectionViewModel);
+    }
+
+    private void BindAccount(AccountSectionViewModel? account)
+    {
+        if (_account == account) return;
+        if (_account is not null) _account.PropertyChanged -= OnAccountChanged;
+        _account = account;
+        if (_account is not null) _account.PropertyChanged += OnAccountChanged;
+        SetRegistrationPage(false);
+    }
+
+    private void OnAccountChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(AccountSectionViewModel.IsSignUp)
+            or nameof(AccountSectionViewModel.IsCodeLogin) or nameof(AccountSectionViewModel.StepAccount)
+            or nameof(AccountSectionViewModel.ShowLoginPage))
+            SetRegistrationPage(false);
+    }
+
+    private void SetRegistrationPage(bool credentials)
+    {
+        var registration = _account is { IsSignUp: true, IsCodeLogin: false };
+        _editingCredentials = registration && credentials;
+        IdentityFields.IsVisible = !_editingCredentials;
+        ContinueRegistration.IsVisible = registration && !_editingCredentials;
+        CredentialFields.IsVisible = !registration || _editingCredentials;
+        EditIdentity.IsVisible = _editingCredentials;
+    }
+
+    private void OnIdentityKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || _account is not { Busy: false } account) return;
+        e.Handled = true;
+        if (account.IsCodeLogin || !account.IsSignUp)
+        {
+            if (account.AccountStepCommand.CanExecute(null)) account.AccountStepCommand.Execute(null);
+        }
+        else if (sender == IdentityName)
+            IdentityEmail.Focus();
+        else
+            ContinueToPassword(account);
+    }
+
+    private void OnContinueRegistration(object? sender, RoutedEventArgs e)
+    {
+        if (_account is { Busy: false } account) ContinueToPassword(account);
+    }
+
+    private void ContinueToPassword(AccountSectionViewModel account)
+    {
+        var invalidEmail = LoginRules.BadEmail(account.LoginEmail) is not null;
+        if (invalidEmail || (account.LoginName ?? "").Trim().Length < 2)
+        {
+            // The existing command reports its normal validation error before any request.
+            account.AccountStepCommand.Execute(null);
+            (invalidEmail ? IdentityEmail : IdentityName).Focus();
+            return;
+        }
+        account.LoginStatus = "";
+        SetRegistrationPage(true);
+        RegistrationPassword.Focus();
+    }
+
+    private void OnEditIdentity(object? sender, RoutedEventArgs e)
+    {
+        SetRegistrationPage(false);
+        IdentityEmail.Focus();
+    }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        BindAccount(DataContext as AccountSectionViewModel);
         _top = TopLevel.GetTopLevel(this);
         if (_top is null) return;
         _top.PropertyChanged += OnTopChanged;
@@ -37,6 +116,7 @@ public partial class AccountSectionView : UserControl
     {
         if (_top is not null) _top.PropertyChanged -= OnTopChanged;
         _top = null;
+        BindAccount(null);
         base.OnDetachedFromVisualTree(e);
     }
 

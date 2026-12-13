@@ -308,7 +308,7 @@ internal static class PersistProbe
         Wait(win, vm.GoAsync(debt));
         Wait(win, debt.RefreshAsync());
         var cards = debt.Cards.OrderBy(c => c.Entity.Id).ToList();
-        debt.OpenCommand.Execute(cards[card]);
+        Round14Probe.WaitForCommand(win, debt.OpenCommand.ExecuteAsync(cards[card]));
         Settle(win); Settle(win);
         return debt;
     }

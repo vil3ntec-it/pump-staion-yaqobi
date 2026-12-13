@@ -97,6 +97,15 @@ internal static class CloseXProbe
         //  همان «در این اجرا چیزی نوشته شده» — بی آن پرسشِ «پیش از بستن» نمی‌آید.
         //  ⚠️ ورودِ بی‌رمز ‎SignedIn‎ را ممکن است دوباره بزند (و ‎ExitBackup.Mark‎ را)؛
         //  پس تا «لازم» شدن، هر ثانیه یک ردیفِ دیگر.
+        if (mode == "clean")
+        {
+            ExitBackup.Disabled = true;
+            _xAt = Stopwatch.StartNew();
+            _closeWithinMs = 2000;
+            X();
+            return;
+        }
+
         await Task.Delay(1500);
         for (var i = 0; i < 10 && !ExitBackup.Needed(AppSettings.Load().AskBackupOnExit); i++)
         {

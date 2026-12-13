@@ -415,8 +415,13 @@ public sealed partial class AccountViewModel : ObservableObject, IRowBatchHost
     /// ⚠️ تنها منبعِ همهٔ عددهای این صفحه — سربرگ، جمله و کارتِ حساب همه از
     /// همین یکی می‌خوانند. رسید هم دیگر جدا نیست: ستونِ رسیدِ همین ردیف‌هاست.
     /// </summary>
-    private SplitTotals Totals =>
-        Calc.SplitTotals(Rows.Select(r => r.Entity).ToList());
+    // Only reuse totals while this synchronous notification is being delivered.
+    // Edits, filtering and report generation outside it always read the current rows.
+    private bool _notifyingTotals;
+    private SplitTotals? _notificationTotals;
+    private SplitTotals Totals => _notifyingTotals
+        ? (_notificationTotals ??= Calc.SplitTotals(Rows.Select(r => r.Entity)))
+        : Calc.SplitTotals(Rows.Select(r => r.Entity));
 
     /// <summary>واحدِ همین حساب — «لیتر» یا «افغانی».</summary>
     public string UnitText => IsMoney ? "افغانی" : "لیتر";
@@ -1077,28 +1082,38 @@ public sealed partial class AccountViewModel : ObservableObject, IRowBatchHost
     /// </summary>
     public void RefreshTotals()
     {
-        foreach (var n in new[]
+        var previous = _notifyingTotals;
+        _notifyingTotals = true;
+        _notificationTotals = null;
+        try
         {
-            nameof(UnitText),
-            nameof(HeadPetrolPercentText), nameof(HeadPetrolRasidText), nameof(HeadPetrolRasidEdit),
-            nameof(HeadPetrolBordText), nameof(HeadPetrolAlbaqiText), nameof(HeadPetrolAlbaqiBrushKey),
-            nameof(HeadDieselPercentText), nameof(HeadDieselRasidText), nameof(HeadDieselRasidEdit),
-            nameof(HeadDieselBordText), nameof(HeadDieselAlbaqiText), nameof(HeadDieselAlbaqiBrushKey),
-            nameof(HeadPetrolCommText), nameof(HeadDieselCommText),
-            nameof(ShowRasidColumn), nameof(ShowRasidFuelColumn), nameof(ShowFuelTypeColumn),
-            nameof(SumLitersText), nameof(SumBardagiText), nameof(SumRasidText),
-            nameof(SumRasidFuelText), nameof(SumAlbaqiText), nameof(TotalCells),
-            nameof(HeadPetrolRasidEdit), nameof(HeadDieselRasidEdit),
-            // برچسب‌های سربرگ هم با دفتر و با فیصدی عوض می‌شوند — اگر این‌جا
-            // نباشند، در دفترِ پول همچنان «تیل» می‌نویسند.
-            nameof(HeadRasidLabel), nameof(HeadAlbaqiLabel),
-            nameof(HeadPetrolPercentLabel), nameof(HeadDieselPercentLabel),
-            nameof(HeadPetrolPercentValue), nameof(HeadDieselPercentValue),
-            nameof(ModeToggleText), nameof(IsFuelUnit),
-            nameof(OverLimit), nameof(OverLimitText),
-        })
-            OnPropertyChanged(n);
-        WarnLimitCrossing();
+            foreach (var n in new[]
+            {
+                nameof(UnitText),
+                nameof(HeadPetrolPercentText), nameof(HeadPetrolRasidText), nameof(HeadPetrolRasidEdit),
+                nameof(HeadPetrolBordText), nameof(HeadPetrolAlbaqiText), nameof(HeadPetrolAlbaqiBrushKey),
+                nameof(HeadDieselPercentText), nameof(HeadDieselRasidText), nameof(HeadDieselRasidEdit),
+                nameof(HeadDieselBordText), nameof(HeadDieselAlbaqiText), nameof(HeadDieselAlbaqiBrushKey),
+                nameof(HeadPetrolCommText), nameof(HeadDieselCommText),
+                nameof(ShowRasidColumn), nameof(ShowRasidFuelColumn), nameof(ShowFuelTypeColumn),
+                nameof(SumLitersText), nameof(SumBardagiText), nameof(SumRasidText),
+                nameof(SumRasidFuelText), nameof(SumAlbaqiText), nameof(TotalCells),
+                // برچسب‌های سربرگ هم با دفتر و با فیصدی عوض می‌شوند — اگر این‌جا
+                // نباشند، در دفترِ پول همچنان «تیل» می‌نویسند.
+                nameof(HeadRasidLabel), nameof(HeadAlbaqiLabel),
+                nameof(HeadPetrolPercentLabel), nameof(HeadDieselPercentLabel),
+                nameof(HeadPetrolPercentValue), nameof(HeadDieselPercentValue),
+                nameof(ModeToggleText), nameof(IsFuelUnit),
+                nameof(OverLimit), nameof(OverLimitText),
+            })
+                OnPropertyChanged(n);
+            WarnLimitCrossing();
+        }
+        finally
+        {
+            _notifyingTotals = previous;
+            _notificationTotals = null;
+        }
     }
 
     /// <summary>
@@ -1506,11 +1521,11 @@ public sealed partial class PersonViewModel : ObservableObject, IRowBatchHost
     public void Recalc()
     {
         var accounts = Accounts.Select(a => a.Entity).ToList();
-        var b = _host.Debt.Balances(accounts);
+        var status = _host.Debt.Status(accounts, out var b, out _);
         MoneyText = Shamsi.Money(b.Money);
         PetrolText = Shamsi.Money(b.Petrol);
         DieselText = Shamsi.Money(b.Diesel);
-        StatusText = _host.Debt.Status(accounts).Worst switch
+        StatusText = status.Worst switch
         {
             DebtStatus.Out => "تمام شده",
             DebtStatus.Low => "رو به تمام",

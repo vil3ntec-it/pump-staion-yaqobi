@@ -233,7 +233,7 @@ public sealed class ToolsDataService
         var dates = await db.DebtRows.AsNoTracking()
             .Where(r => r.DateShamsi != null && r.DateShamsi != "")
             .Select(r => new { r.FuelAccountId, r.MoneyAccountId, r.DateShamsi })
-            .ToListAsync(ct);
+            .Distinct().ToListAsync(ct);
 
         var firsts = new Dictionary<long, int>();
         foreach (var d in dates)

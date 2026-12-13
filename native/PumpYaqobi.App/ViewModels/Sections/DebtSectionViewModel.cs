@@ -34,12 +34,11 @@ public sealed partial class DebtorCardViewModel : ObservableObject
         Accounts = accounts;
         AccountCount = accounts.Count;
 
-        var b = calc.Balances(accounts);
+        var st = calc.Status(accounts, out var b, out var totals);
         MoneyText = Shamsi.Money(b.Money);
         PetrolText = Shamsi.Money(b.Petrol);
         DieselText = Shamsi.Money(b.Diesel);
 
-        var st = calc.Status(accounts);
         Status = st.Worst;
         // ⚠️ سه نشانِ جدا، دقیقاً مثلِ کارتِ نسخهٔ وب: «اتمام تیل» از حالِ پطرول
         // و دیزل می‌آید و «اتمام پول» از حالِ دفترِ پول. یکی‌شان می‌تواند قرمز
@@ -63,7 +62,7 @@ public sealed partial class DebtorCardViewModel : ObservableObject
         // ‎DebtCalculationService‎ می‌آیند که کلِ برنامه از آن می‌خواند.
         // نوار = «چقدر از آنچه برده، هنوز نداده» — یعنی الباقی ÷ بردگی:
         // حسابِ تسویه‌شده خالی و سبز است، و هرچه پرتر، پرخطرتر.
-        var sum = calc.SumTotals(accounts).All;
+        var sum = totals.All;
         Meter = sum.Bardagi > 0m
             ? Math.Clamp((double)(sum.Albaqi / sum.Bardagi) * 100d, 0d, 100d)
             : 0d;
@@ -170,6 +169,8 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
     private readonly AppHost _host;
     private readonly bool _noInvoice;
     private List<DebtorCardViewModel> _all = new();
+    private int _refreshRequest;
+    private int _openRequest;
 
     public DebtSectionViewModel(AppHost host, bool noInvoice = false)
         : base(noInvoice ? "noinv" : "debt",
@@ -255,7 +256,14 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
     public override object? ActivePage => PersonOpen ? Person : null;
 
     /// <summary>دفتر عوض شد ⇒ حسابِ بازِ قرض‌دارِ دفترِ قبلی بسته شود.</summary>
-    public override void CloseOpenPage() { PersonOpen = false; Overlay = null; }
+    public override void CloseOpenPage()
+    {
+        _openRequest++;
+        PersonOpen = false;
+        Overlay = null;
+    }
+
+    public override void OnDeactivated() => _openRequest++;
 
     partial void OnPersonOpenChanged(bool v)
     {
@@ -317,6 +325,7 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
     /// شرحش بالای <see cref="SectionViewModel.ActivationOnlyReadsDb"/>.
     /// </summary>
     public override bool ActivationOnlyReadsDb => true;
+    public override bool ActivationRepeatsLoad => !PersonOpen;
 
     public override async Task OnActivatedAsync()
     {
@@ -333,18 +342,29 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
 
     public async Task RefreshAsync()
     {
-        var people = await _host.Debtors.ListAsync(_noInvoice);
-
-        // ⚠️ ردیف‌ها خوانده نمی‌شوند. کارت فقط چند جمع می‌خواهد و آن جمع‌ها را
-        // خودِ دیتابیس می‌زند (‎CardAccountsAsync‎). پیش از این کلِ ردیف‌های همهٔ
-        // حساب‌ها بار می‌شد — با ده هزار قرض‌دار و یک میلیون ردیف، همان‌جا
-        // برنامه می‌ایستاد. «خوددرمانیِ ردیف» هم داخلِ همان کوئری آمده، پس
-        // عددِ کارت همان عددِ داخلِ حساب می‌مانَد.
-        var accounts = await _host.Debtors.CardAccountsAsync(_noInvoice);
-
-        _all = people.Select(d => new DebtorCardViewModel(
-            d, accounts.TryGetValue(d.Id, out var a) ? a : new List<DebtAccount>(), _host.Debt)).ToList();
-        for (var i = 0; i < _all.Count; i++) { _all[i].Index = i + 1; _all[i].Owner = this; }
+        var request = ++_refreshRequest;
+        var ledger = _host.DbPath;
+        // SQLite materialization and the per-card summaries run before binding to the UI.
+        var (cards, accounts) = await Task.Run(async () =>
+        {
+            var people = await _host.Debtors.ListAsync(_noInvoice);
+            var summaries = await _host.Debtors.CardAccountsAsync(_noInvoice);
+            var result = new List<DebtorCardViewModel>(people.Count);
+            foreach (var debtor in people)
+            {
+                summaries.TryGetValue(debtor.Id, out var rows);
+                result.Add(new DebtorCardViewModel(debtor, (IReadOnlyList<DebtAccount>?)rows
+                    ?? Array.Empty<DebtAccount>(), _host.Debt));
+            }
+            return (result, summaries);
+        });
+        if (request != _refreshRequest || ledger != _host.DbPath) return;
+        _all = cards;
+        for (var i = 0; i < _all.Count; i++)
+        {
+            _all[i].Index = i + 1;
+            _all[i].Owner = this;
+        }
         ApplyFilter();
         await LoadHawalaDotsAsync(_all, accounts);
     }
@@ -504,7 +524,7 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
         await OpenAsync(card);
 
         // اگر کیو‌آر مالِ یک حسابِ فرعی بود، همان حساب باز شود، نه حسابِ اصلی.
-        if (link.Value.SubId is { } sid && Person is not null)
+        if (link.Value.SubId is { } sid && Person?.Entity.Id == card.Entity.Id && PersonOpen)
         {
             var acct = Person.Accounts.FirstOrDefault(a => a.Entity.LegacySubId == sid);
             if (acct is not null) Person.Current = acct;
@@ -542,8 +562,12 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
     private async Task OpenAsync(DebtorCardViewModel? card)
     {
         if (card is null) return;
-        var full = await _host.Debtors.LoadFullAsync(card.Entity.Id);
-        if (full is null) return;
+        var request = ++_openRequest;
+        var ledger = _host.DbPath;
+        var full = PersonOpen
+            ? await _host.Debtors.LoadFullAsync(card.Entity.Id)
+            : await Task.Run(() => _host.Debtors.LoadFullAsync(card.Entity.Id));
+        if (full is null || request != _openRequest || ledger != _host.DbPath) return;
         // همان صفحه، دادهٔ تازه — چرایی‌اش بالای ‎PersonOpen‎
         if (Person is null) Person = new PersonViewModel(_host, full, this);
         else Person.Load(full);
@@ -585,7 +609,8 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
 
         await OpenAsync(card);
 
-        if (parsed.Value.Account is { } acctId && Person is not null)
+        if (!PersonOpen || Person?.Entity.Id != card.Entity.Id) return false;
+        if (parsed.Value.Account is { } acctId)
         {
             var acct = Person.Accounts.FirstOrDefault(a => a.Entity.Id == acctId);
             if (acct is not null) Person.Current = acct;

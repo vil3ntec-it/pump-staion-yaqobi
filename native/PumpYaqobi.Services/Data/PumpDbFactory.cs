@@ -121,7 +121,7 @@ public sealed class PumpDbFactory
 {
     public PumpDbFactory(string? dbPath = null)
     {
-        DbPath = dbPath ?? DefaultPath;
+        _ledger = ConfigureLedger(dbPath ?? DefaultPath);
         var dir = Path.GetDirectoryName(DbPath);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
     }
@@ -134,7 +134,7 @@ public sealed class PumpDbFactory
     /// نگه می‌دارند و مسیر را سرِ <see cref="Create"/> می‌خوانند، پس هیچ‌کدام
     /// لازم نیست چیزی بداند یا دوباره ساخته شود.
     /// </summary>
-    public string DbPath { get; private set; }
+    public string DbPath => _ledger.Path;
 
     public static string DefaultPath => Path.Combine(DataHome.Root, "pump.db");
 
@@ -167,7 +167,7 @@ public sealed class PumpDbFactory
 
         var dir = Path.GetDirectoryName(want);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-        DbPath = want;
+        _ledger = ConfigureLedger(want);
         EnsureReady();
         return true;
     }
@@ -187,17 +187,23 @@ public sealed class PumpDbFactory
     /// و باید در رشتهٔ اتصال بیاید، وگرنه فقط روی همان یک اتصالِ
     /// ‎EnsureReady‎ می‌نشیند.
     /// </summary>
-    private string ConnectionString =>
-        $"Data Source={DbPath};Pooling=True;Default Timeout=30";
+    private sealed record Ledger(string Path, DbContextOptions<PumpDbContext> Options);
+    private volatile Ledger _ledger;
 
-    public PumpDbContext Create()
+    private static Ledger ConfigureLedger(string path)
     {
-        var opts = new DbContextOptionsBuilder<PumpDbContext>()
-            .UseSqlite(ConnectionString, o => o.CommandTimeout(30))
+        var connection = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+        {
+            DataSource = path, Pooling = true, DefaultTimeout = 30
+        };
+        var options = new DbContextOptionsBuilder<PumpDbContext>()
+            .UseSqlite(connection.ToString(), o => o.CommandTimeout(30))
             .AddInterceptors(DbWatch.Instance, BusyWait.Instance)
             .Options;
-        return new PumpDbContext(opts);
+        return new Ledger(path, options);
     }
+
+    public PumpDbContext Create() => new(_ledger.Options);
 
     /// <summary>ساختِ دیتابیس اگر نباشد + روشن کردنِ کلیدِ خارجی و WAL.</summary>
     public void EnsureReady()

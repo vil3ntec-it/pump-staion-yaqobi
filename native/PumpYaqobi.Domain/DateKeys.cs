@@ -20,21 +20,23 @@ public static class DateKeys
     public static int Key(string? shamsi)
     {
         if (string.IsNullOrEmpty(shamsi)) return 0;
-        var chars = new char[shamsi.Length];
-        for (var i = 0; i < shamsi.Length; i++)
+        ReadOnlySpan<char> text = shamsi.AsSpan().Trim();
+        if (text.IndexOfAnyInRange('۰', '۹') >= 0 || text.IndexOfAnyInRange('٠', '٩') >= 0)
         {
-            var ch = shamsi[i];
-            chars[i] = ch is >= '۰' and <= '۹' ? (char)('0' + (ch - '۰'))
-                     : ch is >= '٠' and <= '٩' ? (char)('0' + (ch - '٠'))
-                     : ch;
+            var chars = text.ToArray();
+            for (var i = 0; i < chars.Length; i++)
+            {
+                var ch = chars[i];
+                if (ch is >= '۰' and <= '۹') chars[i] = (char)('0' + ch - '۰');
+                else if (ch is >= '٠' and <= '٩') chars[i] = (char)('0' + ch - '٠');
+            }
+            text = chars;
         }
-        var s = new string(chars).Trim();
-        if (s.Length == 0) return 0;
-        var parts = s.Split('/', '-', '.');
-        if (parts.Length < 3) return 0;
-        if (!int.TryParse(parts[0], out var y) ||
-            !int.TryParse(parts[1], out var m) ||
-            !int.TryParse(parts[2], out var d)) return 0;
+        Span<Range> parts = stackalloc Range[4];
+        if (text.SplitAny(parts, "/-.") < 3 ||
+            !int.TryParse(text[parts[0]], out var y) ||
+            !int.TryParse(text[parts[1]], out var m) ||
+            !int.TryParse(text[parts[2]], out var d)) return 0;
         if (y is < 1000 or > 9999 || m is < 1 or > 12 || d is < 1 or > 31) return 0;
         return y * 10000 + m * 100 + d;
     }

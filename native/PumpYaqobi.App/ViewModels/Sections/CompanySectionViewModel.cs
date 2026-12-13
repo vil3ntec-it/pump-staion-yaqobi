@@ -589,7 +589,9 @@ public sealed partial class CompanySectionViewModel : SectionViewModel, ICardGri
         HistoryKind = "company";
     }
 
-    public ObservableCollection<CompanyCardViewModel> Cards { get; } = new();
+    public BulkRows<CompanyCardViewModel> Cards { get; } = new();
+    private long _cardsVersion = -1;
+    private string? _cardsLedger;
 
     [ObservableProperty] private string _search = "";
     [ObservableProperty] private string _newName = "";
@@ -754,7 +756,11 @@ public sealed partial class CompanySectionViewModel : SectionViewModel, ICardGri
 
     public async Task RefreshAsync()
     {
+        var version = PumpYaqobi.Services.Data.DataVersion.Current;
+        var ledger = _host.DbPath;
         var list = await _host.Companies.ListAsync();
+        _cardsVersion = version;
+        _cardsLedger = ledger;
         _all = list.Select((c, i) => new CompanyCardViewModel(c, _host.Company, i + 1)).ToList();
         ApplyFilter();
     }
@@ -762,10 +768,7 @@ public sealed partial class CompanySectionViewModel : SectionViewModel, ICardGri
     private void ApplyFilter()
     {
         var s = Search.Trim();
-        Cards.Clear();
-        foreach (var c in _all)
-            if (s.Length == 0 || c.Name.Contains(s, StringComparison.OrdinalIgnoreCase))
-                Cards.Add(c);
+        Cards.ResetTo(_all.Where(c => s.Length == 0 || c.Name.Contains(s, StringComparison.OrdinalIgnoreCase)));
     }
 
 
@@ -815,7 +818,8 @@ public sealed partial class CompanySectionViewModel : SectionViewModel, ICardGri
     {
         if (Page is not null) await Page.FlushAsync();
         PageOpen = false;
-        await RefreshAsync();
+        if (_cardsLedger != _host.DbPath || _cardsVersion != PumpYaqobi.Services.Data.DataVersion.Current)
+            await RefreshAsync();
     }
 
     /// <summary>

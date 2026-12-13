@@ -63,8 +63,8 @@
     </Style>
   </UserControl.Styles>
 
-  <Border Background="{DynamicResource Pump.Section}" CornerRadius="14" Margin="8">
-    <StackPanel Margin="16" Spacing="14">
+  <Border Background="{DynamicResource Pump.Section}" Margin="0">
+    <StackPanel Margin="20,14" Spacing="12">
 
       <!-- ══ ۱) سربرگِ پمپ ══ -->
       <Border Classes="card calm" Padding="20,16">
@@ -72,9 +72,9 @@
           <!-- خوش‌آمد و ساعت -->
           <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
             <Border Width="56" Height="56" CornerRadius="18"
-                    Background="{Binding Source=pump, Converter={x:Static th:IconColorConverter.Instance}, ConverterParameter=badge}">
+                    Background="{DynamicResource Pump.Hover}">
               <Path Data="{Binding Source=pump, Converter={x:Static th:IconLookupConverter.Instance}}"
-                    Stroke="{DynamicResource Pump.Accent}" StrokeThickness="2"
+                    Stroke="{DynamicResource Pump.IconFg}" StrokeThickness="2"
                     StrokeLineCap="Round" StrokeJoin="Round"
                     Width="28" Height="28" Stretch="Uniform" />
             </Border>
@@ -91,7 +91,7 @@
             <Button Classes="dash-quick" Command="{Binding GoCommand}" CommandParameter="shifts">
               <StackPanel Orientation="Horizontal" Spacing="7">
                 <Path Data="{Binding Source=shifts, Converter={x:Static th:IconLookupConverter.Instance}}"
-                      Stroke="{Binding Source=shifts, Converter={x:Static th:IconColorConverter.Instance}}"
+                      Stroke="{DynamicResource Pump.IconFg}"
                       StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" Width="17" Height="17" Stretch="Uniform" />
                 <TextBlock Text="پارچه‌ها" FontWeight="SemiBold" VerticalAlignment="Center" />
               </StackPanel>
@@ -99,7 +99,7 @@
             <Button Classes="dash-quick" Command="{Binding GoCommand}" CommandParameter="waraq">
               <StackPanel Orientation="Horizontal" Spacing="7">
                 <Path Data="{Binding Source=waraq, Converter={x:Static th:IconLookupConverter.Instance}}"
-                      Stroke="{Binding Source=waraq, Converter={x:Static th:IconColorConverter.Instance}}"
+                      Stroke="{DynamicResource Pump.IconFg}"
                       StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" Width="17" Height="17" Stretch="Uniform" />
                 <TextBlock Text="ورق‌ها" FontWeight="SemiBold" VerticalAlignment="Center" />
               </StackPanel>
@@ -107,7 +107,7 @@
             <Button Classes="dash-quick" Command="{Binding GoCommand}" CommandParameter="debt">
               <StackPanel Orientation="Horizontal" Spacing="7">
                 <Path Data="{Binding Source=debt, Converter={x:Static th:IconLookupConverter.Instance}}"
-                      Stroke="{Binding Source=debt, Converter={x:Static th:IconColorConverter.Instance}}"
+                      Stroke="{DynamicResource Pump.IconFg}"
                       StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" Width="17" Height="17" Stretch="Uniform" />
                 <TextBlock Text="قرض‌داران" FontWeight="SemiBold" VerticalAlignment="Center" />
               </StackPanel>
@@ -115,7 +115,7 @@
             <Button Classes="dash-quick" Command="{Binding GoCommand}" CommandParameter="storage">
               <StackPanel Orientation="Horizontal" Spacing="7">
                 <Path Data="{Binding Source=storage, Converter={x:Static th:IconLookupConverter.Instance}}"
-                      Stroke="{Binding Source=storage, Converter={x:Static th:IconColorConverter.Instance}}"
+                      Stroke="{DynamicResource Pump.IconFg}"
                       StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" Width="17" Height="17" Stretch="Uniform" />
                 <TextBlock Text="مخزن" FontWeight="SemiBold" VerticalAlignment="Center" />
               </StackPanel>
@@ -123,7 +123,7 @@
             <Button Classes="dash-quick" Command="{Binding GoCommand}" CommandParameter="safe">
               <StackPanel Orientation="Horizontal" Spacing="7">
                 <Path Data="{Binding Source=safe, Converter={x:Static th:IconLookupConverter.Instance}}"
-                      Stroke="{Binding Source=safe, Converter={x:Static th:IconColorConverter.Instance}}"
+                      Stroke="{DynamicResource Pump.IconFg}"
                       StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" Width="17" Height="17" Stretch="Uniform" />
                 <TextBlock Text="گاوصندوق" FontWeight="SemiBold" VerticalAlignment="Center" />
               </StackPanel>
@@ -142,13 +142,13 @@
                       Content="سربرگِ بالا"
                       ToolTip.Tip="سربرگِ بالای پنجره (پروفایل، پشتیبانی، تم، ساعت و ماشین‌حساب) نشان داده شود یا نه" />
             <!-- 🚀 شورا، ث۱: چک‌لیستِ «شروعِ سریع» حتی پس از تمام شدن از همین‌جا برمی‌گردد. -->
-            <Button x:Name="QuickStartButton" Classes="dash-quick" Margin="0" Content="🚀 راهنمای شروع"
+            <Button x:Name="QuickStartButton" Classes="dash-quick" Margin="0" Content="راهنمای شروع"
                     Command="{Binding OpenQuickStartCommand}" ToolTip.Tip="چک‌لیستِ پنج‌گامهٔ شروع و برگهٔ «یک شیفت در ۵ دقیقه»" />
             <Button x:Name="BellButton" Classes="dash-quick" Margin="0" Command="{Binding BellCommand}" ToolTip.Tip="هشدارها">
               <StackPanel Orientation="Horizontal" Spacing="6">
-                <TextBlock Text="🔔" FontSize="15" VerticalAlignment="Center" />
-                <Border CornerRadius="9" MinWidth="20" Padding="5,0" Background="{DynamicResource Pump.Danger}">
-                  <TextBlock Text="{Binding BellCount}" Foreground="White" FontWeight="Bold" FontSize="12"
+                <Path Data="{StaticResource Icon.bell}" Stroke="{DynamicResource Pump.IconFg}" StrokeThickness="1.7" StrokeJoin="Round" StrokeLineCap="Round" Stretch="Uniform" Width="16" Height="16" VerticalAlignment="Center" />
+                <Border CornerRadius="9" MinWidth="20" Padding="5,0" Background="{DynamicResource Pump.Accent}">
+                  <TextBlock Text="{Binding BellCount}" Foreground="{DynamicResource Pump.OnAccent}" FontWeight="Bold" FontSize="12"
                              HorizontalAlignment="Center" />
                 </Border>
               </StackPanel>
@@ -195,7 +195,7 @@
                                   <TextBlock Text="{Binding Text}" FontWeight="Bold" FontSize="14" TextWrapping="Wrap"
                                              Foreground="{Binding ColorKey, Converter={x:Static th:ResourceKeyToBrushConverter.Instance}, ConverterParameter=ink}" />
                                   <TextBlock Text="{Binding Sub}" Classes="muted" FontSize="12.5" TextWrapping="Wrap" />
-                                  <TextBlock Text="{Binding Action, StringFormat='👉 {0}'}" IsVisible="{Binding HasAction}"
+                                  <TextBlock Text="{Binding Action, StringFormat='{}{0}'}" IsVisible="{Binding HasAction}"
                                              FontSize="13" TextWrapping="Wrap" />
                                 </StackPanel>
                               </Grid>
@@ -216,33 +216,7 @@
       <!-- ══ ۱ب) شروعِ سریع (شورا، ث۱) ══════════════════════════════════════
            پنج گام برای پمپ‌دارِ تازه؛ هر «✅» از حقیقتِ همان لحظه است. «نشانم بده»
            همان بخش را باز و کادرِ درست را برجسته می‌کند. ⛔ هیچ چیزی نمی‌نویسد. -->
-      <Border Name="QuickStartCard" Classes="card calm" Padding="18,14" IsVisible="{Binding ShowQuickStart}">
-        <StackPanel Spacing="8">
-          <Grid ColumnDefinitions="*,Auto,Auto">
-            <TextBlock Grid.Column="0" Text="{Binding QuickStartTitle}" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" />
-            <Button Grid.Column="1" Margin="0,0,8,0" Content="📄 یک شیفت در ۵ دقیقه (PDF)"
-                    Command="{Binding QuickStartPdfCommand}" ToolTip.Tip="برگهٔ یک‌صفحه‌ای برای میرزا" />
-            <Button Grid.Column="2" Classes="ghost" Content="✕ بستن" Command="{Binding HideQuickStartCommand}"
-                    ToolTip.Tip="از «🚀 راهنمای شروع» برمی‌گردد" />
-          </Grid>
-          <ItemsControl Name="QuickStartSteps" ItemsSource="{Binding QuickSteps}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="sv:QuickStep">
-                <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,3">
-                  <TextBlock Grid.Column="0" Text="{Binding Mark}" FontSize="16" Margin="0,0,10,0" VerticalAlignment="Center" />
-                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                    <TextBlock Text="{Binding Title}" FontWeight="Bold" />
-                    <TextBlock Text="{Binding Hint}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
-                  </StackPanel>
-                  <Button Grid.Column="2" Content="👉 نشانم بده" IsVisible="{Binding !Done}"
-                          Command="{Binding $parent[ItemsControl].((vm:DashboardSectionViewModel)DataContext).ShowStepCommand}"
-                          CommandParameter="{Binding}" />
-                </Grid>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </StackPanel>
-      </Border>
+
 
       <!-- ══ ۲) پنج کاشیِ عدد ══ -->
       <ItemsControl ItemsSource="{Binding Cards}">
@@ -254,31 +228,31 @@
             <Button Classes="card-shell" Margin="0,0,12,0"
                     Command="{Binding $parent[ItemsControl].((vm:DashboardSectionViewModel)DataContext).GoCommand}"
                     CommandParameter="{Binding GoSection}">
-              <Border Classes="card" Padding="16,14" MinHeight="140">
+              <Border Classes="card" Padding="16,14" MinHeight="120">
                 <Grid RowDefinitions="Auto,*,Auto" ColumnDefinitions="*,Auto">
                   <!-- عنوان، و نشانِ گردِ رنگیِ کارت با آیکونِ بخشش -->
                   <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Title}" Classes="label" FontSize="13"
                              VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                  <Panel Grid.Row="0" Grid.Column="1" Width="40" Height="40">
-                    <Border CornerRadius="13" Opacity="0.14"
-                            Background="{Binding ColorKey, Converter={x:Static th:ResourceKeyToBrushConverter.Instance}}" />
+                  <Panel Grid.Row="0" Grid.Column="1" Width="32" Height="32">
+                    <Border CornerRadius="8" Opacity="0.055"
+                            Background="{DynamicResource Pump.Text}" />
                     <Path Data="{Binding GoSection, Converter={x:Static th:IconLookupConverter.Instance}}"
-                          Stroke="{Binding ColorKey, Converter={x:Static th:ResourceKeyToBrushConverter.Instance}}"
+                          Stroke="{DynamicResource Pump.IconFg}"
                           StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
                           Width="20" Height="20" Stretch="Uniform" />
                   </Panel>
                   <!-- عددِ درشت -->
-                  <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Value}" FontWeight="Bold" FontSize="21"
-                             Margin="0,12,0,0" TextWrapping="Wrap"
-                             Foreground="{Binding ColorKey, Converter={x:Static th:ResourceKeyToBrushConverter.Instance}, ConverterParameter=ink}" />
+                  <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Value}" FontWeight="Bold" FontSize="23"
+                             Margin="0,6,0,0" TextWrapping="Wrap"
+                             Foreground="{DynamicResource Pump.Text}" />
                   <!-- تغییر نسبت به دورهٔ پیش، و زیرنویس -->
                   <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Spacing="4" Margin="0,8,0,0">
                     <Panel HorizontalAlignment="Left" IsVisible="{Binding Delta, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                      <Border CornerRadius="8" Opacity="0.12"
-                              Background="{Binding DeltaColorKey, Converter={x:Static th:ResourceKeyToBrushConverter.Instance}}" />
+                      <Border CornerRadius="5" Opacity="0.055"
+                              Background="{DynamicResource Pump.Text}" />
                       <TextBlock Text="{Binding Delta}" FontSize="11.5" FontWeight="SemiBold" Margin="8,3"
                                  TextWrapping="Wrap"
-                                 Foreground="{Binding DeltaColorKey, Converter={x:Static th:ResourceKeyToBrushConverter.Instance}, ConverterParameter=ink}" />
+                                 Foreground="{DynamicResource Pump.Text}" />
                     </Panel>
                     <TextBlock Text="{Binding Sub}" Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
                   </StackPanel>
@@ -288,6 +262,38 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
+
+      <Border Name="QuickStartCard" Classes="card calm" Padding="18,14" IsVisible="{Binding ShowQuickStart}">
+        <StackPanel Spacing="8">
+          <Grid ColumnDefinitions="*,Auto,Auto">
+            <TextBlock Grid.Column="0" Text="{Binding QuickStartTitle}" FontSize="16" FontWeight="Bold" TextAlignment="Start" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Margin="0,0,8,0" Content="یک شیفت در ۵ دقیقه (PDF)"
+                    Command="{Binding QuickStartPdfCommand}" ToolTip.Tip="برگهٔ یک‌صفحه‌ای برای میرزا" />
+            <Button Grid.Column="2" Classes="ghost" Content="✕ بستن" Command="{Binding HideQuickStartCommand}"
+                    ToolTip.Tip="از «🚀 راهنمای شروع» برمی‌گردد" />
+          </Grid>
+          <ItemsControl Name="QuickStartSteps" ItemsSource="{Binding QuickSteps}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="sv:QuickStep">
+                <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,3">
+                  <Border Grid.Column="0" Width="16" Height="16" CornerRadius="4" BorderThickness="1"
+                          BorderBrush="{DynamicResource Pump.Muted}" Margin="0,0,10,0" VerticalAlignment="Center">
+                    <Path Data="M2,6 L5,9 L11,2" Stroke="{DynamicResource Pump.IconFg}" StrokeThickness="1.8"
+                          StrokeLineCap="Round" StrokeJoin="Round" Stretch="Uniform" Margin="2" IsVisible="{Binding Done}" />
+                  </Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                    <TextBlock Text="{Binding Title}" TextAlignment="Start" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding Hint}" TextAlignment="Start" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Button Grid.Column="2" Content="نشانم بده" IsVisible="{Binding !Done}"
+                          Command="{Binding $parent[ItemsControl].((vm:DashboardSectionViewModel)DataContext).ShowStepCommand}"
+                          CommandParameter="{Binding}" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
 
       <!-- ══ ۳) نمودارِ فروش | مخزن‌ها ══ -->
       <Grid ColumnDefinitions="2*,1*">

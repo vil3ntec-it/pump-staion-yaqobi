@@ -17,8 +17,9 @@ public static class ThemeManager
 
     public static event Action<PumpTheme>? Changed;
 
-    private static LinearGradientBrush Horizontal(params Color[] cs) => Gradient(cs, true);
-    private static LinearGradientBrush Vertical(params Color[] cs) => Gradient(cs, false);
+    private static IBrush Surface(Color[] colors, bool horizontal) =>
+        colors.Length == 1 ? new SolidColorBrush(colors[0]) : Gradient(colors, horizontal);
+
 
     private static LinearGradientBrush Gradient(Color[] cs, bool horizontal)
     {
@@ -211,26 +212,18 @@ public static class ThemeManager
 
         // تبِ فعالِ نوار: لایت = زمینهٔ آبیِ بسیار روشن با نوشتهٔ آبیِ تیره،
         // دارک = گرادیانِ تاکید با نوشتهٔ سفید.
-        Set("Pump.NavActiveBg", Horizontal(t.NavActiveBg ?? t.AccentGrad));
+        Set("Pump.NavActiveBg", Surface(t.NavActiveBg ?? t.AccentGrad, true));
         Br("NavActiveFg", t.NavActiveFg ?? t.OnAccent);
 
         // نمودارها و آیکون‌ها: لایت آبی (#3B82F6 / #60A5FA)، دارک طلایی (#FFD700 / #FFF3C4)
-        Br("ChartLine", t.IsDark ? PumpTheme.C("#ffd700") : PumpTheme.C("#3b82f6"));
-        Br("ChartPoint", t.IsDark ? PumpTheme.C("#fff3c4") : PumpTheme.C("#60a5fa"));
-        Br("ChartBarSel", t.IsDark ? PumpTheme.C("#fff3c4") : PumpTheme.C("#1e3a8a"));
-        //  ستونِ مدرنِ نمودارِ فروش (۱۴۰۵/۰۷/۱۹): گرادیانِ عمودی (روشن ⇐ پررنگ)، ستونِ
-        //  انتخاب‌شده پررنگ‌تر، و یک «ریلِ» بسیار کم‌رنگ پشتِ هر ستون. ⛔ زمینه‌اند، نه
-        //  نوشته — پس قلمِ جدا برای هر تم بی‌خطر است (قاعدهٔ ‎Shared‎ مالِ ‎Foreground‎ است).
-        Set("Pump.ChartBarFill", t.IsDark
-            ? Vertical(PumpTheme.C("#ffe36a"), PumpTheme.C("#d4a800"))
-            : Vertical(PumpTheme.C("#7cb6fb"), PumpTheme.C("#2563eb")));
-        Set("Pump.ChartBarSelFill", t.IsDark
-            ? Vertical(PumpTheme.C("#fff8d6"), PumpTheme.C("#ffd700"))
-            : Vertical(PumpTheme.C("#3b82f6"), PumpTheme.C("#1e3a8a")));
-        Set("Pump.ChartTrack", new SolidColorBrush(t.IsDark ? Color.FromArgb(0x1c, 0xff, 0xd7, 0x00)
-                                                             : Color.FromArgb(0x16, 0x3b, 0x82, 0xf6)));
-        Br("IconFg", t.IsDark ? PumpTheme.C("#ffd700") : PumpTheme.C("#3b82f6"));
-        Br("IconBadge", t.IsDark ? Color.FromArgb(0x2e, 0xff, 0xd7, 0x00) : PumpTheme.C("#e0f2fe"));
+        Br("ChartLine", t.Accent);
+        Br("ChartPoint", t.Muted);
+        Br("ChartBarSel", t.Text);
+        Br("ChartBarFill", Mix(t.Card, t.Accent, 0.45));
+        Br("ChartBarSelFill", t.Accent);
+        Br("ChartTrack", Mix(t.Card, t.Accent, 0.07));
+        Br("IconFg", t.Accent);
+        Br("IconBadge", Mix(t.Card, t.Accent, 0.07));
         Br("Border", t.Border);
         Br("Text", t.Text);
         Br("Muted", t.Muted);
@@ -272,7 +265,7 @@ public static class ThemeManager
         var ok = t.IsDark ? PumpTheme.C("#4ade80") : PumpTheme.C("#15803d");
         var warn = t.IsDark ? PumpTheme.C("#fbbf24") : PumpTheme.C("#b45309");
         var danger = t.IsDark ? PumpTheme.C("#f87171") : PumpTheme.C("#b91c1c");
-        var info = t.IsDark ? PumpTheme.C("#60a5fa") : PumpTheme.C("#1d4ed8");
+        var info = t.Accent;
         // پلهٔ چهارمِ نوارِ کارت‌ها (۸۵٪ تا ۹۰٪) — بینِ زرد و سرخ
         var orange = t.IsDark ? PumpTheme.C("#fb923c") : PumpTheme.C("#c2410c");
         Br("Ok", ok);
@@ -324,20 +317,20 @@ public static class ThemeManager
         // همیشگی. ⛔ خودِ ‎Pump.Ok/Danger/…‎ دست نخوردند — زمینهٔ نشان‌ها، دکمه‌ها
         // و آیکون‌ها همان رنگ را می‌خواهند. فقط ‎Foreground‎ به ‎Pump.Ink.*‎ رفت.
         Color Ink(Color c) => t.IsDark ? t.Text : c;
-        Br("Ink.Ok", Ink(ok));
+        Br("Ink.Ok", t.Text);
         Br("Ink.Warn", Ink(warn));
         Br("Ink.Danger", Ink(danger));
-        Br("Ink.Info", Ink(info));
+        Br("Ink.Info", t.Text);
         Br("Ink.Orange", Ink(orange));
         Br("Ink.Accent", Ink(t.Accent));
         Br("Ink.Purple", Ink(PumpTheme.C("#805ad5")));
         Br("Ink.Diesel", Ink(PumpTheme.C("#b7791f")));
 
-        Set("Pump.HeaderBg", Horizontal(t.HeaderBg));
-        Set("Pump.BannerBg", Horizontal(t.BannerBg));
-        Set("Pump.NavBg", Horizontal(t.NavBg));
-        Set("Pump.AppBg", Vertical(t.AppBg));
-        Set("Pump.AccentGrad", Gradient(t.AccentGrad, true));
+        Set("Pump.HeaderBg", Surface(t.HeaderBg, true));
+        Set("Pump.BannerBg", Surface(t.BannerBg, true));
+        Set("Pump.NavBg", Surface(t.NavBg, true));
+        Set("Pump.AppBg", Surface(t.AppBg, false));
+        Set("Pump.AccentGrad", Surface(t.AccentGrad, true));
 
         // خط‌های جدول هم در همین فرهنگ — نه یک پاسِ جدا برای هر کدام
         TableStyle.Fill(r, t);

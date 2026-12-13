@@ -157,6 +157,7 @@ public sealed partial class SafeSectionViewModel : LedgerSectionViewModel<SafeRo
     /// ‎Version‎، دفترِ دست‌نخورده هیچ خواندنی ندارد.
     /// </summary>
     public override bool ActivationOnlyReadsDb => true;
+    public override bool ActivationRepeatsLoad => true;
 
     public override async Task OnActivatedAsync()
     {

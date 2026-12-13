@@ -465,7 +465,7 @@ internal static class Program
             Wait(win, vm.GoAsync(debt));
             Pump(win);
             Wait(win, debt.RefreshAsync());
-            debt.OpenCommand.Execute(debt.Cards.FirstOrDefault());
+            Round14Probe.WaitForCommand(win, debt.OpenCommand.ExecuteAsync(debt.Cards.FirstOrDefault()));
             Pump(win);
             Dispatcher.UIThread.RunJobs();
             Pump(win);
@@ -677,12 +677,18 @@ internal static class Program
         debt.CloseOpenPage();
         Pump(win);
         var openBefore = debt.ActivePage is not null;
+        var openTime = System.Diagnostics.Stopwatch.StartNew();
         win.KeyPressQwerty(PhysicalKey.Digit1, RawInputModifiers.Control | RawInputModifiers.Shift);
         win.KeyReleaseQwerty(PhysicalKey.Digit1, RawInputModifiers.Control | RawInputModifiers.Shift);
         win.KeyReleaseQwerty(PhysicalKey.ControlLeft, RawInputModifiers.Shift);
         win.KeyReleaseQwerty(PhysicalKey.ShiftLeft, RawInputModifiers.None);
-        Pump(win); Dispatcher.UIThread.RunJobs(); Pump(win);
-        Check($"Ctrl+Shift+1 → حسابِ کارتِ ۱ باز شد (پیش از کلید باز بود: {openBefore})",
+        // Account reads complete off the UI thread. Measure the actual keyboard-to-open path.
+        while (debt.ActivePage is null && openTime.Elapsed < TimeSpan.FromSeconds(5))
+        {
+            Pump(win);
+            Thread.Sleep(1);
+        }
+        Check($"Ctrl+Shift+1 → حسابِ کارتِ ۱ ({openTime.ElapsedMilliseconds} ms)",
               !openBefore && debt.ActivePage is not null);
 
         return bad;

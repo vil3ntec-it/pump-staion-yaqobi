@@ -21,33 +21,12 @@
        رنگی و ستونِ فایل‌ها (پشتیبان‌ها) و کدِ اپِ کارمندان.
        ⛔ هیچ کادرِ نشانی و رمزی این‌جا نیست و نباید بیاید. -->
   <UserControl.Resources>
-    <!-- ══ پالتِ صفحهٔ ورود — ریمیکِ دوم ═══════════════════════════════════
-         خواستهٔ صریحِ صاحب ریپو (۱۴۰۵/۰۷/۰۵): «تمام دیزاینِ لاگین متفاوت و
-         جذاب باشه. اینی که الان است، این مدل و ظاهر یک درصد هم دیگه نباشه.
-         یک چیزِ متفاوت و الترا یو‌ای‌یو‌ایکس باشه — و منطق دست نخوره.»
-
-         پس کارتِ سفیدِ دوپنلیِ روزِ قبل کاملاً کنار رفت و جایش **یک کارتِ
-         شیشه‌ای وسطِ یک آسمانِ شب** نشست:
-
-           آسمان   #070b1e → #14225c → #2d1b69   (گرادیانِ پس‌زمینه)
-           تاکید   #3f8cff → #6c5ce7 → #a855f7   (دکمهٔ اصلی و نشان)
-           کارت    #F7FBFFFF شیشه‌ای، گوشهٔ ۳۰
-           نوشته   #101935 · متن #5a6a8c · کم‌رنگ #8d9ab5
-           کادر    #f0f5ff با خطِ #dbe5f7
-           روی آسمان #dbe7ff
-
-         ⛔ فقط زیرِ `Border.loginpage` — دو تمِ برنامه (آبی و طلایی) دست
-            نمی‌خورند و هیچ‌کدامِ این رنگ‌ها جای دیگری نمی‌رود. -->
-    <LinearGradientBrush x:Key="Login.Sky" StartPoint="0%,0%" EndPoint="100%,100%">
-      <GradientStop Offset="0" Color="#070b1e" />
-      <GradientStop Offset="0.52" Color="#14225c" />
-      <GradientStop Offset="1" Color="#2d1b69" />
+    <LinearGradientBrush x:Key="Login.Sky" StartPoint="50%,0%" EndPoint="50%,100%">
+      <GradientStop Offset="0" Color="#F9FBFF" />
+      <GradientStop Offset="0.65" Color="#F1F6FF" />
+      <GradientStop Offset="1" Color="#C9DBFA" />
     </LinearGradientBrush>
-    <LinearGradientBrush x:Key="Login.Grad" StartPoint="0%,0%" EndPoint="100%,0%">
-      <GradientStop Offset="0" Color="#3f8cff" />
-      <GradientStop Offset="0.5" Color="#6c5ce7" />
-      <GradientStop Offset="1" Color="#a855f7" />
-    </LinearGradientBrush>
+    <SolidColorBrush x:Key="Login.Ink" Color="#2563EB" />
   </UserControl.Resources>
 
   <UserControl.Styles>
@@ -97,28 +76,28 @@
          ⚠️ ترتیبِ سبک‌ها مهم است: در آوالونیا سبکِ **بعدی** برنده است، نه
             خاص‌تر — پس اول نوشتهٔ عمومی و بعد کلاس‌ها. -->
     <Style Selector="Border.loginpage TextBlock">
-      <Setter Property="Foreground" Value="#5a6a8c" />
+      <Setter Property="Foreground" Value="#354F73" />
     </Style>
     <Style Selector="Border.loginpage TextBlock.dim">
-      <Setter Property="Foreground" Value="#8d9ab5" />
+      <Setter Property="Foreground" Value="#4C6180" />
     </Style>
     <!-- ⚠️ برچسبِ **بالای** هر کادر سرِ جایش ماند: کاربر تا داخلِ کادر
          نمی‌زد نمی‌دانست چه می‌خواهد، و با پر شدنِ کادر نوشتهٔ راهنما هم
          می‌رفت. این یکی از ریمیکِ قبلی درست بود و برنگشت. -->
     <Style Selector="Border.loginpage TextBlock.lbl">
-      <Setter Property="Foreground" Value="#101935" />
+      <Setter Property="Foreground" Value="#112C51" />
       <Setter Property="FontSize" Value="12" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Margin" Value="2,0,0,5" />
     </Style>
     <Style Selector="Border.loginpage TextBlock.h1">
-      <Setter Property="Foreground" Value="#101935" />
+      <Setter Property="Foreground" Value="#112C51" />
       <Setter Property="FontSize" Value="26" />
       <Setter Property="FontWeight" Value="Black" />
     </Style>
     <!-- نوشته‌های روی خودِ آسمان — روشن، جدا از نوشته‌های روی کارت -->
     <Style Selector="Border.loginpage StackPanel.brand TextBlock">
-      <Setter Property="Foreground" Value="#dbe7ff" />
+      <Setter Property="Foreground" Value="#354F73" />
     </Style>
 
     <!-- ══ کادرها ═══════════════════════════════════════════════════════
@@ -128,26 +107,26 @@
       <Setter Property="MinHeight" Value="46" />
       <Setter Property="Padding" Value="13,9" />
       <Setter Property="FontSize" Value="14" />
-      <Setter Property="Foreground" Value="#101935" />
-      <Setter Property="CaretBrush" Value="#6c5ce7" />
+      <Setter Property="Foreground" Value="#112C51" />
+      <Setter Property="CaretBrush" Value="#1A49AD" />
     </Style>
     <Style Selector="Border.loginpage TextBox /template/ Border#PART_BorderElement">
-      <Setter Property="Background" Value="#f0f5ff" />
-      <Setter Property="BorderBrush" Value="#dbe5f7" />
+      <Setter Property="Background" Value="#F9FBFF" />
+      <Setter Property="BorderBrush" Value="#B9CAE3" />
       <Setter Property="BorderThickness" Value="1.2" />
       <Setter Property="CornerRadius" Value="14" />
     </Style>
     <Style Selector="Border.loginpage TextBox:pointerover /template/ Border#PART_BorderElement">
-      <Setter Property="Background" Value="#e9f0ff" />
-      <Setter Property="BorderBrush" Value="#c3d3f5" />
+      <Setter Property="Background" Value="#EAF2FF" />
+      <Setter Property="BorderBrush" Value="#8CA7CC" />
     </Style>
     <Style Selector="Border.loginpage TextBox:focus /template/ Border#PART_BorderElement">
       <Setter Property="Background" Value="#ffffff" />
-      <Setter Property="BorderBrush" Value="#6c5ce7" />
+      <Setter Property="BorderBrush" Value="#1A49AD" />
       <Setter Property="BorderThickness" Value="1.7" />
     </Style>
     <Style Selector="Border.loginpage TextBox /template/ TextBlock#PART_Watermark">
-      <Setter Property="Foreground" Value="#8d9ab5" />
+      <Setter Property="Foreground" Value="#4C6180" />
     </Style>
 
     <!-- ══ دکمه‌ها ══════════════════════════════════════════════════════ -->
@@ -156,13 +135,13 @@
          شد). پس همان‌جا رنگِ خودش را می‌گیرد. -->
     <Style Selector="Border.loginpage CheckBox /template/ Border#NormalRectangle">
       <Setter Property="Background" Value="#ffffff" />
-      <Setter Property="BorderBrush" Value="#b7c4de" />
+      <Setter Property="BorderBrush" Value="#6C81A0" />
       <Setter Property="BorderThickness" Value="1.6" />
       <Setter Property="CornerRadius" Value="6" />
     </Style>
     <Style Selector="Border.loginpage CheckBox:checked /template/ Border#NormalRectangle">
-      <Setter Property="Background" Value="#6c5ce7" />
-      <Setter Property="BorderBrush" Value="#6c5ce7" />
+      <Setter Property="Background" Value="#1A49AD" />
+      <Setter Property="BorderBrush" Value="#1A49AD" />
     </Style>
     <Style Selector="Border.loginpage CheckBox /template/ Path#CheckGlyph">
       <Setter Property="Stroke" Value="#ffffff" />
@@ -176,18 +155,18 @@
       <Setter Property="FontSize" Value="15" />
       <Setter Property="MinHeight" Value="50" />
       <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="16" />
+      <Setter Property="CornerRadius" Value="24" />
     </Style>
     <Style Selector="Border.loginpage Button.go /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{StaticResource Login.Grad}" />
-      <Setter Property="CornerRadius" Value="16" />
+      <Setter Property="Background" Value="{StaticResource Login.Ink}" />
+      <Setter Property="CornerRadius" Value="24" />
     </Style>
     <Style Selector="Border.loginpage Button.go:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#6c5ce7" />
+      <Setter Property="Background" Value="#1A49AD" />
       <Setter Property="TextBlock.Foreground" Value="#ffffff" />
     </Style>
     <Style Selector="Border.loginpage Button.link">
-      <Setter Property="Foreground" Value="#6c5ce7" />
+      <Setter Property="Foreground" Value="#1A49AD" />
       <Setter Property="FontWeight" Value="Bold" />
       <Setter Property="FontSize" Value="12.5" />
       <Setter Property="MinHeight" Value="26" />
@@ -199,12 +178,12 @@
     </Style>
     <Style Selector="Border.loginpage Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
-      <Setter Property="TextBlock.Foreground" Value="#3f8cff" />
+      <Setter Property="TextBlock.Foreground" Value="#183D79" />
     </Style>
     <!-- «راه‌های دیگر ▾» (شورا، ث۳) — همان رنگِ `Button.link`؛ باز و بسته
          شدنش فقط دیدن است و از خودِ همین کنترل خوانده می‌شود، نه ویومدل. -->
     <Style Selector="Border.loginpage ToggleButton.ways">
-      <Setter Property="Foreground" Value="#6c5ce7" />
+      <Setter Property="Foreground" Value="#1A49AD" />
       <Setter Property="FontWeight" Value="Bold" />
       <Setter Property="FontSize" Value="12.5" />
       <Setter Property="MinHeight" Value="26" />
@@ -214,15 +193,15 @@
     </Style>
     <Style Selector="Border.loginpage ToggleButton.ways /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
-      <Setter Property="TextBlock.Foreground" Value="#6c5ce7" />
+      <Setter Property="TextBlock.Foreground" Value="#1A49AD" />
     </Style>
     <Style Selector="Border.loginpage ToggleButton.ways:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
-      <Setter Property="TextBlock.Foreground" Value="#3f8cff" />
+      <Setter Property="TextBlock.Foreground" Value="#183D79" />
     </Style>
     <!-- لینک‌های روی آسمان — روشن، نه بنفشِ تیره روی تیره -->
     <Style Selector="Border.loginpage Button.linkw">
-      <Setter Property="Foreground" Value="#dbe7ff" />
+      <Setter Property="Foreground" Value="#354F73" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="FontSize" Value="12" />
       <Setter Property="MinHeight" Value="26" />
@@ -234,12 +213,12 @@
     </Style>
     <Style Selector="Border.loginpage Button.linkw:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
-      <Setter Property="TextBlock.Foreground" Value="#ffffff" />
+      <Setter Property="TextBlock.Foreground" Value="#112C51" />
     </Style>
 
     <!-- کپسولِ «حساب می‌سازم / حساب دارم / کدِ ایمیلی» -->
     <Style Selector="Border.loginpage Button.mode">
-      <Setter Property="Foreground" Value="#5a6a8c" />
+      <Setter Property="Foreground" Value="#354F73" />
       <Setter Property="CornerRadius" Value="999" />
       <Setter Property="MinHeight" Value="34" />
       <Setter Property="FontSize" Value="12.5" />
@@ -255,7 +234,7 @@
       <Setter Property="FontWeight" Value="Bold" />
     </Style>
     <Style Selector="Border.loginpage Button.mode.active /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{StaticResource Login.Grad}" />
+      <Setter Property="Background" Value="{StaticResource Login.Ink}" />
     </Style>
 
     <!-- ══ خانه‌های کد ═══════════════════════════════════════════════════
@@ -287,99 +266,22 @@
        (`MainViewModel.IsChromeVisible`، همان راهی که صفحهٔ حسابِ قرض‌دار می‌رود). -->
   <Panel>
 
-      <!-- ══════════════════════════════════════════════════════════════════
-           🪪 صفحهٔ ورود — کارتِ شیشه‌ای وسطِ آسمانِ شب (ریمیکِ ۱۴۰۵/۰۷/۰۵)
-           ══════════════════════════════════════════════════════════════════
-           خواستهٔ صریحِ صاحب ریپو: «لاگین هنوز مشکل داره. اون سه مرحله نباید
-           دیده بشن، و شرایط و ضوابط هم دیده نمی‌شه و باید با زدنش بره صفحهٔ
-           جداگانه. لاگین رو هم وسطِ صفحه‌اش بزار. تمام دیزاینِ لاگین متفاوت
-           و جذاب باشه — اینی که الان است، این مدل و ظاهر یک درصد هم دیگه
-           نباشه. یک چیزِ متفاوت و الترا یو‌ای‌یو‌ایکس باشه، و منطق دست نخوره.»
-
-           چهار چیزی که عوض شد، و هر کدام یک بندِ همان خواسته است:
-             ۱) نوارِ گام‌ها (۱ حساب · ۲ کدِ ایمیل · ۳ پمپ · ۴ تمام) **رفت**
-             ۲) شرایط و ضوابط یک **صفحهٔ جدا** شد، نه کادرِ کشوییِ ته فرم
-             ۳) فرم **وسطِ صفحه** نشست، نه چسبیده به ستونِ راست
-             ۴) و کلِ ظاهر عوض شد: کارتِ سفیدِ دوپنلیِ آبی رفت و جایش یک
-                کارتِ شیشه‌ای روی آسمانِ شب نشست، با شفق و نشانِ گرادیانی
-
-           ⛔ **هیچ منطقی عوض نشد.** ویومدل در این کار **یک کاراکتر** هم
-              دست نخورد: فهرستِ `{Binding …}`ها و `Command`ها پیش و پس از
-              این کار یکی است، جز `StepDone` که تنها مصرفش همان نوارِ
-              گام‌ها بود. خودِ `StepDone` سرِ جایش است و فقط دیگر شمرده
-              نمی‌شود.
-           ⛔ **هیچ دکمهٔ سرویسِ بیرونی‌ای اضافه نشد** — نه گوگل، نه فیسبوک،
-              نه اپل. هیچ‌کدام در این برنامه **وجود ندارد**؛ دکمه‌ای که زده
-              شود و هیچ کاری نکند از نبودنش بدتر است، و قاعدهٔ «هیچ سرویسِ
-              بیرونی در این صفحه» از ۱۴۰۵/۰۶/۲۸ سرِ جایش است. -->
       <Border Name="LoginPage" Classes="loginpage" CornerRadius="0"
               Background="{StaticResource Login.Sky}"
               IsVisible="{Binding ShowLoginPage}">
         <Panel>
-          <!-- ══ شفقِ پس‌زمینه ══
-               سه لکهٔ نرمِ کم‌رنگ روی آسمان. ⚠️ عمداً `Border`ِ گردِ
-               تک‌رنگ‌اند و نه گرادیانِ شعاعی: شکلِ `RadialGradientBrush`
-               بینِ نسخه‌های آوالونیا فرق کرده و این صفحه نباید به آن
-               بند باشد. -->
-          <Border Width="520" Height="520" CornerRadius="260" Background="#1A3f8cff"
-                  HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-140,-160,0,0" />
-          <Border Width="440" Height="440" CornerRadius="220" Background="#1Aa855f7"
-                  HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-120,-140" />
-          <Border Width="300" Height="300" CornerRadius="150" Background="#146c5ce7"
-                  HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-90,90,0" />
-
-          <!-- ══ آدمک‌های برداری — حالا تزئینِ خودِ آسمان ══
-               ⛔ نقشهٔ unDraw (پروانهٔ MIT) سرِ جایش ماند — خواستهٔ صریحِ
-                  صاحب ریپو از ۱۴۰۵/۰۶/۲۹ و سنجهٔ `loginart` هم بودنش در
-                  درخت را قفل کرده.
-               ⚠️ ولی دیگر کنارِ فرم نیست: در ریمیکِ تازه فرم وسطِ صفحه
-                  است و نقشه پشتِ آن، کم‌رنگ، گوشهٔ پایین — تزئین، نه
-                  رقیبِ فرم. -->
-          <c:LoginArt Width="520" Opacity="0.14" Margin="40,0,0,26"
-                      HorizontalAlignment="Left" VerticalAlignment="Bottom" />
-
-          <!-- ══ همه‌چیز، وسطِ صفحه ══
-               خواستهٔ صریحِ صاحب ریپو: «لاگین رو هم وسط صفحه‌اش بزار.»
-               ⚠️ `VerticalAlignment="Center"` روی محتوای `ScrollViewer`
-                  است، نه روی خودش: تا وقتی محتوا از قاب کوتاه‌تر است وسط
-                  می‌ماند، و از آن بلندتر که شد خودش می‌لغزد. -->
-          <ScrollViewer HorizontalScrollBarVisibility="Disabled" Padding="24,28">
-            <StackPanel Spacing="0" MaxWidth="520"
-                        HorizontalAlignment="Center" VerticalAlignment="Center">
-
-              <!-- ══ نشانِ برنامه، روی خودِ آسمان ══
-                   ⚠️ `Classes="brand"` فقط دورِ همین سه‌تاست و نه دورِ کلِ
-                   ستون: سبکِ `StackPanel.brand TextBlock` نوشته را روشن
-                   می‌کند، و اگر کارت هم زیرش می‌بود، متنِ روی کارتِ روشن
-                   روشنِ روی روشن می‌شد — یعنی نامرئی. -->
-              <StackPanel Classes="brand" Spacing="0">
-                <Border Width="68" Height="68" CornerRadius="24" HorizontalAlignment="Center"
-                        Background="{StaticResource Login.Grad}"
-                        BoxShadow="0 16 40 0 #593f8cff">
-                  <Path Data="{StaticResource Icon.pump}" Stroke="#ffffff" StrokeThickness="1.75"
-                        Stretch="Uniform" Width="34" Height="34"
-                        HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
-                <TextBlock Text="{Binding PumpName}" FontSize="19" FontWeight="Black"
-                           HorizontalAlignment="Center" Margin="0,12,0,3" />
-                <TextBlock Text="حسابِ شما، اشتراکِ شما، دفترِ شما — روی سرورِ خودتان"
-                           FontSize="12" Foreground="#93a7d6" TextAlignment="Center"
-                           HorizontalAlignment="Center" Margin="0,0,0,18" />
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled" Padding="18,20"
+                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center">
+            <StackPanel MaxWidth="432" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+              <StackPanel Spacing="7" Margin="0,0,0,16">
+                <Path Name="LoginMark" Data="{StaticResource Icon.pump}" Stroke="{StaticResource Login.Ink}"
+                      StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
+                      Width="32" Height="32" Stretch="Uniform" HorizontalAlignment="Center" />
+                <TextBlock Text="{Binding PumpName}" FontSize="15" FontWeight="SemiBold"
+                           TextAlignment="Center" TextWrapping="Wrap" />
               </StackPanel>
-
-              <!-- ══════════ کارتِ شیشه‌ای ══════════ -->
-              <Border Background="#F7FBFFFF" CornerRadius="30" Padding="34,30"
-                      BoxShadow="0 40 90 0 #66050a24">
-                <StackPanel Spacing="0">
-
-                  <!-- ⛔ نوارِ «۱ حساب · ۲ کدِ ایمیل · ۳ پمپ · ۴ تمام» این‌جا
-                       بود و برداشته شد — خواستهٔ صریحِ صاحب ریپو
-                       (۱۴۰۵/۰۷/۰۵): «اون سه مرحله نباید دیده بشن.»
-                       ⚠️ خودِ گام‌ها دست نخوردند: `StepAccount` و
-                       `StepEmailCode` و `StepPump` همان‌اند و هر بخش با
-                       همان `IsVisible` پیدا و پنهان می‌شود. آن‌چه رفت فقط
-                       شمردنشان روی صفحه بود. -->
-
+              <Border Background="#FFFFFF" BorderBrush="#CFDCF1" BorderThickness="1" CornerRadius="18" Padding="24,22">
+                <StackPanel>
                   <!-- ══════════ گامِ ۱: حساب ══════════ -->
                   <StackPanel Spacing="0" IsVisible="{Binding StepAccount}">
                     <!-- ⛔ عنوان از همان حالت‌های موجود می‌آید، نه از یک
@@ -395,7 +297,7 @@
                                  IsVisible="{Binding IsSignIn}" />
                       <TextBlock Classes="dim" FontSize="12.5" TextAlignment="Center"
                                  HorizontalAlignment="Center" Margin="0,7,0,0"
-                                 Text="چند ثانیه، و دفترتان روی حسابِ خودتان می‌نشیند."
+                                 Text="برای ساختن حساب با رمز، مشخصات خود را وارد کنید."
                                  IsVisible="{Binding IsSignUp}" />
                       <TextBlock Classes="dim" FontSize="12.5" TextAlignment="Center"
                                  HorizontalAlignment="Center" Margin="0,7,0,0"
@@ -406,14 +308,14 @@
                                IsVisible="{Binding IsCodeLogin}" />
                     <TextBlock Classes="dim" FontSize="12.5" TextAlignment="Center" TextWrapping="Wrap"
                                HorizontalAlignment="Center" Margin="0,7,0,20"
-                               Text="فقط ایمیلتان — یک کدِ تأییدِ ایمیل برایش می‌رود و همان کافی است؛ حسابِ تازه هم همین‌جا ساخته می‌شود."
+                               Text="کد شش‌رقمی به ایمیلی که وارد می‌کنید فرستاده می‌شود."
                                IsVisible="{Binding IsCodeLogin}" />
 
                     <!-- ⛔ شورا، ث۳: «یک مسیرِ اصلی (ایمیل ⇐ کد ⇐ تمام) و بقیه زیرِ
                          «راه‌های دیگر»». پس این کلیدِ دوتکه فقط وقتی دیده می‌شود
                          که کاربر خودش یکی از راه‌های رمزدار را برگزیده؛ مسیرِ
                          اصلی (`IsCodeLogin`، پیش‌فرض) هیچ انتخابی جلوی چشم ندارد. -->
-                    <Border CornerRadius="999" Background="#eef2fb" Padding="4"
+                    <Border CornerRadius="999" Background="#E9F1FF" Padding="4"
                             HorizontalAlignment="Center" Margin="0,18,0,20"
                             IsVisible="{Binding !IsCodeLogin}">
                       <StackPanel Orientation="Horizontal" Spacing="4">
@@ -430,89 +332,90 @@
                          ⚠️ **Enter هم فرم را می‌فرستد.** روی خودِ کادرها
                          می‌نشیند، نه روی صفحه، وگرنه Enter در هر جای
                          دیگری هم دکمه را می‌زد. -->
-                    <Panel IsVisible="{Binding !IsCodeLogin}">
-                      <StackPanel IsVisible="{Binding IsSignUp}" Margin="0,0,0,13">
-                        <TextBlock Text="نامِ شما" Classes="lbl" />
-                        <TextBox Text="{Binding LoginName}" Watermark="نام و نامِ خانوادگی">
-                          <TextBox.KeyBindings>
-                            <KeyBinding Gesture="Enter" Command="{Binding AccountStepCommand}" />
-                          </TextBox.KeyBindings>
-                        </TextBox>
-                      </StackPanel>
-                    </Panel>
-
-                    <StackPanel Margin="0,0,0,13">
-                      <TextBlock Text="ایمیل" Classes="lbl" />
-                      <TextBox Text="{Binding LoginEmail}" Watermark="you@example.com" c:Spot.Id="login-email"
-                               FlowDirection="LeftToRight">
-                        <TextBox.KeyBindings>
-                          <KeyBinding Gesture="Enter" Command="{Binding AccountStepCommand}" />
-                        </TextBox.KeyBindings>
-                      </TextBox>
-                    </StackPanel>
-
-                    <!-- ⚠️ در راهِ «کدِ ایمیلی» اصلاً رمزی در کار نیست، پس
-                         کادرش هم نباید دیده شود. -->
-                    <StackPanel IsVisible="{Binding !IsCodeLogin}" Margin="0,0,0,13">
-                      <TextBlock Text="رمز" Classes="lbl" />
-                      <TextBox Text="{Binding LoginPassword}" PasswordChar="{Binding PassChar}"
-                               Watermark="دستِ‌کم هشت نویسه">
-                        <TextBox.KeyBindings>
-                          <KeyBinding Gesture="Enter" Command="{Binding AccountStepCommand}" />
-                        </TextBox.KeyBindings>
-                      </TextBox>
-                    </StackPanel>
-
-                    <Panel IsVisible="{Binding !IsCodeLogin}">
-                      <StackPanel IsVisible="{Binding IsSignUp}" Margin="0,0,0,13">
-                        <TextBlock Text="تکرارِ رمز" Classes="lbl" />
-                        <TextBox Text="{Binding LoginPassword2}" PasswordChar="{Binding PassChar}"
-                                 Watermark="همان رمز را دوباره بنویسید">
-                          <TextBox.KeyBindings>
-                            <KeyBinding Gesture="Enter" Command="{Binding AccountStepCommand}" />
-                          </TextBox.KeyBindings>
-                        </TextBox>
-                      </StackPanel>
-                    </Panel>
-
-                    <!-- «چشم» و «رمزم را فراموش کرده‌ام» -->
-                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,4"
-                                IsVisible="{Binding !IsCodeLogin}">
-                      <Button Classes="link" Content="{Binding RevealPassText}"
-                              Command="{Binding ToggleRevealPassCommand}" />
-                      <Button Classes="link" Content="رمزم را فراموش کرده‌ام" IsVisible="{Binding IsSignIn}"
-                              Command="{Binding OpenForgotCommand}" IsEnabled="{Binding !Busy}" />
-                    </StackPanel>
-
-                    <!-- ══ شرایط و ضوابط ══
-                         خواستهٔ صریحِ صاحب ریپو (۱۴۰۵/۰۷/۰۵): «شرایط و
-                         ضوابط هم دیده نمی‌شه، و باید با زدنِ شرایط و ضوابط
-                         بره صفحهٔ جداگانه.» پس:
-                           • ردیفش یک کادرِ رنگیِ دیدنی است، نه یک خطِ ریز
-                           • و «شرایط و ضوابط» یک **صفحهٔ کاملِ جدا** باز
-                             می‌کند (پایینِ همین فایل)، نه یک کادرِ کشویی
-                         ⚠️ پذیرشِ شرایط **اجباریِ خودِ سرور** است
-                            (`terms_required`) و متنش هم از سرور می‌آید.
-                         ⛔ و منطق عوض نشد: همان `AcceptTerms` و همان
-                            `LoadTermsCommand`ِ همیشگی — فقط آن‌چه
-                            `ShowTerms` نشان می‌دهد حالا یک صفحه است. -->
-                    <Panel IsVisible="{Binding !IsCodeLogin}">
-                      <Border IsVisible="{Binding IsSignUp}" Margin="0,10,0,0"
-                              Background="#f0f5ff" BorderBrush="#dbe5f7" BorderThickness="1"
-                              CornerRadius="14" Padding="14,11">
-                        <StackPanel Orientation="Horizontal" Spacing="2">
-                          <CheckBox IsChecked="{Binding AcceptTerms}" VerticalAlignment="Center" />
-                          <Button Classes="link" Content="شرایط و ضوابط" VerticalAlignment="Center"
-                                  Command="{Binding LoadTermsCommand}" />
-                          <TextBlock Text="را خوانده‌ام و می‌پذیرم" FontSize="12.5" Foreground="#5a6a8c"
-                                     VerticalAlignment="Center" />
+                    <StackPanel Name="IdentityFields">
+                      <Panel IsVisible="{Binding !IsCodeLogin}">
+                        <StackPanel IsVisible="{Binding IsSignUp}" Margin="0,0,0,13">
+                          <TextBlock Text="نامِ شما" Classes="lbl" />
+                          <TextBox Name="IdentityName" KeyDown="OnIdentityKeyDown" Text="{Binding LoginName}" Watermark="نام و نامِ خانوادگی" />
                         </StackPanel>
-                      </Border>
-                    </Panel>
+                      </Panel>
 
-                    <Button Classes="go" Content="{Binding AccountButtonText}" Margin="0,18,0,0"
-                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                            Command="{Binding AccountStepCommand}" IsEnabled="{Binding !Busy}" />
+                      <StackPanel Margin="0,0,0,13">
+                        <TextBlock Text="ایمیل" Classes="lbl" />
+                        <TextBox Name="IdentityEmail" KeyDown="OnIdentityKeyDown" Text="{Binding LoginEmail}" Watermark="you@example.com" c:Spot.Id="login-email"
+                                 FlowDirection="LeftToRight" />
+                      </StackPanel>
+
+                      <!-- ⚠️ در راهِ «کدِ ایمیلی» اصلاً رمزی در کار نیست، پس
+                           کادرش هم نباید دیده شود. -->
+                    </StackPanel>
+                    <Button Name="ContinueRegistration" Classes="go" Content="ادامه" Click="OnContinueRegistration"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="False" />
+                    <StackPanel Name="CredentialFields">
+                      <StackPanel IsVisible="{Binding !IsCodeLogin}" Margin="0,0,0,13">
+                        <TextBlock Text="رمز" Classes="lbl" />
+                        <TextBox Name="RegistrationPassword" Text="{Binding LoginPassword}" PasswordChar="{Binding PassChar}"
+                                 Watermark="دستِ‌کم هشت نویسه">
+                          <TextBox.KeyBindings>
+                            <KeyBinding Gesture="Enter" Command="{Binding AccountStepCommand}" />
+                          </TextBox.KeyBindings>
+                        </TextBox>
+                      </StackPanel>
+
+                      <Panel IsVisible="{Binding !IsCodeLogin}">
+                        <StackPanel IsVisible="{Binding IsSignUp}" Margin="0,0,0,13">
+                          <TextBlock Text="تکرارِ رمز" Classes="lbl" />
+                          <TextBox Text="{Binding LoginPassword2}" PasswordChar="{Binding PassChar}"
+                                   Watermark="همان رمز را دوباره بنویسید">
+                            <TextBox.KeyBindings>
+                              <KeyBinding Gesture="Enter" Command="{Binding AccountStepCommand}" />
+                            </TextBox.KeyBindings>
+                          </TextBox>
+                        </StackPanel>
+                      </Panel>
+
+                      <!-- «چشم» و «رمزم را فراموش کرده‌ام» -->
+                      <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,4"
+                                  IsVisible="{Binding !IsCodeLogin}">
+                        <Button Classes="link" Content="{Binding RevealPassText}"
+                                Command="{Binding ToggleRevealPassCommand}" />
+                        <Button Classes="link" Content="رمزم را فراموش کرده‌ام" IsVisible="{Binding IsSignIn}"
+                                Command="{Binding OpenForgotCommand}" IsEnabled="{Binding !Busy}" />
+                      </StackPanel>
+
+                      <!-- ══ شرایط و ضوابط ══
+                           خواستهٔ صریحِ صاحب ریپو (۱۴۰۵/۰۷/۰۵): «شرایط و
+                           ضوابط هم دیده نمی‌شه، و باید با زدنِ شرایط و ضوابط
+                           بره صفحهٔ جداگانه.» پس:
+                             • ردیفش یک کادرِ رنگیِ دیدنی است، نه یک خطِ ریز
+                             • و «شرایط و ضوابط» یک **صفحهٔ کاملِ جدا** باز
+                               می‌کند (پایینِ همین فایل)، نه یک کادرِ کشویی
+                           ⚠️ پذیرشِ شرایط **اجباریِ خودِ سرور** است
+                              (`terms_required`) و متنش هم از سرور می‌آید.
+                           ⛔ و منطق عوض نشد: همان `AcceptTerms` و همان
+                              `LoadTermsCommand`ِ همیشگی — فقط آن‌چه
+                              `ShowTerms` نشان می‌دهد حالا یک صفحه است. -->
+                      <Panel IsVisible="{Binding !IsCodeLogin}">
+                        <Border IsVisible="{Binding IsSignUp}" Margin="0,10,0,0"
+                                Background="#F9FBFF" BorderBrush="#B9CAE3" BorderThickness="1"
+                                CornerRadius="14" Padding="14,11">
+                          <StackPanel Orientation="Horizontal" Spacing="2">
+                            <CheckBox IsChecked="{Binding AcceptTerms}" VerticalAlignment="Center" />
+                            <Button Classes="link" Content="شرایط و ضوابط" VerticalAlignment="Center"
+                                    Command="{Binding LoadTermsCommand}" />
+                            <TextBlock Text="را خوانده‌ام و می‌پذیرم" FontSize="12.5" Foreground="#354F73"
+                                       VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Border>
+                      </Panel>
+
+                      <Button Classes="go" Content="{Binding AccountButtonText}" Margin="0,18,0,0"
+                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                              Command="{Binding AccountStepCommand}" IsEnabled="{Binding !Busy}" />
+                      <Button Name="EditIdentity" Classes="link" Content="ویرایش نام و ایمیل"
+                              HorizontalAlignment="Center" Margin="0,8,0,0" Click="OnEditIdentity"
+                              IsEnabled="{Binding !Busy}" IsVisible="False" />
+                    </StackPanel>
 
                     <!-- ⛔ زیرِ دکمه هیچ ردیفِ «ورود با …» و هیچ نشانِ
                          سرویسِ بیرونی‌ای نیست: هیچ‌کدامِ آن راه‌ها در این
@@ -530,27 +433,13 @@
                                     Content="راه‌های دیگر ▾" />
                       <StackPanel IsVisible="{Binding #OtherWays.IsChecked}" Spacing="2"
                                   HorizontalAlignment="Center">
-                        <Button Classes="link" Content="🔑 ورود با ایمیل و رمز" HorizontalAlignment="Center"
+                        <Button Classes="link" Content="ورود با ایمیل و رمز" HorizontalAlignment="Center"
                                 Command="{Binding SetSignUpCommand}" CommandParameter="no" />
-                        <Button Classes="link" Content="🆕 ساختنِ حساب با رمز" HorizontalAlignment="Center"
+                        <Button Classes="link" Content="ساختنِ حساب با رمز" HorizontalAlignment="Center"
                                 Command="{Binding SetSignUpCommand}" CommandParameter="yes" />
                       </StackPanel>
                     </StackPanel>
                     <StackPanel IsVisible="{Binding !IsCodeLogin}">
-                      <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center"
-                                  Margin="0,14,0,0" IsVisible="{Binding IsSignUp}">
-                        <TextBlock Text="حساب دارید؟" FontSize="12.5" VerticalAlignment="Center"
-                                   Foreground="#8d9ab5" />
-                        <Button Classes="link" Content="وارد شوید"
-                                Command="{Binding SetSignUpCommand}" CommandParameter="no" />
-                      </StackPanel>
-                      <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center"
-                                  Margin="0,14,0,0" IsVisible="{Binding !IsSignUp}">
-                        <TextBlock Text="حساب ندارید؟" FontSize="12.5" VerticalAlignment="Center"
-                                   Foreground="#8d9ab5" />
-                        <Button Classes="link" Content="یک حساب بسازید"
-                                Command="{Binding SetSignUpCommand}" CommandParameter="yes" />
-                      </StackPanel>
                       <Button Classes="link" Content="‹ برگشت به ورود با کدِ تأییدِ ایمیل (بی رمز)"
                               HorizontalAlignment="Center" Margin="0,8,0,0"
                               Command="{Binding SetSignUpCommand}" CommandParameter="code" />
@@ -724,15 +613,15 @@
                        می‌کند یا گیر کرده. نوار نامعین است چون نمی‌دانیم
                        سرور چقدر طول می‌دهد. -->
                   <ProgressBar IsIndeterminate="True" Height="3" Margin="0,16,0,0"
-                               Foreground="#6c5ce7" Background="Transparent"
+                               Foreground="#1A49AD" Background="Transparent"
                                IsVisible="{Binding Busy}" />
 
                   <!-- حالِ کار — پیامِ خودِ سرور، در یک کادرِ دیدنی -->
-                  <Border Background="#f0f5ff" BorderBrush="#dbe5f7" BorderThickness="1"
+                  <Border Background="#F9FBFF" BorderBrush="#B9CAE3" BorderThickness="1"
                           CornerRadius="14" Padding="13,11" Margin="0,13,0,0"
                           IsVisible="{Binding LoginStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                     <TextBlock Text="{Binding LoginStatus}" TextWrapping="Wrap" FontSize="12.5"
-                               FontWeight="Bold" Foreground="#101935" />
+                               FontWeight="Bold" Foreground="#112C51" />
                   </Border>
                 </StackPanel>
               </Border>
@@ -761,8 +650,8 @@
                ⚠️ تیکِ پذیرش این‌جا هم هست و همان `AcceptTerms` است: کسی
                   که تا ته متن آمده نباید برای زدنِ تیک برگردد. -->
           <Border IsVisible="{Binding ShowTerms}" Background="{StaticResource Login.Sky}">
-            <Border Background="#F7FBFFFF" CornerRadius="30" Margin="26"
-                    MaxWidth="820" BoxShadow="0 40 90 0 #66050a24">
+            <Border Background="#FFFFFF" CornerRadius="30" Margin="26"
+                    MaxWidth="820" BorderBrush="#B9CAE3" BorderThickness="1">
               <Grid RowDefinitions="Auto,*,Auto" Margin="30,26">
                 <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,16">
                   <TextBlock Text="شرایط و ضوابط" Classes="h1" />
@@ -770,11 +659,11 @@
                              Text="همانی که سرور می‌خواهد بپذیرید — پیش از ساختنِ حساب." />
                 </StackPanel>
 
-                <Border Grid.Row="1" Background="#f0f5ff" BorderBrush="#dbe5f7" BorderThickness="1"
+                <Border Grid.Row="1" Background="#F9FBFF" BorderBrush="#B9CAE3" BorderThickness="1"
                         CornerRadius="16" Padding="18,16">
                   <ScrollViewer>
                     <SelectableTextBlock Text="{Binding TermsText}" FontSize="12.5"
-                                         Foreground="#5a6a8c" TextWrapping="Wrap" LineHeight="22" />
+                                         Foreground="#354F73" TextWrapping="Wrap" LineHeight="22" />
                   </ScrollViewer>
                 </Border>
 
@@ -805,11 +694,11 @@
       <Border Classes="card calm" Padding="24,20">
         <Grid ColumnDefinitions="Auto,*,Auto">
 
-          <Border Grid.Column="0" Width="104" Height="104" CornerRadius="52"
+          <Border Grid.Column="0" Width="64" Height="64" CornerRadius="16"
                   VerticalAlignment="Center"
                   Background="{DynamicResource Pump.Accent}"
                   BoxShadow="{DynamicResource Pump.CardShadow}">
-            <TextBlock Text="{Binding Initial}" FontSize="46" FontWeight="Black" Foreground="White"
+            <TextBlock Text="{Binding Initial}" FontSize="31" FontWeight="SemiBold" Foreground="{DynamicResource Pump.OnAccent}"
                        HorizontalAlignment="Center" VerticalAlignment="Center" />
           </Border>
 
@@ -818,17 +707,17 @@
                        TextAlignment="Start" TextWrapping="Wrap" />
             <TextBlock Text="{Binding UserLine}" Classes="muted" FontSize="13" TextAlignment="Start" />
             <TextBlock Text="{Binding AccountEmail}" FontSize="12.5" TextAlignment="Start"
-                       Foreground="{DynamicResource Pump.Ink.Info}"
+                       Foreground="{DynamicResource Pump.Text}"
                        IsVisible="{Binding AccountEmail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
 
             <WrapPanel Margin="0,4,0,0">
               <Border Classes="pill" Padding="12,4" Margin="0,0,7,6"
-                      Background="{Binding RoleBrushKey, Converter={x:Static th:ResourceKeyToBrushConverter.Instance}}">
-                <TextBlock Text="{Binding RoleText}" FontSize="12" FontWeight="ExtraBold" />
+                      Background="{DynamicResource Pump.Hover}">
+                <TextBlock Text="{Binding RoleText}" Foreground="{DynamicResource Pump.Text}" FontSize="12" FontWeight="ExtraBold" />
               </Border>
               <Border Classes="pill" Padding="12,4" Margin="0,0,7,6"
-                      Background="#FFD700" IsVisible="{Binding VipActive}">
-                <TextBlock Text="{Binding PillText}" FontSize="12" FontWeight="Black" Foreground="#1a1a1a" />
+                      Background="{DynamicResource Pump.Hover}" IsVisible="{Binding VipActive}">
+                <TextBlock Text="{Binding PillText}" FontSize="12" FontWeight="Black" Foreground="{DynamicResource Pump.Text}" />
               </Border>
             </WrapPanel>
 
@@ -879,8 +768,7 @@
         <Border Grid.Column="2" Classes="stat" Padding="16,13">
           <StackPanel Spacing="3">
             <TextBlock Text="⏳ ماندهٔ اشتراک" Classes="label" />
-            <TextBlock Text="{Binding SubDaysText}" Classes="num"
-                       Foreground="{DynamicResource Pump.Ink.Ok}" />
+            <TextBlock Text="{Binding SubDaysText}" Classes="num" />
           </StackPanel>
         </Border>
         <Border Grid.Column="4" Classes="stat" Padding="16,13">
@@ -997,9 +885,9 @@
           <StackPanel Spacing="12">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Text="💎 اشتراک" Classes="ptitle" VerticalAlignment="Center" />
-              <Border Grid.Column="1" Classes="pill" Padding="10,3" Background="#FFD700"
+              <Border Grid.Column="1" Classes="pill" Padding="10,3" Background="{DynamicResource Pump.Hover}"
                       IsVisible="{Binding VipActive}" VerticalAlignment="Center">
-                <TextBlock Text="فعال" FontSize="11" FontWeight="Black" Foreground="#1a1a1a" />
+                <TextBlock Text="فعال" FontSize="11" FontWeight="Black" Foreground="{DynamicResource Pump.Text}" />
               </Border>
             </Grid>
 

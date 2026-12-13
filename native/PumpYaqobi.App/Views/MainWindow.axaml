@@ -7,7 +7,7 @@
         x:Class="PumpYaqobi.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="{Binding BrandName}"
-        Icon="avares://PumpYaqobi/Assets/logo.png"
+        Icon="avares://PumpYaqobi/Assets/pump-mark.png"
         Width="1440" Height="900" MinWidth="1000" MinHeight="640"
         FlowDirection="RightToLeft">
 
@@ -60,25 +60,8 @@
     </Style>
     <!-- روی «روشن» (کلید خاموش): گرادیانِ نارنجی -->
     <Style Selector="ToggleButton.themeswitch /template/ Border#PART_Pill">
-      <Setter Property="Background">
-        <LinearGradientBrush StartPoint="0%,50%" EndPoint="100%,50%">
-          <GradientStop Offset="0" Color="#FF7A00" />
-          <GradientStop Offset="1" Color="#FFC107" />
-        </LinearGradientBrush>
-      </Setter>
-      <Setter Property="BorderBrush" Value="#FFD27A" />
-      <Setter Property="BoxShadow" Value="0 2 8 0 #55FF8A00" />
-    </Style>
-    <!-- روی «تیره» (کلید روشن): گرادیانِ بنفش و هالهٔ صورتی -->
-    <Style Selector="ToggleButton.themeswitch:checked /template/ Border#PART_Pill">
-      <Setter Property="Background">
-        <LinearGradientBrush StartPoint="0%,50%" EndPoint="100%,50%">
-          <GradientStop Offset="0" Color="#2E1065" />
-          <GradientStop Offset="1" Color="#7C3AED" />
-        </LinearGradientBrush>
-      </Setter>
-      <Setter Property="BorderBrush" Value="#E879F9" />
-      <Setter Property="BoxShadow" Value="0 0 10 1 #77D946EF" />
+      <Setter Property="Background" Value="#21549B" />
+      <Setter Property="BorderBrush" Value="#5681BC" />
     </Style>
     <Style Selector="ToggleButton.themeswitch:pointerover /template/ Border#PART_Pill">
       <Setter Property="Opacity" Value="0.92" />
@@ -103,7 +86,7 @@
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="ToggleButton.themeswitch Path.sun">
-      <Setter Property="Stroke" Value="#FF8A00" />
+      <Setter Property="Stroke" Value="#1C4593" />
       <Setter Property="StrokeThickness" Value="1.8" />
       <Setter Property="StrokeLineCap" Value="Round" />
       <Setter Property="Stretch" Value="Uniform" />
@@ -112,14 +95,14 @@
       <Setter Property="FlowDirection" Value="LeftToRight" />
     </Style>
     <Style Selector="ToggleButton.themeswitch Path.moon">
-      <Setter Property="Stroke" Value="#5B21B6" />
+      <Setter Property="Stroke" Value="#1C4593" />
       <Setter Property="StrokeThickness" Value="1.8" />
       <Setter Property="StrokeLineCap" Value="Round" />
       <Setter Property="Stretch" Value="Uniform" />
       <Setter Property="FlowDirection" Value="LeftToRight" />
     </Style>
     <Style Selector="ToggleButton.themeswitch Path.star">
-      <Setter Property="Fill" Value="#5B21B6" />
+      <Setter Property="Fill" Value="#1C4593" />
       <Setter Property="Stretch" Value="Uniform" />
       <Setter Property="FlowDirection" Value="LeftToRight" />
     </Style>
@@ -187,17 +170,17 @@
            ‎#lockBtn‎ ۶۵×۴۰ ، ‎.role-badge‎ ۶۳×۳۰ ، هر دو کپسولی (‎r:999‎)
          پیش از این سربرگِ نیتیو ۵۵ پیکسل بود و نه قفل داشت نه نشانِ نقش. -->
     <Border Name="HeaderBlock" IsVisible="{Binding IsHeaderVisible}" Background="{DynamicResource Pump.HeaderBg}"
-            BorderBrush="{DynamicResource Pump.Accent}" BorderThickness="0,0,0,2" Padding="20,12">
+            BorderBrush="{DynamicResource Pump.ChromeBorder}" BorderThickness="0,0,0,1" Padding="20,12">
       <Grid ColumnDefinitions="Auto,*,Auto">
         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <!-- ⛔ لوگوی برنامه (۱۴۰۵/۰۷/۱۵، خواستهٔ صاحب ریپو: «این لوگو یا آیکونِ
                برنامه باشد، قبلی را بردار»). در این اندازه فقط «V» — نوشتهٔ VILL3N
                در ۳۰ پیکسل خوانا نیست؛ نشانِ کامل در پردهٔ لودینگ و آیکونِ بزرگ است. -->
           <Border Width="30" Height="30" CornerRadius="8" ClipToBounds="True" VerticalAlignment="Center">
-            <Image Source="avares://PumpYaqobi/Assets/logo-mark.png" Stretch="UniformToFill" />
+            <Path Data="{StaticResource Icon.pump}" Stroke="#F4F9FF" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" Stretch="Uniform" Margin="3" />
           </Border>
           <TextBlock Text="{Binding BrandName}" FontSize="21" FontWeight="Black" MaxWidth="260" TextTrimming="CharacterEllipsis"
-                     Foreground="{DynamicResource Pump.HeaderTitle}" VerticalAlignment="Center" />
+                     Foreground="#F4F9FF" VerticalAlignment="Center" />
           <!-- ● چراغِ سرور — خواستهٔ صاحب ریپو: «بغلِ اسمِ پمپ یعقوبی یک نقطه
                که سبز یا سرخ شود و دلیلش را بگوید؛ نام و نشانیِ سرور نوشته
                نباشد.» دلیل فقط در ‎ToolTip‎ است، نشانی هیچ‌جا نیست. -->
@@ -272,7 +255,7 @@
         <TextBlock Grid.Column="1" Text="{Binding Current.Title}"
                    FontSize="17" FontWeight="Bold"
                    HorizontalAlignment="Center" VerticalAlignment="Center"
-                   Foreground="{DynamicResource Pump.HeaderTitle}" Opacity="0.85" />
+                   Foreground="#F4F9FF" Opacity="0.85" />
 
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
           <!-- تاریخ و ساعت یک‌خطه. دوخطه بود و روی همین پنجرهٔ ۱۴۴۰ تاریخ
@@ -286,12 +269,12 @@
           <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
             <TextBlock Text="{Binding TodayText}" FontSize="14.5" FontWeight="Bold"
                        VerticalAlignment="Center" TextWrapping="NoWrap"
-                       Foreground="{DynamicResource Pump.HeaderTitle}" />
+                       Foreground="#F4F9FF" />
             <Border Width="1" Height="15" VerticalAlignment="Center" Opacity="0.28"
-                    Background="{DynamicResource Pump.HeaderTitle}" />
+                    Background="#DFECFF" />
             <TextBlock Text="{Binding Clock}" FontSize="13.5" FontWeight="Bold"
                        VerticalAlignment="Center" TextWrapping="NoWrap"
-                       Foreground="{DynamicResource Pump.HeaderTitle}" Opacity="0.8" />
+                       Foreground="#F4F9FF" Opacity="0.8" />
           </StackPanel>
           </Button>
 
@@ -346,12 +329,12 @@
                     Command="{Binding GoCommand}" CommandParameter="{Binding Account}"
                     ToolTip.Tip="{Binding Account.PillTip}">
               <!-- 👤 شخص -->
-              <Path Classes="hicon" Data="M12,12 C14.21,12 16,10.21 16,8 C16,5.79 14.21,4 12,4 C9.79,4 8,5.79 8,8 C8,10.21 9.79,12 12,12 Z M12,14 C9.33,14 4,15.34 4,18 L4,20 L20,20 L20,18 C20,15.34 14.67,14 12,14 Z" />
+              <Path Classes="hicon" Data="{StaticResource Icon.profile}" />
             </Button>
             <!-- حلقهٔ طلایی ⇒ اشتراکِ فعال؛ عددِ گوشه ⇒ روزهای مانده — بیرونِ دکمه تا بریده نشود -->
-            <Border Classes="round" BorderBrush="#FFD700" BorderThickness="2.5" IsHitTestVisible="False"
+            <Border Classes="round" BorderBrush="#BFD9FF" BorderThickness="1" IsHitTestVisible="False"
                     IsVisible="{Binding Account.VipActive}" />
-            <Border Classes="hbadge" Background="#FFD700" IsHitTestVisible="False"
+            <Border Classes="hbadge" Background="#EAF3FF" IsHitTestVisible="False"
                     IsVisible="{Binding Account.PillBadge, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
               <TextBlock Text="{Binding Account.PillBadge}" Foreground="#1a1a1a" />
             </Border>
@@ -363,7 +346,7 @@
             <Button Classes="pill-btn support round" Name="SupportBtn"
                     Command="{Binding GoCommand}" CommandParameter="{Binding Chat}"
                     ToolTip.Tip="پشتیبانی — پیام‌رسانِ مشتری‌ها">
-              <Path Classes="hicon" Data="M20,2 L4,2 C2.9,2 2.01,2.9 2.01,4 L2,22 L6,18 L20,18 C21.1,18 22,17.1 22,16 L22,4 C22,2.9 21.1,2 20,2 Z M6,9 L18,9 L18,11 L6,11 Z M14,14 L6,14 L6,12 L14,12 Z M18,8 L6,8 L6,6 L18,6 Z" />
+              <Path Classes="hicon" Data="{StaticResource Icon.chat}" />
             </Button>
             <Border Classes="hbadge" Background="White" IsHitTestVisible="False" IsVisible="{Binding Chat.HasSupportUnread}">
               <TextBlock Text="{Binding Chat.SupportUnread}" Foreground="{DynamicResource Pump.Ink.Danger}" />
@@ -373,13 +356,13 @@
           <!-- 🧮 ماشین‌حسابِ شناور — هر جای برنامه، با همین دکمه یا ‎Ctrl+K‎ -->
           <Button Classes="pill-btn round" Name="CalcBtn" Command="{Binding Calculator.ToggleCommand}"
                   ToolTip.Tip="ماشین‌حساب (Ctrl+K)">
-            <Path Classes="hicon" Data="M19,3 L5,3 C3.9,3 3,3.9 3,5 L3,19 C3,20.1 3.9,21 5,21 L19,21 C20.1,21 21,20.1 21,19 L21,5 C21,3.9 20.1,3 19,3 Z M6,7.25 L11,7.25 L11,8.75 L6,8.75 Z M11.5,16 L9.5,16 L9.5,18 L8,18 L8,16 L6,16 L6,14.5 L8,14.5 L8,12.5 L9.5,12.5 L9.5,14.5 L11.5,14.5 Z M18,17.25 L13,17.25 L13,15.75 L18,15.75 Z M18,14.75 L13,14.75 L13,13.25 L18,13.25 Z M14.09,6 L15.5,7.41 L16.91,6 L17.97,7.06 L16.56,8.47 L17.97,9.88 L16.91,10.94 L15.5,9.53 L14.09,10.94 L13.03,9.88 L14.44,8.47 L13.03,7.06 Z" />
+            <Path Classes="hicon" Data="{StaticResource Icon.calculator}" />
           </Button>
 
           <!-- 🔒 قفل — همان ‎SignOut‎ -->
           <Button Classes="pill-btn round" Name="LockBtn" Command="{Binding SignOutCommand}"
                   ToolTip.Tip="قفلِ برنامه — دوباره رمز می‌خواهد">
-            <Path Classes="hicon" Data="M18,8 L17,8 L17,6 C17,3.24 14.76,1 12,1 C9.24,1 7,3.24 7,6 L7,8 L6,8 C4.9,8 4,8.9 4,10 L4,20 C4,21.1 4.9,22 6,22 L18,22 C19.1,22 20,21.1 20,20 L20,10 C20,8.9 19.1,8 18,8 Z M12,17 C10.9,17 10,16.1 10,15 C10,13.9 10.9,13 12,13 C13.1,13 14,13.9 14,15 C14,16.1 13.1,17 12,17 Z M15.1,8 L8.9,8 L8.9,6 C8.9,4.29 10.29,2.9 12,2.9 C13.71,2.9 15.1,4.29 15.1,6 Z" />
+            <Path Classes="hicon" Data="{StaticResource Icon.lock}" />
           </Button>
         </StackPanel>
       </Grid>
@@ -394,15 +377,15 @@
             BorderBrush="{DynamicResource Pump.ChromeBorder}" BorderThickness="0,0,0,1" Padding="20,8">
       <ItemsControl ItemsSource="{Binding Banner}" HorizontalAlignment="Center">
         <ItemsControl.ItemsPanel>
-          <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="20" /></ItemsPanelTemplate>
+          <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="44" /></ItemsPanelTemplate>
         </ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:BannerItemViewModel">
             <StackPanel Spacing="2" MinWidth="140" VerticalAlignment="Center">
-              <TextBlock Text="{Binding Label}" FontSize="16" FontWeight="ExtraBold"
+              <TextBlock Text="{Binding Label}" FontSize="13" FontWeight="SemiBold"
                          Foreground="{DynamicResource Pump.Muted}" />
-              <TextBlock Text="{Binding Value}" FontWeight="ExtraBold" FontSize="16.8"
-                         Foreground="{Binding ColorKey, Converter={x:Static th:ResourceKeyToBrushConverter.Instance}, ConverterParameter=ink}" />
+              <TextBlock Text="{Binding Value}" FontWeight="SemiBold" FontSize="16.8"
+                         Foreground="{DynamicResource Pump.Text}" />
             </StackPanel>
           </DataTemplate>
         </ItemsControl.ItemTemplate>
@@ -503,12 +486,8 @@
                   <Binding Path="IsActive" />
                 </Classes.active>
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <!-- آیکونِ رنگیِ خودِ بخش داخلِ نشانِ گردِ کم‌رنگ — رنگ با تب
-                       فعال شدن عوض نمی‌شود؛ رنگ هویتِ بخش است، نه حالتش. -->
-                  <Border Classes="icon-badge"
-                          Background="{Binding IconKey, Converter={x:Static th:IconColorConverter.Instance}, ConverterParameter=badge}">
-                    <Path Data="{Binding IconKey, Converter={StaticResource IconLookup}}"
-                          Stroke="{Binding IconKey, Converter={x:Static th:IconColorConverter.Instance}}"
+                  <Border Classes="icon-badge">
+                    <Path Classes="section-icon" Data="{Binding IconKey, Converter={StaticResource IconLookup}}"
                           StrokeThickness="1.75" StrokeLineCap="Round" StrokeJoin="Round"
                           Width="17" Height="17" Stretch="Uniform" />
                   </Border>
@@ -663,7 +642,7 @@
                 Classes.pulse="{Binding IsStarting}"
                 HorizontalAlignment="Center" ClipToBounds="True"
                 BoxShadow="0 10 34 0 #33000000">
-          <Image Source="avares://PumpYaqobi/Assets/logo.png"
+          <Image Source="avares://PumpYaqobi/Assets/pump-mark.png"
                  Stretch="UniformToFill" />
         </Border>
 
@@ -709,7 +688,7 @@
         <Border Name="PrimeDot" Width="120" Height="120" CornerRadius="26"
                 Classes.pulse="{Binding IsSyncPriming}"
                 HorizontalAlignment="Center" ClipToBounds="True">
-          <Image Source="avares://PumpYaqobi/Assets/logo.png" Stretch="UniformToFill" />
+          <Image Source="avares://PumpYaqobi/Assets/pump-mark.png" Stretch="UniformToFill" />
         </Border>
 
         <TextBlock Text="آوردنِ اطلاعاتِ حسابِ شما" HorizontalAlignment="Center"
@@ -737,6 +716,11 @@
                 Command="{Binding DismissSyncPrimeCommand}"
                 HorizontalAlignment="Center" Padding="18,8" />
       </StackPanel>
+    </Border>
+
+    <Border x:Name="ExitSaving" IsVisible="False" Background="{DynamicResource Pump.AppBg}">
+      <TextBlock Text="در حال ذخیرهٔ آخرین تغییرات…" FontSize="16" FontWeight="SemiBold"
+                 HorizontalAlignment="Center" VerticalAlignment="Center" />
     </Border>
 
     <!-- ══ 📤 پیش از بستن: آخرین تغییرها و بکاپِ پایانی به سرور (۱۴۰۵/۰۷/۲۲) ══

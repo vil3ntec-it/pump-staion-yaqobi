@@ -122,6 +122,15 @@ public sealed class LedgerService<T> where T : EntityBase, ILedgerRow, new()
         return await q.OrderBy(x => x.DateKey).ThenBy(x => x.Id).Select(projection).ToListAsync(ct);
     }
 
+    public async Task<List<string?>> DatesInMonthAsync(string month, CancellationToken ct = default)
+    {
+        _perm.Require(Permission.ViewData);
+        await using var db = _dbf.Create();
+        return await db.Set<T>().AsNoTracking()
+            .Where(row => row.MonthKey == month)
+            .Select(row => row.DateShamsi).Distinct().ToListAsync(ct);
+    }
+
     public async Task<List<string>> MonthsAsync(CancellationToken ct = default)
     {
         _perm.Require(Permission.ViewData);

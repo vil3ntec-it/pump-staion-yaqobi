@@ -90,7 +90,7 @@ internal static class Owner17bProbe
         Settle(win);
         var card = debt.Cards.FirstOrDefault(c => c.Name == "هارون");
         if (card is null) { Fail("کارتِ هارون پیدا نشد"); return; }
-        debt.OpenCommand.Execute(card);
+        Round14Probe.WaitForCommand(win, debt.OpenCommand.ExecuteAsync(card));
         Settle(win);
         var person = debt.Person;
         if (person is null) { Fail("حسابِ هارون باز نشد"); return; }

@@ -381,6 +381,7 @@ public sealed partial class InvoiceSectionViewModel : SectionViewModel
     /// شرحش بالای <see cref="SectionViewModel.ActivationOnlyReadsDb"/>.
     /// </summary>
     public override bool ActivationOnlyReadsDb => true;
+    public override bool ActivationRepeatsLoad => true;
 
     public override Task OnActivatedAsync() => ReloadAsync();
 

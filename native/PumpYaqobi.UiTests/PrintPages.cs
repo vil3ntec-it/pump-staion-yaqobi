@@ -60,7 +60,7 @@ internal static class PrintPages
         var debt = (DebtSectionViewModel)vm.Sections.First(s => s.Id == "debt");
         Wait(win, vm.GoAsync(debt));
         Wait(win, debt.RefreshAsync());
-        debt.OpenCommand.Execute(debt.Cards.OrderBy(c => c.Entity.Id).First());
+        Round14Probe.WaitForCommand(win, debt.OpenCommand.ExecuteAsync(debt.Cards.OrderBy(c => c.Entity.Id).First()));
         Settle(win);
         debt.Person?.PdfCommand.Execute(null);
         Settle(win);
