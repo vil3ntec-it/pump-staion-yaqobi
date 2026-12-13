@@ -147,16 +147,17 @@ internal static class WarmAudit
         var splashWarmed = vm.Warm.Warmed;
 
         // ── بقیه پشتِ صفحهٔ قفل، همان چند ثانیه‌ای که کاربر رمز می‌زند ──────
+        var target = vm.Warm.PreloadAllPages ? all.Count : 4;
         var sw2 = Stopwatch.StartNew();
         while (sw2.ElapsedMilliseconds < 120_000)
         {
             Dispatcher.UIThread.RunJobs();
             win.UpdateLayout();
-            if (vm.Warm.Warmed >= all.Count) break;
+            if (vm.Warm.Warmed >= target) break;
             Thread.Sleep(1);
         }
         Console.WriteLine($"   پشتِ قفل گرم شد                {vm.Warm.Warmed - splashWarmed} صفحهٔ دیگر در {sw2.ElapsedMilliseconds:N0} ms");
-        if (vm.Warm.Warmed < all.Count) bad.Add($"فقط {vm.Warm.Warmed} صفحه از {all.Count} گرم شد");
+        if (vm.Warm.Warmed != target) bad.Add($"صفحه‌های آماده: {vm.Warm.Warmed}؛ انتظار: {target}");
         if (vm.Phase != MainViewModel.AppPhase.Locked) bad.Add("گرم کردنِ پشتِ قفل حالت را عوض کرد");
         if (vm.Current is not null) bad.Add("گرم کردنِ پشتِ قفل ناوبری کرد");
 

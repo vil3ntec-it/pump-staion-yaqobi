@@ -379,7 +379,11 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
-            await Warm.RunAsync(AllPages, locator, layout, _ => { }, () => Phase == AppPhase.Locked);
+            // These three ledgers have expensive first layouts even with an empty database.
+            // RunAsync skips the first section if it was already prepared under the splash.
+            var pages = Warm.PreloadAllPages ? AllPages : Sections
+                .Where(s => s.Id is "shifts" or "waraq" or "profit").ToList();
+            await Warm.RunAsync(pages, locator, layout, _ => { }, () => Phase == AppPhase.Locked);
         }
         catch { /* گرم کردن یک تجمل است */ }
     }
