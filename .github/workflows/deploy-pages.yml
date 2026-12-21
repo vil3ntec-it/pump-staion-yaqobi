@@ -5,11 +5,12 @@ on:
     branches: ["main", "claude/animation-theme-settings-1iy2li", "claude/fuel-account-form-layout-vex73y", "claude/fabric-section-bug-9fof37", "claude/table-details-modal-sync-pfbnon"]
   workflow_dispatch:
   workflow_run:
-    workflows: ["ساخت برنامهٔ نیتیو (ویندوز)"]
+    workflows: ["ساخت برنامهٔ نیتیو (ویندوز)", "ساخت برنامهٔ کارمندان (APK)"]
     types: [completed]
     branches: [main]
 
 permissions:
+  actions: read
   contents: read
   pages: write
   id-token: write
@@ -251,7 +252,28 @@ jobs:
       - name: Upload site
         uses: actions/upload-pages-artifact@v3
         with:
+          name: pump-site-${{ github.run_attempt }}
           path: '_site'
+      # A branch-based Pages build can also run on this push. It does not
+      # include generated version manifests or release downloads. Publish last.
+      - name: Wait for the automatic Pages build of this commit
+        if: github.ref == 'refs/heads/main'
+        timeout-minutes: 6
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for attempt in {1..30}; do
+            active=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs" \
+              -f head_sha="$GITHUB_SHA" -f event=dynamic \
+              --jq '[.workflow_runs[] | select(.name == "pages build and deployment" and .status != "completed")] | length')
+            if [ "$active" = 0 ]; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::Automatic Pages build is still running"
+          exit 1
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: pump-site-${{ github.run_attempt }}
