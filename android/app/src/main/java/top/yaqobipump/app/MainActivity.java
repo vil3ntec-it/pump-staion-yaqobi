@@ -66,6 +66,8 @@ public class MainActivity extends Activity {
   private static final int MAX_TRIES = 2;
   private static final int MIC_REQ = 4711;
   private static final int NOTIF_REQ = 4712;
+  private static final int SAVE_REPORT = 4713;
+  private byte[] pendingReport;
 
   private WebView web;
   private boolean usingUpdate = false;
@@ -502,7 +504,64 @@ public class MainActivity extends Activity {
     public boolean available() { return true; }
   }
 
+  // Let Android choose the destination. No storage permission or public temp file.
+  @Override
+  protected void onActivityResult(int request, int result, Intent intent) {
+    super.onActivityResult(request, result, intent);
+    if (request != SAVE_REPORT) return;
+    final byte[] png = pendingReport;
+    pendingReport = null;
+    if (result != RESULT_OK || intent == null) return;
+    final Uri destination = intent.getData();
+    if (png == null || destination == null || !"content".equals(destination.getScheme())) {
+      toast("عکس ذخیره نشد. گزارش را دوباره باز کنید.");
+      return;
+    }
+    new Thread(() -> {
+      try (java.io.OutputStream output = getContentResolver().openOutputStream(destination, "wt")) {
+        if (output == null) throw new java.io.IOException("No output stream");
+        output.write(png);
+      } catch (Exception e) {
+        toast("عکس ذخیره نشد. محل دیگری را انتخاب کنید.");
+        return;
+      }
+      toast("عکس گزارش ذخیره شد.");
+    }, "save-pump-report").start();
+  }
+
   private class Bridge {
+    @JavascriptInterface
+    public void saveReportPng(String image) {
+      if (!"top.yaqobipump.kar".equals(getPackageName())) return;
+      final String prefix = "data:image/png;base64,";
+      if (image == null || !image.startsWith(prefix) || image.length() > 8_500_000) {
+        toast("تصویر نامعتبر یا بزرگ است. از چاپ استفاده کنید.");
+        return;
+      }
+      final byte[] png;
+      try {
+        png = android.util.Base64.decode(image.substring(prefix.length()), android.util.Base64.NO_WRAP);
+      } catch (IllegalArgumentException badImage) {
+        toast("تصویر خوانده نشد.");
+        return;
+      }
+      if (png.length < 24 || java.nio.ByteBuffer.wrap(png).getLong() != 0x89504E470D0A1A0AL) return;
+      runOnUiThread(() -> {
+        if (isFinishing() || isDestroyed() || pendingReport != null) return;
+        pendingReport = png;
+        Intent picker = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("image/png")
+            .putExtra(Intent.EXTRA_TITLE, "pump-report-" + System.currentTimeMillis() + ".png");
+        try {
+          startActivityForResult(picker, SAVE_REPORT);
+        } catch (Exception e) {
+          pendingReport = null;
+          toast("برای ذخیرهٔ تصویر از مرورگر استفاده کنید.");
+        }
+      });
+    }
+
     private Writer out;
 
     /**

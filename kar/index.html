@@ -632,6 +632,30 @@
     .seg button{padding-inline:4px}.banner .bn{padding:9px}.bn .v{font-size:1.1rem}
   }
   @media(max-height:680px){#codePane{padding-top:20px}.hero{padding-bottom:14px}.hero .logo{width:54px;height:54px;margin-bottom:12px}}
+  .askHeading{display:flex;align-items:center;gap:9px;font-size:1.1rem}
+  .askHeading .glyph,#askMatches .glyph{color:var(--accent)}
+  .question{display:flex;align-items:center;gap:6px}
+  .question input{min-width:0;padding-inline:10px}
+  #btnMic{padding:0;width:44px;flex:none;color:var(--accent)}
+  #btnAsk{padding-inline:12px}
+  #askHint{margin:12px 0 8px}
+  #askQuick,.exports{display:flex;flex-wrap:wrap;gap:7px}
+  #askQuick button,#askMatches button,.exports button{font-size:.87rem;font-weight:650;line-height:1.6;padding:8px 11px;color:var(--accent);border:0}
+  #askQuick .glyph,.exports .glyph{width:18px;height:18px;margin-left:5px}
+  #askMatches button{width:100%;display:flex;gap:10px;align-items:center;background:none;border-bottom:1px solid var(--line);
+    border-radius:0;color:var(--txt);text-align:start;overflow-wrap:anywhere}
+  #askMatches small{color:var(--muted);margin-right:auto;flex:none}
+  .exports{margin:12px 0 8px}.exports button{margin:0;flex:1;min-width:110px;background:var(--chip);box-shadow:none}
+  #imageReport:not([open]){display:none}
+  #imageReport{color:var(--txt);background:var(--card);border:1px solid var(--line);border-radius:20px;
+    width:min(96vw,620px);max-width:96vw;max-height:94vh;padding:14px;box-shadow:var(--shadow)}
+  #imageReport::backdrop{background:#0a182db3}
+  #imageReport .proof{overflow:auto;max-height:56vh;border:1px solid var(--line)}
+  #imageReport img{width:100%;display:block}
+  #imageStatus{font-size:.85rem;color:var(--muted);margin:10px 0}
+  .pages{justify-content:space-between;margin:10px 0}
+  #saveImage,#shareImage{flex:1;text-align:center}
+  #saveImage{display:block;background:var(--chip);color:var(--accent);font-weight:700;border-radius:12px;text-decoration:none;padding:11px}
 </style>
 <!-- تمِ برگزیدهٔ همین گوشی — پیش از کشیدنِ صفحه، تا یک لحظه تمِ دیگر دیده نشود -->
 <script>try{var t=localStorage.getItem('pumpKar.theme');if(t!='dark'&&t!='light')t=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
@@ -878,7 +902,7 @@
 
   <!-- ══ حساب‌های پمپ: داشبورد ══ -->
   <section id="paneDash" class="hidden">
-    <div class="card"><h2>خلاصهٔ حساب‌ها</h2><div class="banner" id="bannerBox"></div></div>
+    <div class="card"><h2>خلاصهٔ حساب‌ها</h2><div class="banner" id="bannerBox"></div><div id="dashReports"></div></div>
     <div class="card"><h2>مخزن</h2><div class="figs" id="dashTank"></div></div>
     <div class="card"><h2>بخش‌ها</h2><div class="tiles" id="dashTiles"></div></div>
   </section>
@@ -898,15 +922,17 @@
   <!-- ربات -->
   <section id="paneBot" class="hidden">
     <div class="card">
-      <h2>از ربات بپرس</h2>
-      <div class="row">
-        <div class="grow"><input id="inAsk" placeholder="مثلاً: حساب هارون · مخزن · مصارف ماه ۱۴۰۵/۰۶ · همه بخش‌ها"></div>
+      <h2 class="askHeading"><span data-icon="paneBot"></span> دستیار جست‌وجو</h2>
+      <div class="question">
+        <input id="inAsk" aria-label="پرسش از دستیار" placeholder="نام، حساب یا گزارش…" enterkeyhint="search" autocomplete="off">
         <button id="btnMic" title="جست‌وجوی صوتی" aria-label="جست‌وجوی صوتی" data-icon="mic"></button>
         <button class="p" id="btnAsk">بپرس</button>
       </div>
-      <div class="sub" id="askHint">هر اسم، هر بخش، هر ماه. «همه بخش‌ها» خلاصهٔ کل را می‌دهد.</div>
+      <div id="askMatches" class="hidden"></div>
+      <div class="sub" id="askHint"></div>
+      <div id="askQuick"></div>
     </div>
-    <div id="botOut"></div>
+    <div id="botOut" aria-live="polite"></div>
   </section>
 
   <!-- قرض‌داران (حساب‌های کامل) -->
@@ -922,12 +948,12 @@
         </select>
       </div>
     </div>
-    <div class="card"><div class="dgrid" id="debtList"></div></div>
+    <div class="card"><div id="debtReports"></div><div class="dgrid" id="debtList"></div></div>
   </section>
 
   <!-- مخزن -->
   <section id="paneTank" class="hidden">
-    <div class="card"><h2>مخزن</h2><div class="figs" id="tankBox"></div></div>
+    <div class="card"><h2>مخزن</h2><div class="figs" id="tankBox"></div><div id="tankReports"></div></div>
     <div class="card"><h2>خریدهای تیل</h2><div id="buyBox"></div></div>
   </section>
 
@@ -965,6 +991,13 @@
 
 <!-- گوگل خودش دکمهٔ ورود را می‌سازد. ‎async defer‎ تا اگر نیامد (فیلتر،
      نتِ ضعیف) بقیهٔ صفحه معطلش نماند — راهِ کیو‌آر همچنان هست. -->
+<dialog id="imageReport" aria-labelledby="imageTitle" dir="rtl">
+  <div class="row"><strong id="imageTitle" class="grow">تصویر گزارش</strong><button id="closeReport">بستن</button></div>
+  <p id="imageStatus" role="status"></p>
+  <div class="proof"><img id="imagePage" alt="پیش‌نمایش گزارش" class="hidden"></div>
+  <div class="row pages"><button id="prevImage">قبلی</button><span id="imageNumber"></span><button id="nextImage">بعدی</button></div>
+  <div class="row"><a class="savePage" id="saveImage" download>ذخیرهٔ عکس</a><button class="p" id="shareImage">اشتراک عکس</button></div>
+</dialog>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="./cloud.js"></script>
 <script src="./update.js"></script>

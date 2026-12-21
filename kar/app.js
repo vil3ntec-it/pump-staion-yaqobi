@@ -314,6 +314,7 @@
     return {
       title: sec.t + (want ? ' — ' + monthLabel(want) : ''),
       kv: kv,
+      reportRows: rows,
       table: { head: sec.head || [], rows: rows.slice(-60) },
       note: rows.length > 60 ? 'فقط ۶۰ ردیفِ آخر نشان داده شد (از ' + fmt(rows.length) + ' ردیف).' : ''
     };
@@ -1001,6 +1002,8 @@
     clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2',
     office: 'M3 21h18M5 21V3h10v18m0-13h4v13M9 7h2m-2 4h2m-2 4h2',
     warning: 'M12 3 2 21h20ZM12 10v4m0 3v.2',
+    photo: 'M3 4h18v16H3zM3 16l5-5 5 5 3-3 5 5M17 8a1 1 0 1 1-2 0 1 1 0 1 1 2 0',
+    print: 'M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zm10-3h1',
     check: 'M4 12l5 5L20 6'
   };
   function icon(key) {
@@ -1026,6 +1029,7 @@
   function setMode(m) {
     //  ⛔ «📒 حساب‌ها» فقط با رمزِ برنامه (یا پمپِ بی‌رمز) — کارمندان آزاد
     if (m === 'owner' && !ownerOk()) { askOwner(); return; }
+    if (mode !== m) clearReports();
     mode = m === 'staff' ? 'staff' : (m === 'owner' ? 'owner' : '');
     try {
       if (mode) localStorage.setItem(stnKey('mode'), mode);
@@ -1661,7 +1665,7 @@
   //  عکسِ رمزشده: کلیدِ همین اجرا (فقط در حافظه) و آن‌چه با آن باز شد
   var ownerKey = null, ownerOpen = null;
 
-  function dropOwner() { ownerPassed = ''; ownerKey = null; ownerOpen = null; }
+  function dropOwner() { clearReports(); ownerPassed = ''; ownerKey = null; ownerOpen = null; }
 
   /** بخشِ مالیِ بازشده را روی عکسِ تازه بنشان — فقط در حافظه، نه روی دیسک. */
   function attachOwner(d) {
@@ -1775,6 +1779,7 @@
     });
     $('nav').classList.toggle('hidden', which !== 'appPane' || !mode);
     if (which === 'codePane') pumpsButtons();
+    if (which !== 'appPane' && preview) closeImage();
   }
 
   // ══════════════════════════════════════════════════════════════════════
@@ -1975,7 +1980,7 @@
     return unit ? '<span class="unit ' + unit + '">' + icon(unit === 'money' ? 'wallet' : 'paneTank') + ' ' + BOOK_WORD[unit] + '</span>' : '';
   }
 
-  function blockHtml(b) {
+  function blockHtml(b, actions) {
     if (b.who) {
       var acc = (b.person && b.person.accounts) || [];
       var fa = b.focus != null && b.focus >= 0 && b.focus < acc.length ? acc[b.focus] : null;
@@ -1991,7 +1996,7 @@
     if (b.person) h += personAccountsHtml(b.person);
     if (b.table) h += tableHtml(b.table.head, b.table.rows);
     if (b.note) h += '<div class="sub">' + esc(b.note) + '</div>';
-    return h + '</div>';
+    return h + (typeof actions === 'string' ? actions : '') + '</div>';
   }
 
   /**
@@ -2096,8 +2101,8 @@
     });
     if (!staff) {
       var rows = bk.rows || [];
-      if (detail && rows.length && a.__pid != null)
-        h += '<button class="pbtn" data-print-acct="' + esc(a.__pid) + '|' + esc(a.__i) + '|' + k + '">🖨 PDF / چاپ — همان ورقِ برنامهٔ کامپیوتر</button>';
+      if (detail && a.__pid != null && (rows.length || (bk.fuels || []).length))
+        h += reportButtons('acct', a.__pid + '|' + a.__i + '|' + k);
       if (detail && rows.length)
         h += '<details class="arows"><summary>📋 جدولِ ردیف‌ها (' + fmt(rows.length) + ')</summary>' +
           tableHtml(bk.head || [], rows.slice(-40)) + '</details>';
@@ -2261,7 +2266,7 @@
     return {
       title: '⛽ ' + pump + ' — ' + (sec.t || ''),
       sub: (month ? 'ماهِ ' + month : 'همهٔ ماه‌ها') +
-        ((sec.sum || []).length ? ' · ' + sec.sum.map(function (x) { return x[0] + ': ' + x[1]; }).join(' · ') : ''),
+        ((sec.sum || []).length ? (month ? ' · جمع همهٔ ماه‌ها — ' : ' · ') + sec.sum.map(function (x) { return x[0] + ': ' + x[1]; }).join(' · ') : ''),
       dates: pdocDates(), boxes: [], head: sec.head || [], rows: rows, total: null
     };
   }
@@ -2341,6 +2346,8 @@
     var box = $('bannerBox');
     if (!box) return;
     var bn = (data && data.banner) || [];
+    $('dashReports').innerHTML = bn.length ? reportButtons('view', 'banner') : '';
+    $('tankReports').innerHTML = data.tank ? reportButtons('view', 'tank') : '';
     box.innerHTML = bn.length
       ? bn.map(function (b) {
           return '<div class="bn ' + esc(b[2] || '') + '"><div class="l">' + esc(b[0]) + '</div>' +
@@ -2441,6 +2448,7 @@
   function renderDebtors() {
     var q = norm($('inFind').value), want = $('selSt').value;
     var h = entryList((data && data.debtors) || [], want, q).map(function (e) { return entryCard(e, ''); }).join('');
+    $('debtReports').innerHTML = h ? reportButtons('view', 'debt') : '';
     $('debtList').innerHTML = h || '<div class="sub">کسی پیدا نشد.</div>';
   }
 
@@ -2473,7 +2481,7 @@
         ' از راهِ اینترنت نمی‌آیند — در شبکهٔ پمپ همه دیده می‌شوند. جمع‌ها کامل‌اند.</div>'
       : '';
     $('secBox').innerHTML = cut +
-      ((sec.rows || []).length ? '<button class="pbtn" data-print-sec="' + esc(secTab) + '">🖨 PDF / چاپ — همان ورقِ برنامهٔ کامپیوتر</button>' : '') +
+      ((sec.rows || []).length ? reportButtons('sec', secTab) : '') +
       blockHtml(sectionBlock(secTab, sec, sel.value || null));
   }
 
@@ -2712,7 +2720,7 @@
     ['bannerBox', 'dashTank', 'dashTiles', 'debtList', 'secTabs', 'secBox'].forEach(function (id) {
       var el = $(id); if (el) el.innerHTML = '';
     });
-    var bo = $('botOut'); if (bo && mode !== 'owner') bo.innerHTML = '';
+    if (mode === 'owner') clearReports();
   }
 
   /** دکمهٔ تم همیشه تمِ **دیگر** را نشان می‌دهد. */
@@ -2758,10 +2766,316 @@
   //  سیم‌کشیِ دکمه‌ها
   // ══════════════════════════════════════════════════════════════════════
 
-  function ask() {
-    var q = $('inAsk').value;
-    var blocks = answer(q, mode === 'owner' && ownerOk() ? data : staffView(data));
-    $('botOut').innerHTML = blocks.map(blockHtml).join('');
+  function canReport() {
+    return mode === 'owner' && ownerOk() && !$('appPane').classList.contains('hidden');
+  }
+
+  function reportButtons(attr, key) {
+    var id = ' data-print-' + attr + '="' + esc(String(key)) + '"';
+    return '<div class="exports"><button class="pbtn"' + id + '>' + icon('print') + ' PDF / چاپ</button>' +
+      '<button data-image="1" data-report-kind="' + attr + '" data-report-key="' + esc(String(key)) + '">' +
+      icon('photo') + ' عکس گزارش</button></div>';
+  }
+
+  function ownerSummary() {
+    return { title: 'خلاصهٔ حساب‌ها', kv: (data.banner || []).map(function (b) { return [b[0], b[1] + ' افغانی']; }) };
+  }
+
+  function debtorSummary(filter, query) {
+    return { title: 'فهرست حساب‌ها', table: {
+      head: ['نام', 'حساب', 'وضعیت', 'الباقی'],
+      rows: entryList(data.debtors || [], filter, query).map(function (e) {
+        return [e.p.name, (e.a && e.a.title) || 'اصلی', e.s.word, e.s.lines.map(lineText).join(' · ')];
+      })
+    } };
+  }
+
+  function blockDoc(b) {
+    var pump = (data.station || {}).name || cfg.name || 'پمپ بنزین';
+    var kv = b.kv || [], table = b.table;
+    return {
+      title: pump + ' — ' + b.title, dates: pdocDates(), boxes: [],
+      sub: table ? kv.map(function (x) { return x.join(' • '); }).join('  |  ') : '',
+      head: table ? table.head : ['شرح', 'مقدار'],
+      rows: table ? (b.reportRows || table.rows) : kv
+    };
+  }
+
+  var reports = [], choices = [];
+
+  function quickQuestions() {
+    var owner = canReport();
+    var list = [['مخزن', 'paneTank'], ['کمبود تیل', 'warning']];
+    if (owner) {
+      if ((data.banner || []).length) list.unshift(['خلاصهٔ حساب‌ها', 'book']);
+      list.push(['همه بخش‌ها', 'paneSec'], ['فهرست حساب‌ها', 'paneDebt']);
+    }
+    $('askHint').textContent = owner ? 'نام شخص یا حساب را بنویسید. برای یک ماه، مثلاً «مصارف سنبله ۱۴۰۵» را بپرسید.'
+      : 'نام شخص را بنویسید یا وضعیت تیل و مخزن را ببینید.';
+    $('askQuick').innerHTML = list.map(function (x) {
+      return '<button data-question="' + x[0] + '">' + icon(x[1]) + x[0] + '</button>';
+    }).join('');
+  }
+
+  function suggest() {
+    var box = $('askMatches'), raw = $('inAsk').value, q = norm(raw).replace(/^(حساب|الباقی|گزارش) +/, '');
+    choices = [];
+    if (q.length >= 2 && data && curPane === 'paneBot') {
+      var owner = canReport();
+      if (owner) Object.keys(data.sections || {}).forEach(function (id) {
+        var sec = data.sections[id], label = sec.t || '';
+        if (norm(label).indexOf(q) >= 0 || (SEC_WORDS[id] || []).some(function (w) { return wholeWord(norm(raw), norm(w)); })) {
+          var month = askedMonth(raw);
+          choices.push({ section: id, month: month, label: label + (month ? ' · ' + monthLabel(month) : ''), hint: 'بخش' });
+        }
+      });
+      // Search only the public name/title labels here. Restrict the actual result
+      // through staffView when selected, without copying every ledger per keypress.
+      var people = data.debtors || [];
+      for (var i = 0; i < people.length && choices.length < 6; i++) {
+        var p = people[i];
+        if (norm(p.name).indexOf(q) >= 0) choices.push({ index: i, pid: p.id, label: p.name, hint: 'شخص' });
+        else (p.accounts || []).some(function (a, k) {
+          if (norm(a.title || '').indexOf(q) >= 0) choices.push({ index: i, pid: p.id, focus: k, label: p.name + ' · ' + a.title, hint: 'حساب' });
+          return choices.length >= 6;
+        });
+      }
+    }
+    box.innerHTML = choices.slice(0, 6).map(function (x, i) {
+      return '<button data-choice="' + i + '">' + icon(x.section ? 'book' : 'paneDebt') +
+        esc(x.label) + '<small>' + x.hint + '</small></button>';
+    }).join('');
+    box.classList.toggle('hidden', !choices.length);
+  }
+
+  function ask(choice) {
+    var q = $('inAsk').value, owner = canReport(), blocks;
+    if (!choice && choices.length === 1 && choices[0].index != null &&
+        norm(q).replace(/^(حساب|الباقی) +/, '').length >= 3 &&
+        !askedMonth(q) && !anyWord(norm(q), ALL_WORDS.concat(TANK_WORDS, DEBT_WORDS))) {
+      choice = choices[0];
+    }
+    var d = owner ? data : (choice ? staffView(data) : null);
+    if (d && choice && choice.index != null && d.debtors[choice.index] && d.debtors[choice.index].id === choice.pid) {
+      var b = personBlock(d.debtors[choice.index]);
+      if (choice.focus != null) b.focus = choice.focus;
+      blocks = [b];
+    } else if (owner && choice && choice.section && d.sections[choice.section]) {
+      blocks = [sectionBlock(choice.section, d.sections[choice.section], choice.month)];
+    } else if (owner && /^(خلاصهٔ? حساب ها|خلاصهٔ? حسابها|چهار عدد|خلاصهٔ? مالی)$/.test(norm(q)) && (d.banner || []).length) {
+      blocks = [ownerSummary()];
+    } else if (owner && /^(فهرست حساب ها|لیست حساب ها|فهرست حسابها|لیست حسابها)$/.test(norm(q))) {
+      blocks = [debtorSummary('', '')];
+    } else {
+      if (norm(q) === 'کمبود تیل') q = 'قرضداران';
+      blocks = answer(q, mode === 'owner' && ownerOk() ? data : staffView(data));
+    }
+    reports = [];
+    $('botOut').innerHTML = blocks.map(function (block) {
+      block.staff = !owner;
+      var actions = '';
+      if (!owner && block.title === 'چیزی پیدا نشد') block.note = 'نام شخص، نام حساب یا «مخزن» را امتحان کنید.';
+      if (owner && ((block.kv || []).length || (block.table && block.table.rows.length)) && !block.who) {
+        reports.push(block);
+        actions = reportButtons('result', reports.length - 1);
+      }
+      return blockHtml(block, actions);
+    }).join('');
+    choices = [];
+    $('askMatches').innerHTML = '';
+    $('askMatches').classList.add('hidden');
+    $('inAsk').blur();
+  }
+
+  function chooseQuestion(event) {
+    var btn = event.target.closest('[data-question],[data-choice]');
+    if (!btn) return;
+    var choice = choices[btn.getAttribute('data-choice')];
+    $('inAsk').value = choice ? choice.label : btn.getAttribute('data-question');
+    ask(choice);
+  }
+
+  function clearReports() {
+    reports = []; choices = [];
+    ['askQuick', 'askMatches', 'botOut', 'dashReports', 'debtReports', 'tankReports'].forEach(function (id) {
+      $(id).innerHTML = '';
+    });
+    $('inAsk').value = '';
+    if ($('printRoot')) $('printRoot').innerHTML = '';
+    closeImage();
+  }
+
+  // Page through the same document used by print. Keep one bitmap in memory.
+  var preview = null;
+
+  function closeImage() {
+    if (preview && preview.url) URL.revokeObjectURL(preview.url);
+    preview = null;
+    $('imageTitle').textContent = 'تصویر گزارش';
+    $('imagePage').removeAttribute('src');
+    $('saveImage').removeAttribute('href');
+    var dialog = $('imageReport');
+    if (dialog.open && dialog.close) dialog.close();
+    else dialog.removeAttribute('open');
+  }
+
+  function drawImagePage(state, index) {
+    if (!canReport() || preview !== state) return closeImage();
+    var canvas = document.createElement('canvas');
+    canvas.width = 1080; canvas.height = 1440;
+    var ctx = canvas.getContext('2d');
+    var pos = state.pages[index], row = pos.row, offset = pos.offset;
+    var doc = state.doc;
+    ctx.direction = 'rtl'; ctx.textAlign = 'right';
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 1080, 1440);
+    ctx.fillStyle = '#153e7b'; ctx.fillRect(0, 0, 1080, 164);
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 40px Vazirmatn, sans-serif';
+    ctx.fillText(doc.title.replace(/^⛽\s*/, ''), 1024, 73, 968);
+    ctx.font = '26px Vazirmatn, sans-serif'; ctx.fillStyle = '#d6e7ff';
+    ctx.fillText(doc.dates, 1024, 128, 960);
+    var y = 194, head = doc.head || [], count = head.length;
+    // Reserve more space for descriptions, names and numbers with dates.
+    var weights = head.map(function (h) {
+      if (count === 2) return 1;
+      return /توضیح|شرح|یادداشت|الباقی/.test(h) ? 1.85 : /نام|تاریخ/.test(h) ? 1.38 : 1;
+    });
+    var sum = weights.reduce(function (a,b) { return a + b; }, 0);
+    var widths = weights.map(function (w) { return 932 * w / sum; });
+    var fontSize = count > 6 ? 24 : 29;
+    function strip(text, color, bg) {
+      ctx.fillStyle = bg; ctx.fillRect(36, y, 1008, 64);
+      ctx.fillStyle = color; ctx.font = 'bold 27px Vazirmatn, sans-serif';
+      ctx.textAlign = 'right'; ctx.fillText(text, 1016, y + 42, 940);
+      y += 68;
+    }
+    if (doc.sub) strip(doc.sub, '#143b75', '#e9f1ff');
+    (doc.boxes || []).forEach(function (b) {
+      var parts = [(b.diesel ? 'دیزل' : 'پطرول') + ' • ' + b.unit, 'برد', 'رسید', 'فیصدی' + (b.pct ? ' (' + b.pct + '٪)' : ''), 'الباقی'];
+      var values = ['', b.bord, b.rasid, b.comm, b.alb];
+      ctx.fillStyle = '#f3f7fd'; ctx.fillRect(36, y, 1008, 102);
+      parts.forEach(function (part, j) {
+        ctx.textAlign = 'center';
+        ctx.fillStyle = j ? '#516782' : '#163f82'; ctx.font = 'bold 24px Vazirmatn, sans-serif';
+        ctx.fillText(part, 944 - j * 202, y + (j ? 36 : 60), 192);
+        ctx.fillStyle = j === 4 ? '#175cc8' : '#152c4b'; ctx.font = 'bold 30px Vazirmatn, sans-serif';
+        ctx.fillText(values[j] || '', 944 - j * 202, y + 79, 188);
+      });
+      y += 108;
+    });
+    function wrap(cell, width) {
+      var lines = [], line = '';
+      String(cell == null || cell === '' ? '—' : cell).split(/\s+/).forEach(function (word) {
+        var next = line ? line + ' ' + word : word;
+        if (line && ctx.measureText(next).width > width - 14) { lines.push(line); line = word; }
+        else line = next;
+      });
+      lines.push(line);
+      return lines;
+    }
+    function tableRow(cells, label, kind, start, limit) {
+      var bold = kind !== 'row', header = kind === 'head';
+      ctx.font = (bold ? 'bold ' : '') + fontSize + 'px Vazirmatn, sans-serif';
+      var lines = head.map(function (_, j) { return wrap(cells[j], widths[j]); });
+      var max = lines.reduce(function (n, v) { return Math.max(n, v.length); }, 1);
+      var n = Math.min(max - start, limit), height = n * 40 + 32;
+      ctx.fillStyle = header ? '#244a82' : bold ? '#e1edff' : row % 2 ? '#eff5fc' : '#f9fbfe';
+      ctx.fillRect(36, y, 1008, height - 2);
+      ctx.fillStyle = header ? '#fff' : '#17385f'; ctx.textAlign = 'center';
+      ctx.fillText(label, 1006, y + height / 2 + 8, 66);
+      var x = 968;
+      lines.forEach(function (words, j) {
+        var w = widths[j], visible = words.slice(start, start + n);
+        visible.forEach(function (word, k) {
+          ctx.fillText(word, x - w / 2, y + height / 2 + 9 + (k - (visible.length - 1) / 2) * 40, w - 12);
+        });
+        x -= w;
+      });
+      y += height;
+      return start + n >= max ? 0 : start + n;
+    }
+    if (count && doc.rows.length) tableRow(head, '#', 'head', 0, 2);
+    var total = doc.rows.length + (doc.total ? 1 : 0);
+    while (row < total) {
+      var room = Math.floor((1336 - y - 32) / 40);
+      if (room < 1) break;
+      var last = row === doc.rows.length;
+      offset = tableRow(last ? doc.total : doc.rows[row], last ? 'جمله' : fmt(row + 1), last ? 'total' : 'row', offset, room);
+      if (!offset) row++;
+      else break;
+    }
+    ctx.textAlign = 'right';
+    var more = row < total;
+    if (more) state.pages[index + 1] = { row: row, offset: offset };
+    var label = 'صفحهٔ ' + fmt(index + 1);
+    $('imageTitle').textContent = doc.title;
+    ctx.fillStyle = '#526985'; ctx.font = '26px Vazirmatn, sans-serif';
+    ctx.fillText(label + (more ? '   •   ادامه دارد' : '   •   پایان گزارش'), 1024, 1394);
+    state.index = index;
+    state.file = null;
+    state.blob = null;
+    $('imageNumber').textContent = label;
+    $('prevImage').disabled = index === 0;
+    $('nextImage').disabled = !more;
+    $('saveImage').classList.add('hidden');
+    $('shareImage').classList.add('hidden');
+    $('imagePage').classList.add('hidden');
+    $('saveImage').removeAttribute('href');
+    $('imageStatus').textContent = 'در حال آماده‌سازی تصویر…';
+    canvas.toBlob(function (blob) {
+      canvas.width = canvas.height = 0;
+      if (preview !== state || state.index !== index || !canReport()) return;
+      if (!blob) { $('imageStatus').textContent = 'تصویر ساخته نشد. از گزینهٔ چاپ استفاده کنید.'; return; }
+      if (state.url) URL.revokeObjectURL(state.url);
+      state.blob = blob;
+      state.url = URL.createObjectURL(blob);
+      var name = 'pump-report-' + (index + 1) + '.png';
+      $('imagePage').src = state.url;
+      $('imagePage').classList.remove('hidden');
+      $('imagePage').parentElement.scrollTop = 0;
+      $('imageStatus').textContent = more || index ? 'هر عکس یک صفحه است. برای همهٔ صفحات، PDF را انتخاب کنید.' : 'تصویر آماده است.';
+      $('saveImage').href = state.url;
+      $('saveImage').download = name;
+      $('saveImage').classList.remove('hidden');
+      if (navigator.share && navigator.canShare && window.File) {
+        state.file = new File([blob], name, { type: 'image/png' });
+        if (navigator.canShare({files: [state.file]})) $('shareImage').classList.remove('hidden');
+      }
+    }, 'image/png');
+  }
+
+  function showImage(doc) {
+    closeImage();
+    preview = { doc: doc, pages: [{ row: 0, offset: 0 }], index: 0 };
+    var dialog = $('imageReport');
+    if (dialog.showModal) dialog.showModal();
+    else dialog.setAttribute('open', '');
+    drawImagePage(preview, 0);
+  }
+
+  function reportClick(event) {
+    var b = event.target.closest && event.target.closest('[data-image],[data-print-acct],[data-print-sec],[data-print-result],[data-print-view]');
+    if (!b || !canReport()) return;
+    var image = b.hasAttribute('data-image');
+    function key(kind) {
+      if (!image) return b.getAttribute('data-print-' + kind);
+      return b.getAttribute('data-report-kind') === kind ? b.getAttribute('data-report-key') : null;
+    }
+    var doc, id = key('sec'), result = key('result'), view = key('view');
+    if (id && data.sections && data.sections[id]) {
+      doc = sectionDoc(data.sections[id], $('selMonth').value || null);
+    } else if (key('acct')) {
+      var k = key('acct').split('|');
+      var p = (data.debtors || []).filter(function (x) { return String(x.id) === k[0]; })[0];
+      var a = p && (p.accounts || [])[Number(k[1])];
+      if (a) doc = acctDoc(p, a, Number(k[2] || 0));
+    } else if (result !== null && reports[result]) doc = blockDoc(reports[result]);
+    else if (view === 'banner') doc = blockDoc(ownerSummary());
+    else if (view === 'tank') doc = blockDoc(tankBlock(data));
+    else if (view === 'debt') doc = blockDoc(debtorSummary($('selSt').value, norm($('inFind').value)));
+    if (!doc) return;
+    if (data.from) doc.sub = (doc.sub || '') + ' • ردیف‌های دریافتی از ' + data.from;
+    if (image) showImage(doc);
+    else runPrint(doc);
   }
 
   /** جست‌وجوی صوتی — اگر مرورگر نداشته باشد، دکمه پنهان می‌شود. */
@@ -2775,6 +3089,7 @@
     var on = false;
     rec.onresult = function (e) {
       $('inAsk').value = e.results[0][0].transcript;
+      suggest();
       ask();
     };
     rec.onend = function () { on = false; $('btnMic').innerHTML = icon('mic'); };
@@ -2942,7 +3257,40 @@
       $('btnBackStaff').addEventListener('click', function () { goPane('paneStaff'); });
     });
 
-    $('btnAsk').addEventListener('click', ask);
+    $('btnAsk').addEventListener('click', function () { ask(); });
+    $('inAsk').addEventListener('input', suggest);
+    $('askQuick').addEventListener('click', chooseQuestion);
+    $('askMatches').addEventListener('click', chooseQuestion);
+    $('closeReport').addEventListener('click', closeImage);
+    $('imageReport').addEventListener('cancel', closeImage);
+    $('nextImage').addEventListener('click', function () {
+      if (preview && preview.pages[preview.index + 1]) drawImagePage(preview, preview.index + 1);
+    });
+    $('prevImage').addEventListener('click', function () {
+      if (preview && preview.index) drawImagePage(preview, preview.index - 1);
+    });
+    $('saveImage').addEventListener('click', function (event) {
+      if (!window.PumpAndroid && canReport()) return;
+      event.preventDefault();
+      var state = preview;
+      if (!state || !state.blob || !canReport()) return;
+      if (typeof PumpAndroid.saveReportPng !== 'function') {
+        $('imageStatus').textContent = 'برای ذخیرهٔ عکس، نسخهٔ اندروید را به‌روز کنید یا سایت را در مرورگر باز کنید.';
+        return;
+      }
+      var reader = new FileReader(), index = state.index;
+      reader.onload = function () {
+        if (preview === state && state.index === index && canReport()) PumpAndroid.saveReportPng(reader.result);
+      };
+      reader.onerror = function () { $('imageStatus').textContent = 'عکس خوانده نشد. دوباره امتحان کنید.'; };
+      reader.readAsDataURL(state.blob);
+    });
+    $('shareImage').addEventListener('click', function () {
+      if (!preview || !preview.file || !canReport()) return;
+      navigator.share({files:[preview.file], title:preview.doc.title}).catch(function (e) {
+        if (e.name !== 'AbortError') $('imageStatus').textContent = 'اشتراک انجام نشد. عکس را ذخیره کنید.';
+      });
+    });
     $('inAsk').addEventListener('keydown', function (e) { if (e.key === 'Enter') ask(); });
     $('inFind').addEventListener('input', renderDebtors);
     $('selSt').addEventListener('change', renderDebtors);
@@ -2971,16 +3319,7 @@
     });
 
     //  🖨 یک شنونده برای همهٔ دکمه‌های چاپ — کارت‌ها با هر عکس از نو ساخته می‌شوند
-    document.addEventListener('click', function (e) {
-      var b = e.target.closest && e.target.closest('[data-print-acct],[data-print-sec]');
-      if (!b || !data) return;
-      var sid = b.getAttribute('data-print-sec');
-      if (sid) { if (data.sections && data.sections[sid]) runPrint(sectionDoc(data.sections[sid], $('selMonth').value || null)); return; }
-      var k = String(b.getAttribute('data-print-acct')).split('|');
-      var p = (data.debtors || []).filter(function (x) { return String(x.id) === k[0]; })[0];
-      var a = p && (p.accounts || [])[Number(k[1])];
-      if (a) runPrint(acctDoc(p, a, Number(k[2] || 0)));
-    });
+    document.addEventListener('click', reportClick);
 
     var lr = $('liveRow');
     if (lr) lr.addEventListener('click', function () { lr.classList.toggle('open'); });
@@ -3081,7 +3420,11 @@
       var el = $(p);
       if (el) el.classList.toggle('hidden', p !== id);
     });
+    if (id === 'paneBot') {
+      quickQuestions();
+    }
     var pb = $('paneBot');
+    if (pb.classList.contains('solo') && $('botOut').querySelector('.back')) $('botOut').innerHTML = '';
     if (pb) pb.classList.remove('solo');
     //  خبرها فقط جایی که به کار می‌آیند: داشبورد، چراغِ کارمندان و مخزن.
     //  روی خانه، گروه، ربات و بخش‌ها نه — آن‌جا فقط جلوی کار را می‌گرفتند.
