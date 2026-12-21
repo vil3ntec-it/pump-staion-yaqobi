@@ -7,7 +7,7 @@
         x:Class="PumpYaqobi.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="{Binding BrandName}"
-        Icon="avares://PumpYaqobi/Assets/pump-mark.png"
+        Icon="avares://PumpYaqobi/Assets/logo.png"
         Width="1440" Height="900" MinWidth="1000" MinHeight="640"
         FlowDirection="RightToLeft">
 
@@ -642,7 +642,7 @@
                 Classes.pulse="{Binding IsStarting}"
                 HorizontalAlignment="Center" ClipToBounds="True"
                 BoxShadow="0 10 34 0 #33000000">
-          <Image Source="avares://PumpYaqobi/Assets/pump-mark.png"
+          <Image Source="avares://PumpYaqobi/Assets/logo.png"
                  Stretch="UniformToFill" />
         </Border>
 
@@ -688,7 +688,7 @@
         <Border Name="PrimeDot" Width="120" Height="120" CornerRadius="26"
                 Classes.pulse="{Binding IsSyncPriming}"
                 HorizontalAlignment="Center" ClipToBounds="True">
-          <Image Source="avares://PumpYaqobi/Assets/pump-mark.png" Stretch="UniformToFill" />
+          <Image Source="avares://PumpYaqobi/Assets/logo.png" Stretch="UniformToFill" />
         </Border>
 
         <TextBlock Text="آوردنِ اطلاعاتِ حسابِ شما" HorizontalAlignment="Center"

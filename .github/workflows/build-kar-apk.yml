@@ -67,7 +67,7 @@ jobs:
           mkdir -p android/app/src/main/assets/www
           # ⚠️ cloud.js هم می‌رود: بی آن، «کدِ پمپ» و ورودِ گوگل داخلِ فایلِ نصب
           # کار نمی‌کنند (تا ۱۴۰۵/۰۶/۲۶ جا مانده بود و اپِ نصبی فقط راهِ کیو‌آر داشت).
-          cp kar/index.html kar/app.js kar/cloud.js kar/update.js kar/manifest.json android/app/src/main/assets/www/
+          cp kar/index.html kar/app.js kar/cloud.js kar/update.js kar/manifest.json kar/Vazirmatn.woff2 kar/OFL.txt android/app/src/main/assets/www/
           # ⚠️ همان شماره‌ای که سایت در kar/version.json منتشر می‌کند: شمارِ کامیت‌ها.
           # پوستهٔ اندروید با همین می‌فهمد آپدیتِ وبِ ذخیره‌شده تازه‌تر از نسخهٔ
           # همراهِ نصب است یا نه، و اپ می‌فهمد سایت تازه‌تر شده یا نه.

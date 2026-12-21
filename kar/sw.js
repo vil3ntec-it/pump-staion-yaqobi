@@ -14,8 +14,8 @@
 //  نمی‌رسد. cloud.js اضافه شد و جوابِ درخواستِ ناموفق عوض شد، پس v3؛
 //  صفحهٔ «کدِ پمپ» و جداسازیِ هر پمپ، پس v4؛ دو درِ «حساب‌ها/کارمندان»، پس v5؛
 //  update.js اضافه شد، پس v6؛ پوشِ خبرها (app.js عوض شد)، پس v9.
-var CACHE = 'pump-kar-v30';
-var SHELL = ['./', './index.html', './app.js', './cloud.js', './update.js', './manifest.json'];
+var CACHE = 'pump-kar-v31';
+var SHELL = ['./', './index.html', './app.js', './cloud.js', './update.js', './manifest.json', './Vazirmatn.woff2'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); })
@@ -24,7 +24,7 @@ self.addEventListener('install', function (e) {
 
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
-    return Promise.all(keys.map(function (k) { return k === CACHE ? null : caches.delete(k); }));
+    return Promise.all(keys.map(function (k) { return k !== CACHE && k.indexOf('pump-kar-') === 0 ? caches.delete(k) : null; }));
   }).then(function () { return self.clients.claim(); }));
 });
 
@@ -51,7 +51,8 @@ self.addEventListener('fetch', function (e) {
   // هفته‌ها با نسخهٔ کهنه کار می‌کرد. کش فقط پشتیبانِ قطعیِ شبکه است.
   e.respondWith(
     fetch(req).then(function (res) {
-      if (res && res.ok)
+      // Pairing links can include a code or read token. Cache only the clean shell.
+      if (res && res.ok && !new URL(req.url).search)
         caches.open(CACHE).then(function (c) { c.put(req, res.clone()); });
       return res;
     }).catch(function () {
