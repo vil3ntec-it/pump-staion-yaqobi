@@ -125,6 +125,18 @@ await page.click('#btnJoin');
 await page.waitForFunction(() => !document.getElementById('codeErr').classList.contains('hidden'));
 ok((await page.textContent('#codeErr')).includes('هیچ پمپی'), 'کدِ غلط پیامِ درست می‌دهد');
 
+// A full quota must not quietly discard the pairing.
+await page.evaluate(() => {
+  const set = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (key, value) {
+    if (key === 'pumpKar.v1') {
+      Storage.prototype.setItem = set;
+      window.testQuota = true;
+      throw new DOMException('quota', 'QuotaExceededError');
+    }
+    return set.call(this, key, value);
+  };
+});
 // right code (pump without home url ⇒ cloud snapshot)
 await page.fill('#inCode', '۴۸۲۹۱۷۳۶');
 ok((await page.inputValue('#inCode')) === '4829-1736', 'رقمِ فارسی لاتین و خطِ تیره خودکار');
@@ -137,6 +149,9 @@ ok(!(await vis('nav')), 'روی خانه نوارِ پایین نیست');
 await page.waitForFunction(() => (document.getElementById('stName').textContent || '').includes('پمپِ آزمون'), null, { timeout: 8000 });
 ok(true, 'نامِ پمپ از عکسِ ابری روی سربرگ');
 
+ok(await page.evaluate(() => window.testQuota && JSON.parse(localStorage.getItem('pumpKar.v1'))?.code === '48291736'),
+  'پس از خطای ظرفیت، اتصال ذخیره شد');
+ok(await page.inputValue('#inCode') === '', 'کد در فرم پمپ بعدی باقی نماند');
 await page.click('.door.staff');
 ok(await vis('paneStaff'), 'درِ کارمندان بی رمز باز شد');
 ok(await vis('nav'), 'نوارِ پایین آمد');
@@ -216,6 +231,17 @@ await page.reload().catch(() => {});
 await page.waitForFunction(() => !document.getElementById('appPane').classList.contains('hidden'), null, { timeout: 8000 }).catch(() => {});
 ok(await vis('paneStaff') && (await page.$$('#staffList .st-row')).length === 3, 'بی اینترنت ⇒ همان اپ و همان سه نفر از حافظهٔ گوشی');
 await page.context().setOffline(false);
+// Repeat the original deep link with the pairing service unreachable.
+const joinUrl = '**/api/pump/public/join';
+await page.route(joinUrl, route => route.abort('internetdisconnected'));
+await page.goto(base + '?code=4829-1736');
+ok(await vis('paneStaff') && !(await vis('codePane')) && !new URL(page.url()).search,
+   'لینک همان پمپ بی‌نیاز از ورود دوباره و بدون باقی ماندن کد در نشانی');
+await page.unroute(joinUrl);
+await page.evaluate(() => localStorage.removeItem('pumpKar.v1'));
+await page.reload();
+ok(await vis('paneStaff') && await page.evaluate(() => JSON.parse(localStorage.getItem('pumpKar.v1'))?.stn === 'ac-one'),
+   'بازیابی فقط از فهرست تک‌پمپی و عکس همان پمپ');
 await page.click('#modeSeg button[data-mode="owner"]');
 await page.waitForFunction(() => !document.getElementById('btnUnlock').disabled, null, { timeout: 8000 });
 ok(await vis('lockPane'), 'پس از 🔒، حساب‌ها دوباره رمز می‌خواهد');
@@ -232,6 +258,19 @@ await page.click('#dlgOk');
 ok(await vis('codePane'), '«بله» ⇒ صفحهٔ کد');
 const left = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('pumpKar.v1.')));
 ok(left.length === 0, 'هیچ چیزی از پمپ در گوشی نماند: ' + JSON.stringify(left));
+
+await page.reload();
+ok(await vis('codePane') && !await page.evaluate(() => localStorage.getItem('pumpKar.v1')),
+   'پس از خروج صریح، گوشی دوباره به پمپ وصل نمی‌شود');
+await page.goto(base + '?code=48291736');
+await page.waitForSelector('#paneHome');
+await page.route(joinUrl, route => route.fulfill({ status: 404, contentType: 'application/json',
+  headers: { 'access-control-allow-origin': '*' }, body: '{"error":{"code":"bad_access_code"}}' }));
+await page.reload();
+await page.waitForSelector('#codeErr', { timeout: 8000 });
+ok(await vis('codePane') && !await page.evaluate(() => localStorage.getItem('pumpKar.v1')),
+   'کد باطل‌شده از گوشی پاک شد');
+await page.unroute(joinUrl);
 
 // ── ورود با ایمیل و رمز («صاحبِ پمپ هستم») ──
 //

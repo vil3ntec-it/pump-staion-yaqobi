@@ -841,9 +841,24 @@
       if (raw) {
         var o = JSON.parse(raw);
         cfg.srv = o.srv || ''; cfg.tok = o.tok || ''; cfg.stn = o.stn || '';
-        cfg.code = o.code || ''; cfg.name = o.name || '';
+        cfg.code = o.code && window.PumpCloud ? PumpCloud.normalizeCode(o.code) : (o.code || ''); cfg.name = o.name || '';
       }
     } catch (e) { }
+    // A partial write can leave only the pump list and the current cache.
+    // Never guess between pumps or restore an owner session.
+    if (!cfg.stn && !cfg.srv && !cfg.code && window.PumpCloud) {
+      var list = loadPumps(), only = list.length === 1 && list[0];
+      if (only && only.stn && PumpCloud.normalizeCode(only.code).length === 8) {
+        try {
+          if (!localStorage.getItem(KEY) && localStorage.getItem(KEY + '.snap.' + only.stn)) {
+            cfg.code = PumpCloud.normalizeCode(only.code);
+            cfg.stn = only.stn;
+            cfg.name = only.name || '';
+            save();
+          }
+        } catch (e) { }
+      }
+    }
     try {
       var cached = localStorage.getItem(stnKey('snap'));
       if (cached) data = JSON.parse(cached);      // تا بی‌اینترنت هم چیزی باشد
@@ -851,8 +866,35 @@
     try { toldKeys = JSON.parse(localStorage.getItem(stnKey('told')) || '{}') || {}; } catch (e) { toldKeys = {}; }
   }
 
+  var requestedStorage = false;
+  function protectStorage() {
+    if (requestedStorage) return;
+    requestedStorage = true;
+    try {
+      if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () { });
+    } catch (e) { }
+  }
+
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) { }
+    // Prioritize the small pairing over the replaceable snapshot on a full device.
+    var stored = false;
+    try {
+      if (!cfg.code && !cfg.srv && !cfg.stn) localStorage.removeItem(KEY);
+      else localStorage.setItem(KEY, JSON.stringify(cfg));
+      stored = true;
+    } catch (e) {
+      if (e.name === 'QuotaExceededError' && cfg.stn) {
+        try {
+          localStorage.removeItem(stnKey('snap'));
+          localStorage.setItem(KEY, JSON.stringify(cfg));
+          stored = true;
+        } catch (ignored) { }
+      }
+    }
+    var warning = $('storageWarning');
+    if (warning) warning.classList.toggle('hidden', stored);
+    if (!stored) return;
+    if (cfg.code || cfg.srv) protectStorage();
     //  شورا چ۴: پمپی که باز است در «پمپ‌هایم» هم هست — فقط کد و نام
     if (cfg.code && cfg.stn) savePumps(pumpListAdd(loadPumps(), { code: cfg.code, stn: cfg.stn, name: cfg.name }));
   }
@@ -870,9 +912,11 @@
   }
 
   /** رفتن به پمپِ دیگر: هر چه از پمپِ قبلی در گوشی مانده پاک می‌شود. */
+  var stationGeneration = 0;
   function switchStation(stn) {
     var next = String(stn || '');
     if (cfg.stn === next && data) return;
+    stationGeneration++;
     //  ⛔ خبرِ پمپِ قبلی نباید به این گوشی برسد: اشتراکِ پوش **باطل** می‌شود
     //  (نشانی‌اش برای همیشه می‌میرد، پس سرورِ پمپِ قبلی دیگر راهی ندارد) و
     //  برای پمپِ تازه از نو ساخته می‌شود.
@@ -931,14 +975,44 @@
    *  دیگر، درِ قبلی به یاد نماند. هر دو در فقط می‌خوانند.
    */
   var mode = '';
+  // All icon paths are static. No server-provided text goes into SVG.
+  var paths = {
+    paneDash: 'M3 10 12 3l9 7v10H15v-7H9v7H3Z',
+    paneSec: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+    paneDebt: 'M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M16 4a3.5 3.5 0 0 1 0 7m1 3a6 6 0 0 1 5 6',
+    paneTank: 'M12 2C10 6 4.5 10 4.5 14a7.5 7.5 0 0 0 15 0C19.5 10 14 6 12 2ZM8 14a4 4 0 0 0 3 4',
+    paneBot: 'M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-7l-6 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM8 9h8m-8 4h5',
+    paneStaff: 'M3 21h13M5 21V4a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v17M5 10h9m0 3h1a2 2 0 0 1 2 2v2a2 2 0 0 0 4 0V9l-4-4m1 1v4h3',
+    book: 'M5 18V5a2 2 0 0 1 2-2h12v18H7a2.5 2.5 0 1 1 0-5h12M9 7h6M9 11h3',
+    lock: 'M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3m-4 5v2',
+    add: 'M5 12h14M12 5v14', back: 'M4 12h16m-6-6 6 6-6 6', next: 'M20 12H4m6-6-6 6 6 6',
+    exit: 'M10 4H4v16h6m0-8h11m-5-5 5 5-5 5',
+    stack: 'M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5',
+    qr: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h2v3h5v4h-2m-5-1v1m7-7h-.5',
+    mail: 'M3 5h18v14H3zM3 6l9 7 9-7',
+    bell: 'M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 20a2.5 2.5 0 0 0 4 0',
+    moon: 'M20.7 14A9 9 0 0 1 10 3.3 9 9 0 1 0 20.7 14Z',
+    sun: 'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',
+    mic: 'M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0m-7 7v4',
+    stop: 'M6 6h12v12H6z',
+    swap: 'M3 7h17l-4-4M21 17H4l4 4', up: 'M3 18l6-7 4 4 8-10m-7 0h7v7',
+    invoice: 'M5 3h14v18l-4-2-3 2-3-2-4 2zM9 8h6m-6 4h4',
+    wallet: 'M19 9V6H5a2 2 0 0 1 0-4h11v4M3 4v14a2 2 0 0 0 2 2h14v-5m2-5h-7v5h7z',
+    clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2',
+    office: 'M3 21h18M5 21V3h10v18m0-13h4v13M9 7h2m-2 4h2m-2 4h2',
+    warning: 'M12 3 2 21h20ZM12 10v4m0 3v.2',
+    check: 'M4 12l5 5L20 6'
+  };
+  function icon(key) {
+    return '<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="' +
+      paths[key] + '"/></svg>';
+  }
   var NAVS = {
     owner: [
-      ['paneDash', '🏠 خانه'], ['paneSec', '📚 بخش‌ها'],
-      ['paneDebt', '👥 قرض‌داران'], ['paneTank', '⛽ مخزن'], ['paneBot', '🤖 ربات']
+      ['paneDash', 'خانه'], ['paneSec', 'بخش‌ها'], ['paneDebt', 'قرض‌داران'],
+      ['paneTank', 'مخزن'], ['paneBot', 'ربات']
     ],
-    staff: [
-      ['paneStaff', '🚦 تیل دارد؟'], ['paneTank', '⛽ مخزن'], ['paneBot', '🤖 ربات']
-    ]
+    staff: [['paneStaff', 'تیل دارد؟'], ['paneTank', 'مخزن'], ['paneBot', 'ربات']]
   };
   var ALERT_PANES = ['paneDash', 'paneStaff', 'paneTank'];
   var curPane = '';
@@ -975,10 +1049,7 @@
     var nav = $('nav');
     if (!nav) return;
     nav.innerHTML = (NAVS[mode] || []).map(function (n) {
-      //  «🏠 خانه» ⇒ نشانه بالا، نام پایین (فقط ظاهر)
-      var sp = n[1].indexOf(' ');
-      return '<button data-pane="' + n[0] + '"><span class="i">' + n[1].slice(0, sp) + '</span>' +
-        '<span>' + n[1].slice(sp + 1) + '</span></button>';
+      return '<button data-pane="' + n[0] + '">' + icon(n[0]) + '<span>' + n[1] + '</span></button>';
     }).join('');
     nav.classList.toggle('hidden', !mode || !unlocked);
   }
@@ -1269,7 +1340,7 @@
     //  رمزِ فقط‌خواندنی، نه رمزِ برنامه — این همان چیزی است که روی کاغذِ
     //  کیو‌آر می‌رفت، فقط این‌بار از راهِ رمزگذاری‌شده
     cfg.tok = home.readKey || '';
-    if (st.accessCode !== undefined) cfg.code = st.accessCode || '';
+    if (moved || st.accessCode !== undefined) cfg.code = st.accessCode || '';
     cfg.name = st.name || cfg.name || '';
     save();
     resetLink();
@@ -1350,6 +1421,8 @@
           switchStation(st.code);
           cfg.srv = ''; cfg.tok = ''; cfg.code = st.accessCode || code; cfg.name = st.name || '';
           save();
+          $('inCode').value = '';
+          codeMsg('');
           chips();
           syncBackground();
           openApp();
@@ -1377,7 +1450,10 @@
   /** نشانیِ تازه‌تر با همان کد — آی‌پیِ خانگی با هر بار روشن شدنِ مودم عوض می‌شود. */
   function resumeCode() {
     if (!cfg.code || !window.PumpCloud) return Promise.resolve(false);
-    return PumpCloud.joinWithCode(cfg.code).then(function (st) {
+    var generation = stationGeneration, code = cfg.code;
+    function current() { return generation === stationGeneration && code === cfg.code; }
+    return PumpCloud.joinWithCode(code).then(function (st) {
+      if (!current()) return false;
       if (!st || !st.home || !st.home.url) return false;
       var moved = st.home.url !== cfg.srv || (st.home.readKey || '') !== cfg.tok
         || (st.home.station || st.code) !== cfg.stn;
@@ -1388,7 +1464,7 @@
     }).catch(function (err) {
       //  ۴۰۴ یعنی کد عوض شده (صاحبِ پمپ «عوض کردن» را زده): این گوشی دیگر
       //  راه ندارد — برگرد به صفحهٔ کد و هر چه از این پمپ مانده پاک کن.
-      if (err && err.status === 404) { forgetAll('کدِ این پمپ عوض شده است. کدِ تازه را از صاحبِ پمپ بگیرید.'); }
+      if (current() && err && err.status === 404) { forgetAll('کدِ این پمپ عوض شده است. کدِ تازه را از صاحبِ پمپ بگیرید.'); }
       return false;
     });
   }
@@ -1406,6 +1482,7 @@
     //  پاک‌سازیِ کلیدهای جامانده از نسخه‌هایی که هنوز کدِ پیش‌فرض داشتند
     try { localStorage.removeItem(KEY + '.snap.pump1'); localStorage.removeItem(KEY + '.told.pump1'); } catch (e) { }
     syncBackground();
+    $('inCode').value = '';
     show('codePane');
     if (note) codeMsg(note, true);
   }
@@ -1712,7 +1789,7 @@
   function pumpsButtons() {
     var n = loadPumps().length;
     var b = $('btnPumps');
-    if (b) { b.classList.toggle('hidden', n < 2); b.querySelector('b').textContent = '📊 همهٔ پمپ‌هایم (' + fmt(n) + ')'; }
+    if (b) { b.classList.toggle('hidden', n < 2); b.querySelector('b').textContent = 'همهٔ پمپ‌هایم (' + fmt(n) + ')'; }
     var back = $('btnCodePumps');
     if (back) back.classList.toggle('hidden', n < 1);
   }
@@ -1734,7 +1811,7 @@
       h += '<div class="sub">آخرین عکس: ' + esc(sum.at || '—') + '</div><div class="figs">';
       [['petrol', 'پطرول'], ['diesel', 'دیزل']].forEach(function (f) {
         var x = sum.tank[f[0]];
-        h += '<div class="fig' + (x.low ? ' bad' : x.near ? ' warn' : '') + '"><div class="l">🛢️ ' + f[1] + ' (لیتر)</div><div class="v">' + fmt(x.show) + '</div></div>';
+        h += '<div class="fig' + (x.low ? ' bad' : x.near ? ' warn' : '') + '"><div class="l">' + icon('paneTank') + ' ' + f[1] + ' (لیتر)</div><div class="v">' + fmt(x.show) + '</div></div>';
       });
       h += '</div><div class="sub pump-counts" style="margin-top:6px">قرض‌داران: ⛔ ' + fmt(sum.counts.out) + ' تمام‌شده · ⚠️ '
         + fmt(sum.counts.low) + ' کم مانده · ✅ ' + fmt(sum.counts.ok) + ' دارد</div>';
@@ -1895,7 +1972,7 @@
   }
 
   function unitChip(unit) {
-    return unit ? '<span class="unit ' + unit + '">' + (unit === 'money' ? '💵 ' : '🛢️ ') + BOOK_WORD[unit] + '</span>' : '';
+    return unit ? '<span class="unit ' + unit + '">' + icon(unit === 'money' ? 'wallet' : 'paneTank') + ' ' + BOOK_WORD[unit] + '</span>' : '';
   }
 
   function blockHtml(b) {
@@ -2004,7 +2081,7 @@
       var diesel = /دیزل/.test(f[0]);
       var alb = num(f[4]);
       h += '<div class="frow">' +
-        '<div class="fsq ' + (diesel ? 'diesel' : 'petrol') + '">' + (diesel ? '🟤' : '⛽') +
+        '<div class="fsq ' + (diesel ? 'diesel' : 'petrol') + '">' + icon('paneTank') +
           '<b>' + (diesel ? 'حساب دیزل' : 'حساب پطرول') + '</b></div>' +
         //  ⛔ همان چهار کادر، همان ترتیب و نامِ صفحهٔ حسابِ برنامهٔ کامپیوتر (‎PersonView‎):
         //  فیصدی (٪) · رسید قبلی · برد · الباقی — الباقی همان رشتهٔ برنامه با علامتش
@@ -2227,7 +2304,7 @@
   function acctHead(name, parent, s, st, tag) {
     //  همان نشانِ کارتِ قرض‌دارِ برنامه (‎DebtorCardViewModel.BadgeOf‎): «⛔ اتمام تیل» / «⚠️ کمِ تیل»
     var what = s.unit === 'money' ? 'پول' : 'تیل';
-    var badge = s.stand === 'owe' && st === 'out' ? '⛔ اتمام ' + what : s.stand === 'has' && st === 'low' ? '⚠️ کمِ ' + what : '';
+    var badge = s.stand === 'owe' && st === 'out' ? icon('warning') + ' اتمام ' + what : s.stand === 'has' && st === 'low' ? icon('warning') + ' کمِ ' + what : '';
     return '<' + tag + ' class="hrow"><' + tag + ' class="n">' + esc(name) + '</' + tag + '>' +
       '<' + tag + ' class="stand s-' + s.stand + '">' + s.word + (badge ? ' <small>' + badge + '</small>' : '') + '</' + tag + '></' + tag + '>' +
       (parent ? '<' + tag + ' class="psub">فرعیِ ' + esc(parent) + '</' + tag + '>' : '');
@@ -2238,7 +2315,7 @@
     var ls = s.lines.filter(function (l) { return l.stand !== 'zero'; });
     if (!ls.length) return s.empty || !s.lines.length ? '<' + tag + ' class="nums none">هنوز چیزی ثبت نشده</' + tag + '>' : '';
     return '<' + tag + ' class="nums">' + ls.map(function (l) {
-      var name = l.fuel === 'diesel' ? '🟤 دیزل' : l.fuel === 'money' ? '💵 پول' : '⛽ پطرول';
+      var name = l.fuel === 'diesel' ? 'دیزل' : l.fuel === 'money' ? 'پول' : 'پطرول';
       return '<' + tag + ' class="ln s-' + l.stand + '"><' + tag + ' class="f">' + name + '</' + tag + '><b class="num">' + fmt(l.amt) +
         '</b><small>' + UNIT_WORD[l.unit] + '</small></' + tag + '>';
     }).join('') + '</' + tag + '>';
@@ -2282,11 +2359,11 @@
 
   /** نشانهٔ هر بخش — همان نشانه‌های نوارِ برنامهٔ کامپیوتر (فقط ظاهر). */
   var SEC_ICONS = {
-    safe: '🔐', sarrafi: '💱', expense: '💸', chakana: '🛒', extraincome: '📈', invoice: '🧾',
-    storage: '🛢️', staff: '🧑‍💼', parcha: '🧵', waraq: '📄', debtrasid: '📥', parcharasid: '🧾',
-    attendance: '🕘', company: '🏭', amanat: '🤝', debt: '👥'
+    safe: 'lock', sarrafi: 'swap', expense: 'wallet', chakana: 'invoice', extraincome: 'up', invoice: 'invoice',
+    storage: 'paneTank', staff: 'paneDebt', parcha: 'stack', waraq: 'book', debtrasid: 'wallet',
+    parcharasid: 'invoice', attendance: 'clock', company: 'office', amanat: 'lock', debt: 'paneDebt'
   };
-  function secIcon(id) { return SEC_ICONS[id] || '📁'; }
+  function secIcon(id) { return icon(SEC_ICONS[id] || 'book'); }
 
   var staffFilter = '';
 
@@ -2299,10 +2376,10 @@
     var all = entryList(people, '', '');
     var c = { '': all.length, owe: 0, has: 0, zero: 0 };
     all.forEach(function (e) { c[e.s.stand]++; });
-    $('staffCounts').innerHTML = [['', '📋', 'همه'], ['owe', '🔴', 'قرضدار'], ['has', '🛢️', 'دارد'], ['zero', '⚪', 'صاف']]
+    $('staffCounts').innerHTML = [['', 'همه'], ['owe', 'قرضدار'], ['has', 'دارد'], ['zero', 'صاف']]
       .map(function (f) {
         return '<button data-f="' + f[0] + '" class="f-' + (f[0] || 'all') + '" aria-selected="' + (staffFilter === f[0]) + '">' +
-          '<span class="fi">' + f[1] + '</span><b>' + fmt(c[f[0]] || 0) + '</b>' + f[2] + '</button>';
+          '<b>' + fmt(c[f[0]] || 0) + '</b>' + f[1] + '</button>';
       }).join('');
     //  ⚠️ قرضدارِ تمام‌شده اول، بعد قرضدار، کم‌مانده، دارد، صاف (‎entryRank‎)
     list.innerHTML = entryList(people, staffFilter, q).map(function (e) { return entryCard(e, 'st-row'); }).join('')
@@ -2318,13 +2395,13 @@
    */
   function tankCard(name, x, compact) {
     var v = tankView(x), diesel = name === 'دیزل';
-    var badge = v.level === 'out' ? '<span class="badge out">⛔ کم آمده — سفارش بدهید</span>'
-      : v.level === 'low' ? '<span class="badge low">⚠️ نزدیکِ حد</span>' : '<span class="badge ok">✅ کافی</span>';
+    var badge = v.level === 'out' ? '<span class="badge out">' + icon('warning') + ' کم آمده — سفارش بدهید</span>'
+      : v.level === 'low' ? '<span class="badge low">' + icon('warning') + ' نزدیکِ حد</span>' : '<span class="badge ok">' + icon('check') + ' کافی</span>';
     function bar(pct, thr) {
       return '<div class="gauge" role="img" aria-label="٪' + fmt(pct) + ' پر"><i style="width:' + pct + '%"></i>' +
         (thr >= 0 ? '<s style="inset-inline-start:' + thr + '%" title="حدِ هشدار"></s>' : '') + '</div>';
     }
-    var h = '<div class="tank t-' + v.level + (diesel ? ' diesel' : '') + '"><div class="hd"><b>' + (diesel ? '🟤 ' : '⛽ ') + name + '</b>' + badge + '</div>' +
+    var h = '<div class="tank t-' + v.level + (diesel ? ' diesel' : '') + '"><div class="hd"><b>' + icon('paneTank') + ' ' + name + '</b>' + badge + '</div>' +
       '<div class="tnow"><span class="big num">' + fmt(v.show) + '</span><span class="u">لیتر باقی‌مانده</span></div>';
     if (v.pct >= 0) {
       h += bar(v.pct, v.thrPct) +
@@ -2335,12 +2412,12 @@
     if (v.tanks.length && !compact) {
       h += '<div class="tlist">' + v.tanks.map(function (t) {
         return '<div class="tn' + (t.act ? ' act' : '') + (t.low ? ' low' : '') + (t.empty ? ' empty' : '') + '">' +
-          '<div class="th"><b>🛢️ مخزنِ ' + esc(t.n) + '</b><span>' + t.state + '</span></div>' +
+          '<div class="th"><b>مخزنِ ' + esc(t.n) + '</b><span>' + t.state + '</span></div>' +
           '<div class="tv"><span class="num">' + fmt(t.cur) + '</span> لیتر' +
             (t.cap > 0 ? ' از <span class="num">' + fmt(t.cap) + '</span> · <b class="num">٪' + fmt(t.pct) + '</b>' : ' · ظرفیت نوشته نشده') + '</div>' +
           (t.pct >= 0 ? bar(t.pct, -1) : '') + '</div>';
       }).join('') + '</div>';
-    } else if (v.tanks.length) h += '<div class="sub">🛢️ ' + fmt(v.tanks.length) + ' مخزن — جزئیات در «⛽ مخزن»</div>';
+    } else if (v.tanks.length) h += '<div class="sub">' + fmt(v.tanks.length) + ' مخزن — جزئیات در «مخزن»</div>';
     if (!compact) h += '<div class="io"><div class="mini"><div class="l">جمله ورودی</div><div class="v">' + fmt(x['in']) + ' <small>لیتر</small></div></div>' +
         '<div class="mini"><div class="l">جمله فروش</div><div class="v">' + fmt(x.out) + ' <small>لیتر</small></div></div></div>';
     return h + '</div>';
@@ -2469,7 +2546,7 @@
     if (list.length) {
       box.innerHTML = list.map(function (a) {
         var out = a.s === 'out';
-        return '<div class="al ' + (out ? 'out' : 'low') + '"><span class="ic">' + (out ? '⛔' : '⚠️') + '</span>' +
+        return '<div class="al ' + (out ? 'out' : 'low') + '"><span class="ic">' + icon('warning') + '</span>' +
           '<div><div class="t">' + esc(a.t || '') + '</div>' +
           (a.a ? '<div class="a">👉 ' + esc(a.a) + '</div>' : '') + '</div></div>';
       }).join('');
@@ -2644,11 +2721,11 @@
     if (!b) return;
     var cur = document.documentElement.getAttribute('data-theme')
       || (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-    b.textContent = cur === 'dark' ? '☀️' : '🌙';
+    b.innerHTML = icon(cur === 'dark' ? 'sun' : 'moon');
     //  نوارِ وضعیتِ گوشی هم‌رنگِ سربرگ
     var m = document.querySelector('meta[name="theme-color"]');
-    if (m) m.setAttribute('content', cur === 'dark' ? '#1A1A1F' : '#ffffff');
-    try { if (window.PumpAndroid && PumpAndroid.bars) PumpAndroid.bars(cur === 'dark' ? '#1A1A1F' : '#ffffff', cur !== 'dark'); } catch (e) { }
+    if (m) m.setAttribute('content', cur === 'dark' ? '#142237' : '#ffffff');
+    try { if (window.PumpAndroid && PumpAndroid.bars) PumpAndroid.bars(cur === 'dark' ? '#142237' : '#ffffff', cur !== 'dark'); } catch (e) { }
   }
 
   /**
@@ -2700,15 +2777,18 @@
       $('inAsk').value = e.results[0][0].transcript;
       ask();
     };
-    rec.onend = function () { on = false; $('btnMic').textContent = '🎙️'; };
-    rec.onerror = function () { on = false; $('btnMic').textContent = '🎙️'; };
+    rec.onend = function () { on = false; $('btnMic').innerHTML = icon('mic'); };
+    rec.onerror = function () { on = false; $('btnMic').innerHTML = icon('mic'); };
     $('btnMic').addEventListener('click', function () {
       if (on) { try { rec.stop(); } catch (e) { } return; }
-      try { rec.start(); on = true; $('btnMic').textContent = '⏹️'; } catch (e) { }
+      try { rec.start(); on = true; $('btnMic').innerHTML = icon('stop'); } catch (e) { }
     });
   }
 
   function boot() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-icon]'), function (el) {
+      el.innerHTML = icon(el.getAttribute('data-icon'));
+    });
     load();
     readUrl();
 
@@ -2949,12 +3029,17 @@
      *  ۳) وگرنه ⇒ ورود با گوگل. **هیچ فرمی نشان داده نمی‌شود.**
      */
     chips();
+    // Reopening the same QR link should work with the cached pump even offline.
+    // The normal resume path below still checks for revocation in the background.
+    if (pendingCode && cfg.code && window.PumpCloud &&
+        PumpCloud.normalizeCode(pendingCode) === cfg.code) pendingCode = '';
     if (pendingCode) {
       //  کیو‌آرِ کدِ پمپ اسکن شده ⇒ صفحهٔ کد با کدِ پُرشده، و همان لحظه برو
       show('codePane');
       $('inCode').value = window.PumpCloud ? PumpCloud.formatCode(pendingCode) : pendingCode;
       joinWithCode(pendingCode);
     } else if (cfg.srv || cfg.code) {
+      protectStorage();
       openApp();
       //  درِ شبکهٔ پمپ، درِ تونل، و عکسِ سرورِ حساب — هر سه هم‌زمان
       connect();

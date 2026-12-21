@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow, noarchive, noai, noimageai">
 <title>پمپ بنزین</title>
-<meta name="theme-color" content="#0f1622">
+<meta name="theme-color" content="#f4f7fc">
 <link rel="manifest" href="./manifest.json">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -46,36 +46,21 @@
      شده، منطق رو دست نزن.» هیچ شناسه‌ای (‎id‎) عوض نشده؛ هر رفتار همان است.
      ⛔ این اپ فقط «دیدن» است و ظاهرش هم همین را می‌گوید (نشانِ «فقط دیدن»):
      هیچ دکمه‌ای شبیهِ «ویرایش» یا «ذخیره» روی هیچ حسابی ساخته نمی‌شود.  */
-  /* ══ رنگ‌ها = همان دو تمِ برنامهٔ کامپیوتر (۱۴۰۵/۰۷/۱۶) ══════════════
-     خواستهٔ صاحب ریپو: «برنامه یک درصد هم شبیهِ برنامهٔ ویندوز نیست.»
-     پس همان دو پالت: «آبیِ روشن» (#1E3A8A · #3B82F6 · #60A5FA · #E0F2FE ·
-     سفید) و «مشکی و زرد» (#0B0B0F · #1A1A1F · #FFD700 · #E6C800 · #FFF3C4).
-     پیش‌فرض همان تمِ گوشی است؛ کلیدِ ☀️/🌙 سربرگ فقط در همین گوشی می‌ماند. */
+  @font-face{font-family:Vazirmatn;src:url('./Vazirmatn.woff2') format('woff2');font-weight:100 900;font-display:swap}
   :root{
-    --bg:#d6e0ee; --card:#fff; --card2:#e8eff9; --line:#b9d3f5; --txt:#0f1f3d; --muted:#51627f;
-    --accent:#1E3A8A; --accent2:#3B82F6; --glow:#60A5FA; --on-accent:#fff; --chip:#E0F2FE;
-    --ok:#15803d; --warn:#a16207; --red:#dc2626; --info:#1d4ed8;
-    --ok-bg:#e8f7ee; --warn-bg:#fdf6e3; --red-bg:#fdecec; --info-bg:#eaf1fe;
-    --shadow:0 0 0 1px rgba(59,130,246,.10),0 6px 18px -8px rgba(30,58,138,.28); --radius:16px;
-    --bar:linear-gradient(135deg,#1E3A8A,#3B82F6);
+    color-scheme:light;
+    --bg:#f4f7fc;--card:#fff;--card2:#f3f6fb;--line:#dce5f1;--txt:#112643;--muted:#536782;
+    --accent:#1856c0;--accent2:#246ae0;--on-accent:white;--chip:#e9f1ff;--info:var(--accent);
+    --ok:#087258;--warn:#92500a;--red:#b63442;--ok-bg:#e5f7f0;--warn-bg:#fff3d9;--red-bg:#fff0f1;
+    --info-bg:var(--chip);--glow:var(--accent2);--shadow:0 4px 16px #223d6809,0 1px 3px #223d6808;
+    --bar:linear-gradient(120deg,#123567,#1e5ac2);--radius:18px
   }
   :root[data-theme="dark"]{
-    --bg:#0B0B0F; --card:#1A1A1F; --card2:#212127; --line:#2e2e36; --txt:#f4f4f6; --muted:#a8a8b3;
-    --accent:#FFD700; --accent2:#E6C800; --glow:#FFF3C4; --on-accent:#111; --chip:#26262d;
-    --ok:#4ade80; --warn:#facc15; --red:#f87171; --info:#FFF3C4;
-    --ok-bg:rgba(74,222,128,.13); --warn-bg:rgba(250,204,21,.13); --red-bg:rgba(248,113,113,.14); --info-bg:rgba(255,243,196,.10);
-    --shadow:inset 0 1px 0 rgba(255,255,255,.05),0 0 0 1px rgba(255,215,0,.10),0 8px 22px -10px rgba(0,0,0,.8);
-    --bar:linear-gradient(135deg,#1A1A1F,#26262d);
-  }
-  @media (prefers-color-scheme: dark){
-    :root:not([data-theme="light"]){
-      --bg:#0B0B0F; --card:#1A1A1F; --card2:#212127; --line:#2e2e36; --txt:#f4f4f6; --muted:#a8a8b3;
-      --accent:#FFD700; --accent2:#E6C800; --glow:#FFF3C4; --on-accent:#111; --chip:#26262d;
-      --ok:#4ade80; --warn:#facc15; --red:#f87171; --info:#FFF3C4;
-      --ok-bg:rgba(74,222,128,.13); --warn-bg:rgba(250,204,21,.13); --red-bg:rgba(248,113,113,.14); --info-bg:rgba(255,243,196,.10);
-      --shadow:inset 0 1px 0 rgba(255,255,255,.05),0 0 0 1px rgba(255,215,0,.10),0 8px 22px -10px rgba(0,0,0,.8);
-      --bar:linear-gradient(135deg,#1A1A1F,#26262d);
-    }
+    color-scheme:dark;
+    --bg:#0c1626;--card:#142237;--card2:#1b2e48;--line:#2b4059;--txt:#f1f6ff;--muted:#b2c4df;
+    --accent:#9bc4ff;--accent2:#70aaff;--on-accent:#0c203b;--chip:#203b61;
+    --ok:#6de2ba;--warn:#ffc465;--red:#ff939d;--ok-bg:#113932;--warn-bg:#3c3024;--red-bg:#422536;
+    --shadow:0 4px 16px #0001
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;padding:0}
@@ -252,9 +237,6 @@
   .links button{background:transparent;border:0;color:var(--muted);font-weight:600;font-size:.86rem;
         padding:8px;text-decoration:underline;text-underline-offset:4px;min-height:40px}
   .links button:hover{color:var(--txt)}
-  .steps{display:grid;gap:8px;font-size:.82rem;color:var(--muted)}
-  .steps div{display:flex;gap:8px;align-items:flex-start}
-  .steps div::before{content:'✓';color:var(--ok);font-weight:900;flex:none}
   .chip{display:inline-flex;align-items:center;gap:6px;background:var(--chip);border:1px solid var(--line);
         border-radius:999px;padding:1px 10px;font-size:.72rem;color:var(--muted);direction:ltr;
         font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.06em;white-space:nowrap}
@@ -562,9 +544,97 @@
   .tank .tn .gauge{height:10px;margin:4px 0 2px}
   .tank .io .v small{font-size:.7rem;color:var(--muted)}
 
+  /* Shared controls and small screens */
+  .glyph{display:inline-block;width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;
+    stroke-linecap:round;stroke-linejoin:round;vertical-align:middle;pointer-events:none;flex:none}
+  button:focus-visible{outline:3px solid var(--accent2);outline-offset:2px}
+  input,select{font-size:1rem;background:var(--card2)}
+  .sub{font-size:.875rem;line-height:1.85}
+  .card,.door,.tile,.dcard,.acard,.tank{border:1px solid var(--line);box-shadow:var(--shadow)}
+  .card{padding:16px}
+  h2{color:var(--txt);font-size:1rem;margin-bottom:12px}
+  .gate{padding:calc(6vh + env(safe-area-inset-top)) 18px 32px}
+  .gate .card{padding:20px}
+  .gate .card:first-child:not(.pairing){background:none;border:none;box-shadow:none;padding:12px}
+  .gate h1{font-size:1.55rem;font-weight:850;margin-bottom:6px}
+  .hero{padding:0 0 26px}
+  .hero .logo{width:72px;height:72px;border-radius:21px;margin-bottom:18px;box-shadow:0 8px 20px #771b1b20}
+  #codePane{padding-top:clamp(34px,12vh,130px)}
+  body:has(#codePane:not(.hidden)){background:radial-gradient(ellipse at 50% 0%,var(--chip),transparent 72%),var(--bg);min-height:100vh}
+  .pairing label{font-weight:800;font-size:1.07rem}
+  .pairing{border-radius:24px}
+  .pairing .sub{margin-top:5px}
+  .code-in{font-size:clamp(1.2rem,6vw,1.6rem);padding:10px;letter-spacing:.15em;border:1px solid var(--line);
+    border-radius:14px;font-weight:600;margin-top:16px;background:var(--card2);color:var(--txt)}
+  .code-in::placeholder{color:var(--muted);opacity:.7;font-weight:400}
+  #btnJoin{margin:16px 0 6px;position:relative}
+  #btnJoin .glyph{position:absolute;left:18px;top:calc(50% - 11px)}
+  .remember{text-align:center;font-size:.8rem}
+  .stand .glyph,.badge .glyph,.unit .glyph,.remember .glyph,.door .tag .glyph{width:16px;height:16px}
+  .links button{min-height:44px;color:var(--accent);text-decoration:none;font-weight:650}
+  .options{margin-top:18px;gap:8px}
+  .options button{display:flex;align-items:center;gap:12px;text-align:start;padding:12px 16px;
+    border-radius:15px;color:var(--txt);background:var(--card);border:1px solid var(--line);font-size:.91rem}
+  .options button::after{content:'‹';direction:ltr;color:var(--muted);font:22px Arial;margin-right:auto}
+  .options .glyph,.lockhero .glyph,.tile .ti,.seg button:not([aria-selected=true]) .glyph{color:var(--accent)}
+  .lockhero .glyph{width:38px;height:38px;margin-bottom:16px}
+  #storageWarning{padding:14px;background:var(--warn-bg);color:var(--warn);text-align:center}
+  .appbar{border-bottom:1px solid var(--line);box-shadow:none;margin-bottom:18px}
+  #alertCard{padding:0;border:0;background:none;box-shadow:none}
+  #alertBody{padding:12px;margin-top:8px;background:var(--card);border-radius:14px}
+  .appbar .top{gap:4px}
+  .appbar .brand{border-radius:13px;box-shadow:none;margin-left:6px}
+  .appbar .icb{background:transparent;min-height:44px;width:42px;color:var(--muted)}
+  .appbar .icb:active{background:var(--chip)}
+  .appbar .row{justify-content:space-between}
+  .appbar h1{font-size:1.06rem;font-weight:800}
+  .chip{max-width:100%;white-space:normal;overflow-wrap:anywhere;border:0;background:var(--card2);letter-spacing:0}
+  .appbar .seg{padding:4px;border-radius:15px}
+  .seg button,.tabs button{min-height:42px;border-radius:12px;font-size:.9rem}
+  .seg .glyph,.tabs .glyph{margin-left:4px;width:19px;height:19px}
+  .choose{margin:22px 4px 14px;font-size:1.22rem}
+  .door{background:var(--card);gap:12px;padding:18px 14px;text-align:start}
+  .door .ic,.door.staff .ic{width:48px;height:48px;background:var(--chip);color:var(--accent);border-radius:15px}
+  .door .ic .glyph{width:25px;height:25px}
+  .door.owner{background:var(--bar);border:0;color:white}
+  .door.owner .sub{color:#e3eeff}
+  .door.owner .ic,.door.owner .tag{color:white;background:#ffffff1c}
+  .door .tag{font-size:.78rem;font-weight:600;padding:4px 9px}
+  .door.staff .tag{color:var(--accent);background:var(--chip)}
+  .door::after{direction:ltr;color:inherit;opacity:.7;font:26px Arial}
+  .door b{font-size:1.1rem}
+  #btnAddPump,#btnPumps{background:transparent;box-shadow:none}
+  #btnAddPump .ic,#btnPumps .ic{background:var(--card)}
+  .nav{max-width:760px;margin:auto;border-top:1px solid var(--line);gap:2px;box-shadow:0 -4px 18px #0f284008}
+  .nav button{min-height:58px;gap:5px;font-size:.76rem;line-height:1.55;min-width:0;padding:6px 1px}
+  .nav button[aria-selected=true]{background:none;color:var(--accent);font-weight:800}
+  .nav button[aria-selected=true] .glyph{stroke-width:2.25}
+  .banner{gap:10px}
+  .banner .bn{box-shadow:none;border:none;background:var(--card2);padding:12px}
+  .bn .l,.bn .u{font-size:.8rem}.bn .v{font-size:1.25rem}
+  .bn.danger .v{color:var(--red)}.bn.ok .v{color:var(--ok)}.bn.accent .v{color:var(--accent)}
+  .tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .tile{overflow-wrap:anywhere;box-shadow:none}
+  .tile .v{max-width:100%}
+  .tank .gauge i{background:var(--accent2)}
+  .tank .hd .glyph{color:var(--accent)}
+  .counts button{background:var(--card2);box-shadow:none;min-height:60px;font-weight:650}
+  .counts button[aria-selected=true]{box-shadow:none;background:var(--accent);color:var(--on-accent)}
+  .dcard.s-owe,.acard.s-owe,.dcard.s-has,.acard.s-has{border-color:var(--line)}
+  .hrow .n,.dcard .hrow .n{font-size:1.2rem;font-weight:800}
+  .nums .ln{flex-wrap:wrap}.nums .ln b{font-size:1.2rem;overflow-wrap:anywhere}
+  .nums .ln .f{min-width:62px}
+  @media(min-width:620px){.tiles{grid-template-columns:repeat(3,minmax(0,1fr))}.home{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media(max-width:370px){
+    .appbar .brand{display:none}.appbar .top{gap:0}.appbar .icb{width:40px}
+    .gate{padding-inline:12px}.gate .card,.card{padding:13px}
+    .nav button{font-size:.7rem}.door{padding:14px 10px;gap:9px}
+    .seg button{padding-inline:4px}.banner .bn{padding:9px}.bn .v{font-size:1.1rem}
+  }
+  @media(max-height:680px){#codePane{padding-top:20px}.hero{padding-bottom:14px}.hero .logo{width:54px;height:54px;margin-bottom:12px}}
 </style>
 <!-- تمِ برگزیدهٔ همین گوشی — پیش از کشیدنِ صفحه، تا یک لحظه تمِ دیگر دیده نشود -->
-<script>try{var t=localStorage.getItem('pumpKar.theme');if(t=='dark'||t=='light')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+<script>try{var t=localStorage.getItem('pumpKar.theme');if(t!='dark'&&t!='light')t=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
 </head>
 <body>
 
@@ -577,38 +647,27 @@
      کد را برنامهٔ کامپیوترِ همان پمپ نشان می‌دهد (بخشِ «پروفایل»). گوشی
      آن را به ابر می‌دهد و در جواب فقط نشانی و رمزِ فقط‌خواندنیِ همان پمپ
      را می‌گیرد — بعدش همان دو درِ سرورِ خانگی، مثلِ همیشه.              -->
+<div class="hidden" role="status" id="storageWarning">مرورگر اتصال این گوشی را ذخیره نکرد. فضای خالی و اجازهٔ ذخیرهٔ اطلاعات سایت را بررسی کنید.</div>
 <div class="wrap gate hidden" id="codePane">
   <div class="hero">
     <div class="logo"><i role="img" aria-label="پمپ بنزین"></i></div>
-    <h1>دستیارِ پمپ</h1>
-    <div class="sub">لینکِ پمپ را باز کنید یا کیو‌آرِ آن را با کمرهٔ گوشی اسکن کنید. برای ورود دستی، کود هشت‌رقمی پمپ را بزنید. این کود را
-      صاحبِ پمپ در برنامهٔ کامپیوتر، بخشِ «پروفایل»، می‌بیند.</div>
+    <h1>دستیار پمپ</h1>
+    <div class="sub">حساب‌ها، موجودی تیل و گزارش‌های پمپ</div>
   </div>
-  <div class="card">
-    <h2>کود پمپ</h2>
-    <input class="code-in" id="inCode" placeholder="1234-5678" maxlength="9"
-           autocomplete="one-time-code" autocapitalize="characters" spellcheck="false"
-           inputmode="numeric">
-    <div style="height:12px"></div>
-    <button class="p big" id="btnJoin">ورود به پمپ</button>
-    <div style="height:8px"></div>
-    <div class="sub err hidden" id="codeErr"></div>
-    <div class="sub" id="codeState"></div>
+  <div class="card pairing">
+    <label for="inCode">کد پمپ</label>
+    <div class="sub" id="codeHint">کد ۸ رقمی را از «پروفایل» برنامهٔ کامپیوتر بگیرید.</div>
+    <input class="code-in" id="inCode" placeholder="1234-5678" maxlength="9" aria-describedby="codeHint codeErr"
+           autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" inputmode="numeric">
+    <div class="sub err hidden" id="codeErr" role="alert"></div>
+    <div class="sub" id="codeState" role="status"></div>
+    <button class="p big" id="btnJoin">ورود به پمپ <span data-icon="next"></span></button>
+    <div class="sub remember"><span data-icon="lock"></span> این مرورگر کد پمپ را به خاطر می‌سپارد.</div>
   </div>
-  <div class="card">
-    <div class="steps">
-      <div>فقط حساب‌های همین پمپ دیده می‌شود — هیچ پمپِ دیگری نه.</div>
-      <div>بخشِ «کارمندان» آزاد است؛ بخشِ «حساب‌ها» رمزِ برنامهٔ کامپیوتر را می‌خواهد — همان که میرزا گذاشته.</div>
-      <div>کد فقط یک بار زده می‌شود؛ گوشی به یاد می‌سپارد و بی اینترنت هم باز می‌شود.</div>
-      <div>هیچ‌کس از داخلِ گوشی چیزی را عوض نمی‌کند؛ فقط می‌بیند.</div>
-    </div>
-    <div class="links">
-      <button id="btnGoogleWay">صاحبِ پمپ هستم — با گوگل وارد می‌شوم</button>
-      <!-- ⚠️ راهِ کیو‌آر برداشته نشد: پمپی که برنامه‌اش هنوز به‌روز نشده، و
-           جایی که شبکهٔ پمپ هست ولی اینترنت نیست، فقط همین را دارند. -->
-      <button id="btnManual">اینترنت ندارم — با کیو‌آر وصل می‌شوم</button>
-      <button id="btnCodePumps" class="hidden">↩ برگشت به پمپ‌هایم</button>
-    </div>
+  <div class="links options">
+    <button id="btnGoogleWay"><span data-icon="mail"></span> ورود صاحب پمپ با ایمیل یا گوگل</button>
+    <button id="btnManual"><span data-icon="qr"></span> اتصال با کیوآر در شبکهٔ پمپ</button>
+    <button id="btnCodePumps" class="hidden"><span data-icon="back"></span> برگشت به پمپ‌هایم</button>
   </div>
 </div>
 
@@ -617,13 +676,13 @@
 <div class="wrap hidden" id="pumpsPane">
   <div class="card">
     <div class="row" style="justify-content:space-between">
-      <h1>📊 پمپ‌هایم</h1>
-      <button id="btnPumpsBack" class="icb" title="برگشت">↩</button>
+      <h1>پمپ‌هایم</h1>
+      <button id="btnPumpsBack" class="icb" title="برگشت" aria-label="برگشت" data-icon="back"></button>
     </div>
     <div class="sub">هر پمپ جدا و با کدِ خودش خوانده می‌شود؛ نامِ هیچ قرض‌داری این‌جا نیست. چهار عددِ «حساب‌ها»ی هر پمپ فقط با رمزِ برنامهٔ کامپیوترِ همان پمپ.</div>
   </div>
   <div id="pumpsList"></div>
-  <button class="p big" id="btnPumpsAdd">➕ پمپِ دیگر</button>
+  <button class="p big" id="btnPumpsAdd"><span data-icon="add"></span> افزودن پمپ</button>
 </div>
 
 <!-- ══ ۰ب) ورود با گوگل — راهِ صاحبِ پمپ ═══════════════════════════════
@@ -632,9 +691,8 @@
      خودش هر دو را می‌دهد (‎GET /api/pump/me‎).                          -->
 <div class="wrap gate hidden" id="signinPane">
   <div class="card" style="text-align:center">
-    <h1>دستیارِ پمپ</h1>
-    <div class="sub">با همان حسابی که در برنامهٔ کامپیوتر ساخته‌اید وارد شوید —
-      ایمیل و رمز، یا گوگل. بقیه‌اش خودکار است: نه نشانی لازم است، نه رمزِ سرور.</div>
+    <h1>ورود صاحب پمپ</h1>
+    <div class="sub">با حساب برنامهٔ کامپیوتر وارد شوید.</div>
   </div>
   <!-- ══ ایمیل و رمز — همان حسابِ برنامهٔ کامپیوتر ═══════════════════
        ⛔ تا دیروز فقط گوگل بود، و ‎googleClientId‎ روی سرور می‌تواند خالی
@@ -678,8 +736,6 @@
     <div class="sub" id="signinState">در حالِ آماده شدن…</div>
   </div>
   <div class="card">
-    <div class="sub">اگر این حساب هنوز به پمپی وصل نیست، بعد از ورود
-      همین‌جا گفته می‌شود.</div>
     <div class="links">
       <button id="btnBackCode">برگرد به کود پمپ</button>
     </div>
@@ -713,18 +769,18 @@
 <!-- ══ ۲) قفلِ «حساب‌های پمپ» — همان رمزِ برنامهٔ کامپیوتر ══════════════
      خواستهٔ صریحِ صاحب ریپو (۱۴۰۵/۰۷/۱۶): «بخشِ کارمندان آزاد، و بخشِ
      حساب‌هاش رمزِ برنامه رو بخواد — همونی که میرزا گذاشته.» پس این صفحه
-     دیگر درِ کلِ اپ نیست؛ فقط پیش از «📒 حساب‌ها» می‌آید. رمزِ درست یک بار
+     دیگر درِ کلِ اپ نیست؛ فقط پیش از «حساب‌ها» می‌آید. رمزِ درست یک بار
      در این گوشی به یاد می‌ماند (همان هشِ منتشرشده، نه خودِ رمز). -->
 <div class="wrap gate hidden" id="lockPane">
   <div class="card lockhero">
-    <div class="big">🔒</div>
+    <div class="big" data-icon="lock"></div>
     <h1 id="lockTitle">حساب‌های پمپ</h1>
-    <div class="sub" id="lockNote">بخشِ حساب‌ها رمزِ برنامهٔ کامپیوتر را می‌خواهد — همان رمزی که میرزا گذاشته. هر بار که اپ باز می‌شود یک بار پرسیده می‌شود.</div>
+    <div class="sub" id="lockNote">برای دیدن حساب‌ها، رمز برنامهٔ کامپیوتر را وارد کنید. رمز روی گوشی ذخیره نمی‌شود.</div>
     <div style="height:6px"></div>
     <span class="chip" id="lockChip"></span>
   </div>
   <div class="card">
-    <input id="inPass" type="password" inputmode="numeric" placeholder="رمزِ برنامه"
+    <input aria-label="رمز برنامه" id="inPass" type="password" inputmode="numeric" placeholder="رمزِ برنامه"
            autocomplete="current-password">
     <div style="height:10px"></div>
     <button class="p big" id="btnUnlock">باز کن</button>
@@ -733,7 +789,7 @@
     <div class="sub" id="lockState">در حالِ وصل شدن…</div>
   </div>
   <div class="card">
-    <button id="btnLockBack" style="width:100%">⛽ برگرد به بخشِ کارمندان (بی رمز)</button>
+    <button id="btnLockBack" style="width:100%">بازگشت به بخش کارمندان</button>
     <div style="height:8px"></div>
     <button id="btnForget" style="width:100%">پمپِ دیگر / خروج از این پمپ</button>
   </div>
@@ -759,51 +815,51 @@
           <span class="dot" id="liveDot"></span><span id="liveText">…</span>
         </div>
       </div>
-      <button id="btnTheme" class="icb" title="روشن / تیره">🌙</button>
+      <button id="btnTheme" class="icb" title="روشن / تیره" aria-label="تغییر تم" data-icon="moon"></button>
       <!-- 🔒 فقط بخشِ حساب‌ها را دوباره قفل می‌کند؛ کارمندان همیشه آزادند -->
-      <button id="btnLock" class="icb" title="قفلِ دوبارهٔ حساب‌ها">🔒</button>
+      <button id="btnLock" class="icb" title="قفلِ دوبارهٔ حساب‌ها" aria-label="قفل حساب‌ها" data-icon="lock"></button>
       <!-- ⛔ همیشه دیده می‌شود: پمپِ بی‌رمز صفحهٔ قفل ندارد، پس «پمپِ دیگر»ِ آن‌جا
            هیچ‌وقت در دسترس نبود و گوشی برای همیشه به پمپِ اول می‌چسبید. -->
       <!-- شورا چ۴: پمپ‌هایم — یک گوشی، چند پمپ؛ از هر صفحه، نه فقط از خانه -->
-      <button id="btnPumpsTop" class="icb" title="پمپ‌هایم — همه کنارِ هم، یا پمپِ دیگر">🗂</button>
-      <button id="btnOther" class="icb" title="پمپِ دیگر / خروج از این پمپ">⇄</button>
+      <button id="btnPumpsTop" class="icb" title="پمپ‌هایم — همه کنارِ هم، یا پمپِ دیگر" aria-label="پمپ‌هایم" data-icon="stack"></button>
+      <button id="btnOther" class="icb" title="پمپِ دیگر / خروج از این پمپ" aria-label="خروج از پمپ" data-icon="exit"></button>
     </div>
     <div class="row" style="margin-top:6px">
       <!-- ⛔ این اپ فقط دیدن است — همین را روی صفحه هم می‌گوید. -->
-      <span class="ro" title="از این گوشی هیچ حسابی عوض نمی‌شود">👁 فقط دیدن — هیچ حسابی از این‌جا عوض نمی‌شود</span>
+      <span class="ro" title="از این گوشی هیچ حسابی عوض نمی‌شود">👁 فقط دیدن</span>
       <span class="chip" id="stChip"></span>
     </div>
     <div class="seg hidden" id="modeSeg">
-      <button data-mode="owner">📒 حساب‌ها</button>
-      <button data-mode="staff">⛽ کارمندان</button>
+      <button data-mode="owner"><span data-icon="book"></span> حساب‌ها</button>
+      <button data-mode="staff"><span data-icon="paneDebt"></span> کارمندان</button>
     </div>
   </header>
 
   <!-- ══ خانه — انتخابِ در ══ -->
   <section id="paneHome" class="hidden">
+    <h2 class="choose">انتخاب بخش</h2>
     <div class="home">
       <button class="door owner" data-mode="owner">
-        <span class="ic">📒</span>
+        <span class="ic" data-icon="book"></span>
         <span class="grow"><b>حساب‌های پمپ</b>
-          <span class="sub">همهٔ بخش‌های برنامهٔ کامپیوتر: قرض‌داران با همهٔ حساب‌ها، پارچه، ورق، گاوصندوق، صرافی، مصارف، شرکت‌ها، فاکتورها و رباتِ جست‌وجو.</span>
-          <span class="tag">🔒 با رمزِ برنامهٔ کامپیوتر</span></span>
+          <span class="sub">خلاصهٔ مالی، قرض‌داران و گزارش بخش‌ها</span>
+          <span class="tag"><span data-icon="lock"></span> ورود با رمز</span></span>
       </button>
       <button class="door staff" data-mode="staff">
-        <span class="ic">⛽</span>
+        <span class="ic" data-icon="paneDebt"></span>
         <span class="grow"><b>کارمندان</b>
-          <span class="sub">کی تیل دارد و کی ندارد — با یک نگاه، و موجودیِ مخزن. برای سرِ پمپ.</span>
-          <span class="tag">🔓 آزاد — بی رمز</span></span>
+          <span class="sub">وضعیت تیل هر نفر و موجودی مخزن</span>
+          <span class="tag">بدون رمز</span></span>
       </button>
     </div>
-    <div class="card" style="margin-top:12px"><div class="sub">هر دو فقط می‌خوانند؛ هیچ حسابی از گوشی عوض نمی‌شود. بی اینترنت هم آخرین عکس دیده می‌شود.</div></div>
     <!-- شورا چ۴: یک گوشی، چند پمپ — هر پمپ با کدِ خودش، هیچ قاطی -->
     <div class="home" style="margin-top:12px">
-      <button class="door hidden" id="btnPumps"><span class="ic">📊</span>
-        <span class="grow"><b>📊 همهٔ پمپ‌هایم</b>
-          <span class="sub">مخزن و حالِ قرض‌دارانِ هر پمپ کنارِ هم؛ چهار عددِ «حساب‌ها» با رمزِ همان پمپ.</span></span></button>
-      <button class="door" id="btnAddPump"><span class="ic">➕</span>
-        <span class="grow"><b>پمپِ دیگر را اضافه کن</b>
-          <span class="sub">با «کدِ اپِ گوشی»ِ همان پمپ. این پمپ هم در فهرست می‌ماند.</span></span></button>
+      <button class="door hidden" id="btnPumps"><span class="ic" data-icon="stack"></span>
+        <span class="grow"><b>همهٔ پمپ‌هایم</b>
+          <span class="sub">مقایسهٔ موجودی و حساب‌ها</span></span></button>
+      <button class="door" id="btnAddPump"><span class="ic" data-icon="add"></span>
+        <span class="grow"><b>افزودن پمپ</b>
+          <span class="sub">اتصال با کد پمپ دیگر</span></span></button>
     </div>
   </section>
 
@@ -811,10 +867,10 @@
   <!-- ⛔ جمع‌شده به یک خط: صد هشدار هم فهرستِ قرض‌داران را پایین نمی‌برد (۱۴۰۵/۰۷/۲۰) -->
   <div class="card hidden" id="alertCard">
     <button class="altog" id="alertToggle" aria-expanded="false" aria-controls="alertBody">
-      <span class="ai">🔔</span><b id="alertCount">هشدار</b><span class="go" id="alertGo">دیدن ▾</span></button>
+      <span class="ai" data-icon="bell"></span><b id="alertCount">هشدار</b><span class="go" id="alertGo">دیدن ▾</span></button>
     <div id="alertBody" class="hidden">
-      <div class="alerts-h"><h2>🔔 خبرهای همین حالا</h2>
-        <button id="btnNotify" title="اجازهٔ اعلانِ گوشی">🔔 اعلان روشن شود</button></div>
+      <div class="alerts-h"><h2>خبرهای همین حالا</h2>
+        <button id="btnNotify" title="اجازهٔ اعلانِ گوشی">اعلان روشن شود</button></div>
       <div id="alertBox"></div>
       <div class="sub" id="alertHint"></div>
     </div>
@@ -822,7 +878,7 @@
 
   <!-- ══ حساب‌های پمپ: داشبورد ══ -->
   <section id="paneDash" class="hidden">
-    <div class="card"><h2>یک نگاه — همان چهار عددِ برنامهٔ کامپیوتر</h2><div class="banner" id="bannerBox"></div></div>
+    <div class="card"><h2>خلاصهٔ حساب‌ها</h2><div class="banner" id="bannerBox"></div></div>
     <div class="card"><h2>مخزن</h2><div class="figs" id="dashTank"></div></div>
     <div class="card"><h2>بخش‌ها</h2><div class="tiles" id="dashTiles"></div></div>
   </section>
@@ -845,7 +901,7 @@
       <h2>از ربات بپرس</h2>
       <div class="row">
         <div class="grow"><input id="inAsk" placeholder="مثلاً: حساب هارون · مخزن · مصارف ماه ۱۴۰۵/۰۶ · همه بخش‌ها"></div>
-        <button id="btnMic" title="جست‌وجوی صوتی">🎙️</button>
+        <button id="btnMic" title="جست‌وجوی صوتی" aria-label="جست‌وجوی صوتی" data-icon="mic"></button>
         <button class="p" id="btnAsk">بپرس</button>
       </div>
       <div class="sub" id="askHint">هر اسم، هر بخش، هر ماه. «همه بخش‌ها» خلاصهٔ کل را می‌دهد.</div>
