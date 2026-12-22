@@ -85,8 +85,8 @@ ok(String(block('محمد علی').kv[0][1]).indexOf('اضافه ندهید') >=
    'برای حسابِ تمام‌شده صریح می‌گوید تیلِ اضافه ندهید');
 
 // ── مخزن ─────────────────────────────────────────────────────────────────
-ok(titles('مخزن')[0] === 'مخزن', '«مخزن» جواب دارد');
-ok(JSON.stringify(block('موجودی تیل').kv).indexOf('کم آمده') >= 0, 'کمبودِ دیزل هشدار می‌دهد');
+ok(titles('مخزن').join('|') === 'مخزن پطرول|مخزن دیزل', 'مخزن‌ها دو پاسخ مستقل دارند');
+ok(JSON.stringify(block('موجودی تیل دیزل').kv).includes('100 لیتر · کم'), 'کمبودِ دیزل هشدار می‌دهد');
 
 // ── بخش‌ها و ماه ─────────────────────────────────────────────────────────
 ok(titles('مصارف')[0] === 'مصارف', 'بخشِ مصارف با نامش پیدا می‌شود');
@@ -620,8 +620,11 @@ console.log('\n— بازبینیِ دوم (۱۴۰۵/۰۷/۱۶)');
   ok(/if \(m === 'owner' && !ownerOk\(\)\) \{ askOwner\(\); return; \}/.test(sm),
      '⛔ درِ «حساب‌ها» بی رمزِ برنامه باز نمی‌شود');
   ok(!/staff'[^\n]*askOwner/.test(sm), 'درِ «کارمندان» هیچ رمزی نمی‌پرسد');
-  const rd = appSrc.slice(appSrc.indexOf('  function render() {'), appSrc.indexOf('function clearOwnerPanes'));
-  ok(/if \(mode === 'owner' && ownerOk\(\)\) \{\s*renderDebtors\(\);\s*renderSections\(\);\s*renderDash\(\);\s*\} else clearOwnerPanes\(\);/.test(rd),
+  const rd = appSrc.slice(appSrc.indexOf('  function renderActive() {'), appSrc.indexOf('function clearOwnerPanes'));
+  const guarded = rd.match(/else if \(mode === 'owner' && ownerOk\(\)\) \{([^}]+)\}/);
+  ok(guarded && ['renderDebtors', 'renderSections', 'renderDash'].every(name =>
+      guarded[1].includes(name + '();') && rd.split(name + '();').length === 2) &&
+      rd.includes("if (mode !== 'owner' || !ownerOk()) clearOwnerPanes();"),
      '⛔ دادهٔ «حساب‌ها» پیش از رمز حتی در صفحهٔ پنهان هم نوشته نمی‌شود');
   ok(/answer\(q, mode === 'owner' && ownerOk\(\) \? data : staffView\(data\)\)/.test(appSrc),
      '⛔ ربات در درِ کارمندان فقط قرض‌داران و مخزن را می‌بیند');

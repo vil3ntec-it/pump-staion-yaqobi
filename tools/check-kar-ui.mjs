@@ -68,6 +68,8 @@ page.on('console', m => {
 
 // mock cloud
 const logoutCalls = [];
+let releaseSnapshot;
+const firstSnapshot = new Promise(resolve => { releaseSnapshot = resolve; });
 await page.route('https://api.vill3n.top/**', async (route) => {
   const url = route.request().url();
   const body = route.request().postDataJSON?.() || {};
@@ -79,9 +81,11 @@ await page.route('https://api.vill3n.top/**', async (route) => {
     return route.fulfill({ status: 404, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
       body: JSON.stringify({ error: { code: 'bad_access_code', message: 'این کد به هیچ پمپی نمی‌رسد' } }) });
   }
-  if (url.includes('/api/pump/public/live'))
+  if (url.includes('/api/pump/public/live')) {
+    await firstSnapshot;
     return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
       body: JSON.stringify({ ok: true, updatedAt: Date.now(), live: snap }) });
+  }
   if (url.includes('/api/config')) return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{}' });
   //  ورود با ایمیل و رمز — همان شکلِ پاسخِ سرورِ واقعی
   if (url.endsWith('/api/auth/login')) {
@@ -152,7 +156,15 @@ ok(true, 'نامِ پمپ از عکسِ ابری روی سربرگ');
 ok(await page.evaluate(() => window.testQuota && JSON.parse(localStorage.getItem('pumpKar.v1'))?.code === '48291736'),
   'پس از خطای ظرفیت، اتصال ذخیره شد');
 ok(await page.inputValue('#inCode') === '', 'کد در فرم پمپ بعدی باقی نماند');
-await page.click('.door.staff');
+await page.click('.door.owner');
+await page.locator('#inPass').click({ timeout: 2000 });
+await page.keyboard.type('a12');
+ok(await page.inputValue('#inPass') === 'a12' && await page.isDisabled('#btnUnlock'), 'پیش از رسیدن داده، تایپ آزاد و ورود بسته است');
+releaseSnapshot();
+await page.waitForFunction(() => !document.querySelector('#btnUnlock').disabled);
+ok(await page.inputValue('#inPass') === 'a12', 'رسیدن داده رمز در حال تایپ را پاک نمی‌کند');
+await page.click('#btnLockBack');
+ok(!await page.inputValue('#inPass'), 'با برگشت، رمز پاک می‌شود');
 ok(await vis('paneStaff'), 'درِ کارمندان بی رمز باز شد');
 ok(await vis('nav'), 'نوارِ پایین آمد');
 await page.waitForFunction(() => document.querySelectorAll('#staffList .st-row').length === 3, null, { timeout: 8000 });
@@ -211,6 +223,7 @@ ok(await vis('paneDash'), 'رمزِ درست ⇒ همان در (حساب‌ها)
 
 // تم: کلید تمِ دیگر را می‌گذارد و در همین گوشی می‌ماند
 const th0 = await page.evaluate(() => document.documentElement.getAttribute('data-theme') || '');
+await page.click('#stationMenu summary');
 await page.click('#btnTheme');
 const th1 = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
 ok(th1 && th1 !== th0, 'کلیدِ تم کار می‌کند: ' + th0 + ' ⇒ ' + th1);
@@ -249,10 +262,12 @@ await page.fill('#inPass', '1234'); await page.click('#btnUnlock');
 await page.waitForFunction(() => !document.getElementById('paneDash').classList.contains('hidden'));
 
 // leave pump ⇒ ⛔ اول می‌پرسد («می‌زنم بیرون می‌شود و تایید نمی‌آید»)
+await page.click('#stationMenu summary');
 await page.click('#btnOther');
 ok(await vis('dlg') && !(await vis('codePane')), '⇄ ⇒ پنجرهٔ تایید، نه خروجِ بی‌پرسش');
 await page.click('#dlgNo');
 ok(!(await vis('dlg')) && await vis('appPane'), '«نه، بمان» ⇒ همان‌جا، هیچ چیزی پاک نشد');
+await page.click('#stationMenu summary');
 await page.click('#btnOther');
 await page.click('#dlgOk');
 ok(await vis('codePane'), '«بله» ⇒ صفحهٔ کد');
@@ -262,8 +277,16 @@ ok(left.length === 0, 'هیچ چیزی از پمپ در گوشی نماند: ' +
 await page.reload();
 ok(await vis('codePane') && !await page.evaluate(() => localStorage.getItem('pumpKar.v1')),
    'پس از خروج صریح، گوشی دوباره به پمپ وصل نمی‌شود');
+snap.gate = '';
 await page.goto(base + '?code=48291736');
 await page.waitForSelector('#paneHome');
+await page.click('.door.owner');
+await page.waitForFunction(() => document.querySelector('#lockState').textContent.includes('رمز مدیر'));
+await page.fill('#inPass', '1234');
+await page.press('#inPass', 'Enter');
+ok(await vis('lockPane') && await page.isDisabled('#btnUnlock') && !await vis('paneDash'),
+   'بدون اطلاعات رمز مدیر، تایپ ممکن است و حساب‌ها باز نمی‌شوند');
+snap.gate = gate;
 await page.route(joinUrl, route => route.fulfill({ status: 404, contentType: 'application/json',
   headers: { 'access-control-allow-origin': '*' }, body: '{"error":{"code":"bad_access_code"}}' }));
 await page.reload();

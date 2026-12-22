@@ -74,6 +74,21 @@ ok(app.standOf('320') === 'owe' && app.standOf('-1,500') === 'has' && app.standO
   ok(kv.includes('موتر (حساب به لیتر)') && kv.includes('دکان (حساب به پول)') && kv.includes('36,000 افغانی'), 'ربات هم هر حساب را جدا با واحدش می‌گوید');
 }
 {
+  for (const raw of [0, '۰', '0.00', -12]) {
+    const empty = app.tankView({ show: raw, low: true, near: true, cap: 500, pct: 60 });
+    ok(empty.level === 'out' && empty.show === 0 && empty.pct === 0 && empty.label === 'خالی', 'صفر و منفی همیشه خالی');
+  }
+  for (const show of [undefined, null, '', 'bad', '۱۲x']) {
+    const u = app.tankView({ show, cap: 100 });
+    ok(u.level === 'unknown' && u.pct === -1, 'دادهٔ نرسیده یا خراب، صفر یا کافی نیست');
+  }
+  ok(app.tankView({ show:'۹۰۰', threshold:900 }).level === 'low', 'برابر حد هشدار، کم است');
+  ok(app.tankView({ show:120, near:true }).level === 'near', 'نزدیک حد جدا از کمبود');
+  const fuels = { tank: { petrol: { show:0 }, diesel: { show:643, low:true } } };
+  const diesel = JSON.stringify(app.answer('مخزن دیزل', fuels));
+  ok(diesel.includes('643') && !diesel.includes('پطرول'), 'پاسخ مستقل دیزل');
+  const gas = JSON.stringify(app.answer('مخزن پطرول', fuels));
+  ok(gas.includes('خالی') && !gas.includes('دیزل'), 'پاسخ مستقل پطرول');
   const v = app.tankView({ show: 11500, cap: 20000, pct: 57.5, threshold: 2000, low: false,
     tanks: [{ n: 1, cap: 10000, cur: 1500, pct: 15, act: true, low: true }, { n: 2, cap: 10000, cur: 0, pct: 0, act: false }] });
   ok(v.pct === 57.5 && v.thrPct === 10 && v.level === 'ok', 'درصد همان ‎pct‎ِ برنامه (از ظرفیت)، خطِ هشدار در ٪۱۰');
@@ -242,7 +257,7 @@ await page.click('#nav button[data-pane="paneTank"]');
 const tank = await page.textContent('#tankBox');
 ok(tank.includes('57.5') && tank.includes('20,000') && tank.includes('لیتر باقی‌مانده'), 'پطرول: ٪57.5 از ظرفیتِ 20,000 لیتر');
 ok(tank.includes('مخزنِ 1') && tank.includes('مخزنِ 2') && tank.includes('1,500') && tank.includes('کم مانده'), 'هر مخزنِ شماره‌دار جدا، با «کم مانده»');
-ok(tank.includes('کم آمده') && tank.includes('900'), 'دیزل کم آمده، 900 لیتر');
+ok((await page.textContent('#tankBox .diesel .badge')) === 'کم' && (await page.textContent('#tankBox .diesel')).includes('900'), 'دیزل کم است، 900 لیتر');
 const gw = await page.$eval('#tankBox .tank .gauge i', e => e.style.width);
 ok(gw === '57.5%', 'نوار همان درصد است: ' + gw);
 if (OUT) await page.screenshot({ path: path.join(OUT, 'clear-tank.png'), fullPage: true });
