@@ -127,14 +127,21 @@ await page.click('[data-act="print"]');
 ok(await page.evaluate(() => window.__printed) === 1, '«چاپ / ذخیره PDF» چاپ را صدا می‌زند');
 
 // چت
-await page.click('.live [data-act="chat-open"]');
+// Type before the first message refresh completes, as on a slow network.
+const initialBody = await page.evaluateHandle(() => {
+  document.querySelector('.live [data-act="chat-open"]').click();
+  const input = document.querySelector('#chatNameIn');
+  input.focus();
+  input.value = 'هارون';
+  return document.querySelector('#chatBody');
+});
+await page.waitForFunction(first => first !== document.querySelector('#chatBody'), initialBody);
+ok(await page.evaluate(() => document.activeElement === document.querySelector('#chatNameIn') &&
+  document.activeElement.value === 'هارون'), 'هنگام دریافت پیام‌ها، نام و محل تایپ حفظ می‌شود');
 await page.waitForSelector('.chat:not(.hidden)');
 ok(true, '«💬 پیام» چت را باز می‌کند');
 ok((await page.textContent('.chat')).includes('پیام به پمپِ آزمون'), 'سربرگِ چت نامِ پمپ را دارد');
-if (await page.$('#chatNameIn')) {
-  await page.fill('#chatNameIn', 'هارون');
-  await page.click('[data-act="chat-name"]');
-}
+await page.click('[data-act="chat-name"]');
 ok(!!(await page.$('#chatText')), 'پس از نام، کادرِ نوشتن هست');
 await page.fill('#chatText', 'سلام از آزمون');
 await page.click('[data-act="chat-send"]');
