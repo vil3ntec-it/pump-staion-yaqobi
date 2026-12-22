@@ -173,6 +173,7 @@ ok((await text('stName')).includes(P.A.name), 'باز کردنِ A از فهرس
 await staffSees('A');
 ok(!(await storage()).includes(P.B.debtor), '⛔ حافظهٔ گوشی هیچ دادهٔ B ندارد (A باز است)');
 
+await page.click('#stationMenu summary');
 await page.click('#btnOther');
 await page.waitForSelector('#dlgOk', { state: 'visible', timeout: 5000 }).catch(() => {});
 await page.click('#dlgOk').catch(() => {});

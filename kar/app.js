@@ -320,19 +320,38 @@
     };
   }
 
-  function tankBlock(d) {
-    var t = (d && d.tank) || {}, kv = [];
-    [['petrol', 'پطرول'], ['diesel', 'دیزل']].forEach(function (p) {
+  var FUELS = [['petrol', 'پطرول'], ['diesel', 'دیزل']];
+
+  // Missing readings must never be presented as a measured zero.
+  function reading(value) {
+    var s = toEn(value).replace(/[٬،,]/g, '').replace('٫', '.').trim();
+    return /^-?\d+(?:\.\d+)?$/.test(s) && isFinite(Number(s)) ? Number(s) : null;
+  }
+
+  function volume(value) {
+    var n = reading(value);
+    return n == null ? '—' : fmt(n);
+  }
+
+  function tankLine(v) {
+    return v.show == null ? v.label : fmt(v.show) + ' لیتر · ' + v.label;
+  }
+
+  function tankBlock(d, fuel) {
+    var t = (d && d.tank) || {}, kv = [], title = 'مخزن';
+    FUELS.forEach(function (p) {
+      if (fuel && p[0] !== fuel) return;
+      if (fuel) title += ' ' + p[1];
       var x = t[p[0]] || {}, v = tankView(x);
-      kv.push([p[1] + ' — موجودی', fmt(x.show) + ' لیتر' +
-        (x.low ? ' ⛔ کم آمده' : (x.near ? ' ⚠️ نزدیکِ حدِ کمبود' : ''))]);
-      if (v.pct >= 0) kv.push([p[1] + ' — پُر', '٪' + fmt(v.pct) + ' از ظرفیتِ ' + fmt(v.cap) + ' لیتر']);
+      var prefix = fuel ? '' : p[1] + ' — ';
+      kv.push([prefix + 'موجودی', tankLine(v)]);
+      if (v.pct >= 0) kv.push([prefix + (v.capSet ? 'ظرفیت' : 'ظرفیت پیش‌فرض'), fmt(v.cap) + ' لیتر · ' + fmt(v.pct) + '٪ پر']);
       v.tanks.forEach(function (k) {
-        kv.push([p[1] + ' — مخزنِ ' + k.n, fmt(k.cur) + ' لیتر' + (k.cap > 0 ? ' از ' + fmt(k.cap) + ' (٪' + fmt(k.pct) + ')' : '') + ' · ' + k.state]);
+        kv.push([prefix + 'مخزنِ ' + k.n, k.cur == null ? k.state : fmt(k.cur) + ' لیتر' + (k.cap > 0 ? ' از ' + fmt(k.cap) + ' (٪' + fmt(k.pct) + ')' : '') + ' · ' + k.state]);
       });
-      kv.push([p[1] + ' — وارد / فروش', fmt(x['in']) + ' / ' + fmt(x.out) + ' لیتر']);
+      if (x['in'] != null || x.out != null) kv.push([prefix + 'ورودی / فروش', volume(x['in']) + ' / ' + volume(x.out) + ' لیتر']);
     });
-    return { title: 'مخزن', kv: kv, table: null, note: '' };
+    return { title: title, kv: kv, table: null, note: '' };
   }
 
   function personBlock(p) {
@@ -411,8 +430,7 @@
       kv.push(['شمارِ قرض‌دار', fmt(people.length)]);
       kv.push(['قرض‌دارِ تمام‌شده/کم‌مانده', fmt(low.length)]);
       var tk = d.tank || {};
-      kv.push(['پطرولِ مخزن', fmt((tk.petrol || {}).show) + ' لیتر']);
-      kv.push(['دیزلِ مخزن', fmt((tk.diesel || {}).show) + ' لیتر']);
+      FUELS.forEach(function (p) { kv.push([p[1] + ' مخزن', tankLine(tankView(tk[p[0]]))]); });
       out.push({ title: 'خلاصهٔ ایستگاه' + (want ? ' — ' + monthLabel(want) : ''), kv: kv, table: null, note: '' });
       Object.keys(secs).forEach(function (id) {
         var b = sectionBlock(id, secs[id], want);
@@ -427,7 +445,11 @@
     for (var i = 0; i < named.length; i++) out.push(personBlock(named[i]));
 
     // ۳) مخزن
-    if (anyWord(t, TANK_WORDS)) out.push(tankBlock(d));
+    if (anyWord(t, TANK_WORDS) || /^(موجودی )?(دیزل|پطرول|پترول)$/.test(t)) {
+      var petrol = /پطرول|پترول/.test(t), diesel = /دیزل/.test(t);
+      if (!diesel || petrol) out.push(tankBlock(d, 'petrol'));
+      if (!petrol || diesel) out.push(tankBlock(d, 'diesel'));
+    }
 
     // ۴) بخش‌ها
     Object.keys(SEC_WORDS).forEach(function (id) {
@@ -762,18 +784,27 @@
    */
   function tankView(x) {
     x = x || {};
-    var cap = num(x.cap), show = num(x.show);
-    var pct = cap > 0 ? (x.pct != null ? num(x.pct) : Math.max(0, Math.min(100, Math.round(show / cap * 1000) / 10))) : -1;
-    var thr = num(x.threshold);
+    function fill(amount, capacity, supplied) {
+      if (amount == null || !(capacity > 0)) return -1;
+      if (amount <= 0) return 0;
+      var pct = reading(supplied);
+      return Math.max(0, Math.min(100, pct == null ? Math.round(amount / capacity * 1000) / 10 : pct));
+    }
+    var cap = reading(x.cap) || 0, show = reading(x.show), thr = reading(x.threshold) || 0;
+    if (show != null) show = Math.max(0, show);
+    var level = show == null ? 'unknown' : show === 0 ? 'out'
+      : x.low === true || (thr > 0 && show <= thr) ? 'low' : x.near === true ? 'near' : 'ok';
     return {
-      show: show, cap: cap, capSet: x.capSet !== false, pct: pct, threshold: thr,
+      show: show, cap: cap, capSet: x.capSet !== false, pct: fill(show, cap, x.pct), threshold: thr,
       thrPct: cap > 0 && thr > 0 ? Math.max(0, Math.min(100, thr / cap * 100)) : -1,
-      level: x.low ? 'out' : x.near ? 'low' : 'ok',
-      tanks: (x.tanks || []).map(function (t) {
-        var cur = num(t.cur), tc = num(t.cap);
-        return { n: t.n, cap: tc, cur: cur, pct: tc > 0 ? num(t.pct) : -1, act: !!t.act, low: !!t.low,
-                 empty: cur <= 0,
-                 state: cur <= 0 ? '⛔ خالی' : t.act ? (t.low ? '⚠️ از این می‌کشد — کم مانده' : '▶ از این می‌کشد') : '⏸ منتظر — بعد از مخزنِ پیشین' };
+      level: level, label: { unknown: 'نامشخص', out: 'خالی', low: 'کم', near: 'نزدیک حد', ok: 'موجود' }[level],
+      tanks: (Array.isArray(x.tanks) ? x.tanks : []).map(function (t) {
+        var cur = reading(t.cur), tc = reading(t.cap) || 0;
+        if (cur != null) cur = Math.max(0, cur);
+        var low = cur > 0 && t.low === true;
+        return { n: t.n, cap: tc, cur: cur, pct: fill(cur, tc, t.pct), act: !!t.act, low: low,
+          empty: cur === 0, state: cur == null ? 'نامشخص' : cur === 0 ? 'خالی' :
+            (t.act ? 'در حال مصرف' : 'ذخیره') + (low ? ' · کم مانده' : '') };
       })
     };
   }
@@ -788,7 +819,10 @@
     var t = snap.tank || {}, people = snap.debtors || [];
     var c = { out: 0, low: 0, ok: 0 };
     people.forEach(function (p) { if (p && c[p.status] !== undefined) c[p.status]++; });
-    function tk(x) { x = x || {}; return { show: num(x.show), low: !!x.low, near: !!x.near }; }
+    function tk(x) {
+      var v = tankView(x);
+      return { show: v.show, low: v.level === 'low' || v.level === 'out', near: v.level === 'near', label: v.label };
+    }
     var og = ownedGate && typeof ownedGate === 'object' ? ownedGate.gate : ownedGate;
     var owned = !!snap.gate && !!og && og === snap.gate;
     var ban = ownedGate && typeof ownedGate === 'object' && ownedGate.banner ? ownedGate.banner : snap.banner;
@@ -934,6 +968,8 @@
       localStorage.removeItem(KEY + '.told');
     } catch (e) { }
     cfg.stn = next;
+    clearOwnerPanes();
+    $('inPass').value = '';
     $('homeFuel').innerHTML = '';
     $('homeFuel').classList.add('hidden');
     dropOwner();
@@ -1048,8 +1084,8 @@
       });
     }
     lockButton();
-    if (!mode) { goPane('paneHome'); return; }
-    goPane(NAVS[mode][0][0]);
+    if (!mode) { goPane('paneHome', true); render(); return; }
+    goPane(NAVS[mode][0][0], true);
     render();
   }
 
@@ -1139,7 +1175,7 @@
     if (dot) dot.className = 'dot ' + (on ? 'on' : 'off');
     if (t) t.textContent = text;
     var st = $('lockState');
-    if (st) st.textContent = text;
+    if (st && !data) st.textContent = text;
   }
 
   /** حالی که روی صفحه نوشته می‌شود وقتی سوکت هنوز چیزی نداده — راست، نه امید. */
@@ -1706,11 +1742,9 @@
     chips();
     lockButton();
     var st = $('lockState');
-    if (st) st.textContent = data ? (data.gate ? '' : '⛔ برنامهٔ کامپیوترِ این پمپ هنوز رمزی ندارد، پس «حساب‌ها» روی گوشی باز نمی‌شود. '
-                                    + 'در برنامهٔ کامپیوتر: تنظیمات ← 🔑 رمزها و کد ← رمزِ برنامه را بگذارید.')
-                                  : 'در حالِ گرفتنِ اطلاعات از پمپ…';
-    var ip = $('inPass');
-    if (ip) ip.disabled = !(data && data.gate);
+    // Typing does not need a connection. Only verification requires a gate.
+    if (st) st.textContent = !data ? 'در انتظار اطلاعات پمپ… می‌توانید رمز را بنویسید.'
+      : data.gate ? '' : 'رمز مدیر به گوشی نرسیده است. در تنظیمات برنامهٔ کامپیوتر، «رمزها و کد» را بررسی کنید.';
     if (!pendingOwner || !$('lockPane') || $('lockPane').classList.contains('hidden')) return;
     if (ownerOk()) enterOwner();
   }
@@ -1729,7 +1763,6 @@
     show('appPane');
     loadMode();
     setMode(mode);          // بی در ⇒ خانه؛ با در ⇒ همان در (حساب‌ها ⇒ شاید رمز)
-    render();
     try { if (window.PumpAndroid && PumpAndroid.boot) PumpAndroid.boot('render'); } catch (e) { }
   }
 
@@ -1778,6 +1811,7 @@
   }
 
   function show(which) {
+    $('stationMenu').open = false;
     ['codePane', 'signinPane', 'setupPane', 'lockPane', 'appPane', 'pumpsPane'].forEach(function (id) {
       $(id).classList.toggle('hidden', id !== which);
     });
@@ -1820,7 +1854,7 @@
       h += '<div class="sub">آخرین عکس: ' + esc(sum.at || '—') + '</div><div class="figs">';
       [['petrol', 'پطرول'], ['diesel', 'دیزل']].forEach(function (f) {
         var x = sum.tank[f[0]];
-        h += '<div class="fig' + (x.low ? ' bad' : x.near ? ' warn' : '') + '"><div class="l">' + icon('paneTank') + ' ' + f[1] + ' (لیتر)</div><div class="v">' + fmt(x.show) + '</div></div>';
+        h += '<div class="fig' + (x.low ? ' bad' : x.near ? ' warn' : '') + '"><div class="l">' + icon('paneTank') + ' ' + f[1] + ' (لیتر)</div><div class="v">' + volume(x.show) + '</div><div class="sub">' + x.label + '</div></div>';
       });
       h += '</div><div class="sub pump-counts" style="margin-top:6px">قرض‌داران: ⛔ ' + fmt(sum.counts.out) + ' تمام‌شده · ⚠️ '
         + fmt(sum.counts.low) + ' کم مانده · ✅ ' + fmt(sum.counts.ok) + ' دارد</div>';
@@ -1895,7 +1929,7 @@
     var pass = $('inPass').value;
     var err = $('lockErr');
     err.classList.add('hidden');
-    if (!data || !data.gate) return;
+    if (!data || !data.gate || $('btnUnlock').disabled) return;
     $('btnUnlock').disabled = true;
     try {
       var d = data, ok = false, key = null, opened = null;
@@ -2331,18 +2365,62 @@
   }
 
   /** همهٔ کارت‌های فهرست — صافی با حال و نام (نامِ شخص یا نامِ حساب). */
+  // One sorted index per snapshot and role, reused for filtering and printing.
+  var indexedPeople, indexedRows, listObserver;
+
+  function resetEntries() {
+    indexedPeople = indexedRows = null;
+    if (listObserver) listObserver.disconnect();
+  }
+
   function entryList(people, want, q) {
-    var out = [];
-    (people || []).forEach(function (p) {
-      acctEntries(p).forEach(function (e) {
-        if (want && e.s.stand !== want) return;
-        if (q && norm(p.name).indexOf(q) < 0 && !(e.a && norm(e.a.title || '').indexOf(q) >= 0)) return;
-        out.push(e);
+    if (people !== indexedPeople || !indexedRows) {
+      var rows = [];
+      (people || []).forEach(function (p) {
+        var name = norm(p.name);
+        acctEntries(p).forEach(function (e) {
+          e.searchName = name;
+          e.searchAccount = e.a ? norm(e.a.title || '') : '';
+          rows.push(e);
+        });
       });
+      indexedRows = rows.sort(function (x, y) {
+        return entryRank(x) - entryRank(y) || String(x.p.name).localeCompare(String(y.p.name), 'fa') || x.i - y.i;
+      });
+      indexedPeople = people;
+    }
+    if (!want && !q) return indexedRows;
+    return indexedRows.filter(function (e) {
+      return (!want || e.s.stand === want) && (!q || e.searchName.indexOf(q) >= 0 || e.searchAccount.indexOf(q) >= 0);
     });
-    return out.sort(function (x, y) {
-      return entryRank(x) - entryRank(y) || String(x.p.name).localeCompare(String(y.p.name), 'fa') || x.i - y.i;
-    });
+  }
+
+  // Keep the entire filtered list for print, but only mount cards near the viewport.
+  function showEntries(list, rows, cls) {
+    if (listObserver) listObserver.disconnect();
+    list.textContent = '';
+    if (!rows.length) { list.innerHTML = '<div class="sub">کسی پیدا نشد.</div>'; return; }
+    var more = document.createElement('button'), i = 0;
+    more.className = 'moreAccounts';
+    more.textContent = 'نمایش بیشتر';
+    function append() {
+      if (listObserver) listObserver.disconnect();
+      var end = Math.min(rows.length, i + 36), html = '';
+      for (; i < end; i++) html += entryCard(rows[i], cls);
+      more.insertAdjacentHTML('beforebegin', html);
+      if (i === rows.length) more.remove();
+      else if (listObserver) listObserver.observe(more);
+    }
+    if (!listObserver && window.IntersectionObserver) {
+      listObserver = new IntersectionObserver(function (entries) {
+        entries.forEach(function (e) {
+          if (e.isIntersecting && e.target.isConnected) e.target.click();
+        });
+      }, { rootMargin: '360px' });
+    }
+    more.addEventListener('click', append);
+    list.appendChild(more);
+    append();
   }
 
   /** چهار عددِ نوارِ بالای برنامهٔ کامپیوتر + مخزن + کاشیِ بخش‌ها — درِ «حساب‌ها». */
@@ -2351,7 +2429,6 @@
     if (!box) return;
     var bn = (data && data.banner) || [];
     $('dashReports').innerHTML = bn.length ? reportButtons('view', 'banner') : '';
-    $('tankReports').innerHTML = data.tank ? reportButtons('view', 'tank') : '';
     box.innerHTML = bn.length
       ? bn.map(function (b) {
           return '<div class="bn ' + esc(b[2] || '') + '"><div class="l">' + esc(b[0]) + '</div>' +
@@ -2393,8 +2470,7 @@
           '<b>' + fmt(c[f[0]] || 0) + '</b>' + f[1] + '</button>';
       }).join('');
     //  ⚠️ قرضدارِ تمام‌شده اول، بعد قرضدار، کم‌مانده، دارد، صاف (‎entryRank‎)
-    list.innerHTML = entryList(people, staffFilter, q).map(function (e) { return entryCard(e, 'st-row'); }).join('')
-      || '<div class="sub">کسی پیدا نشد.</div>';
+    showEntries(list, entryList(people, staffFilter, q), 'st-row');
   }
 
   /**
@@ -2404,56 +2480,67 @@
    * واردشده» ساخته می‌شد که هیچ‌جای برنامه نیست)، خطِ حدِ هشدار، و هر مخزنِ
    * شماره‌دار جدا با موجودی/ظرفیت/درصد و «از این می‌کشد». ⛔ هیچ عددی این‌جا ساخته نمی‌شود.
    */
-  function tankCard(name, x, compact) {
-    var v = tankView(x), diesel = name === 'دیزل';
-    var badge = v.level === 'out' ? '<span class="badge out">' + icon('warning') + ' کم آمده — سفارش بدهید</span>'
-      : v.level === 'low' ? '<span class="badge low">' + icon('warning') + ' نزدیکِ حد</span>' : '<span class="badge ok">' + icon('check') + ' کافی</span>';
+  function tankBadge(v) {
+    var style = v.level === 'near' ? 'low' : v.level;
+    return '<span class="badge ' + style + '">' + v.label + '</span>';
+  }
+
+  function tankCard(fuel, name, x, compact) {
+    var v = tankView(x), badge = tankBadge(v);
     function bar(pct, thr) {
       return '<div class="gauge" role="img" aria-label="٪' + fmt(pct) + ' پر"><i style="width:' + pct + '%"></i>' +
         (thr >= 0 ? '<s style="inset-inline-start:' + thr + '%" title="حدِ هشدار"></s>' : '') + '</div>';
     }
-    var h = '<div class="tank t-' + v.level + (diesel ? ' diesel' : '') + '"><div class="hd"><b>' + icon('paneTank') + ' ' + name + '</b>' + badge + '</div>' +
-      '<div class="tnow"><span class="big num">' + fmt(v.show) + '</span><span class="u">لیتر باقی‌مانده</span></div>';
+    var h = '<div data-fuel="' + fuel + '" class="tank ' + fuel + ' t-' + v.level + '"><div class="hd"><b>' + icon('paneTank') + ' ' + name + '</b>' + badge + '</div>' +
+      '<div class="tnow"><span class="big num">' + volume(v.show) + '</span><span class="u">' + (v.show == null ? 'موجودی نرسیده' : 'لیتر باقی‌مانده') + '</span></div>';
     if (v.pct >= 0) {
       h += bar(v.pct, v.thrPct) +
-        '<div class="tcap"><b class="num">٪' + fmt(v.pct) + '</b> درصد پر بودن — ظرفیت کل <span class="num">' + fmt(v.cap) + '</span> لیتر' +
-        (v.capSet ? '' : ' <small>(ظرفیت در برنامه نوشته نشده؛ پیش‌فرض)</small>') + '</div>';
-    } else h += '<div class="sub">درصدِ پُری: برنامهٔ کامپیوترِ پمپ را به‌روز کنید تا ظرفیت بیاید.</div>';
-    if (v.threshold > 0) h += '<div class="sub">آستانهٔ هشدار (لیتر): <span class="num">' + fmt(v.threshold) + '</span> لیتر</div>';
+        '<div class="tcap"><b class="num">٪' + fmt(v.pct) + '</b> پر · ظرفیت <span class="num">' + fmt(v.cap) + '</span> لیتر' +
+        (v.capSet ? '' : ' <small>(پیش‌فرض)</small>') + '</div>';
+    }
+    if (!compact && v.threshold > 0) h += '<div class="sub">حد هشدار ' + fmt(v.threshold) + ' لیتر</div>';
     if (v.tanks.length && !compact) {
       h += '<div class="tlist">' + v.tanks.map(function (t) {
         return '<div class="tn' + (t.act ? ' act' : '') + (t.low ? ' low' : '') + (t.empty ? ' empty' : '') + '">' +
           '<div class="th"><b>مخزنِ ' + esc(t.n) + '</b><span>' + t.state + '</span></div>' +
-          '<div class="tv"><span class="num">' + fmt(t.cur) + '</span> لیتر' +
-            (t.cap > 0 ? ' از <span class="num">' + fmt(t.cap) + '</span> · <b class="num">٪' + fmt(t.pct) + '</b>' : ' · ظرفیت نوشته نشده') + '</div>' +
+          '<div class="tv"><span class="num">' + volume(t.cur) + '</span> لیتر' +
+            (t.pct >= 0 ? ' از <span class="num">' + fmt(t.cap) + '</span> · <b class="num">٪' + fmt(t.pct) + '</b>' : '') + '</div>' +
           (t.pct >= 0 ? bar(t.pct, -1) : '') + '</div>';
       }).join('') + '</div>';
-    } else if (v.tanks.length) h += '<div class="sub">' + fmt(v.tanks.length) + ' مخزن — جزئیات در «مخزن»</div>';
-    if (!compact) h += '<div class="io"><div class="mini"><div class="l">جمله ورودی</div><div class="v">' + fmt(x['in']) + ' <small>لیتر</small></div></div>' +
-        '<div class="mini"><div class="l">جمله فروش</div><div class="v">' + fmt(x.out) + ' <small>لیتر</small></div></div></div>';
+    }
+    if (!compact && (x['in'] != null || x.out != null)) {
+      h += '<div class="io"><div class="mini"><div class="l">ورودی</div><div class="v">' + volume(x['in']) + ' <small>لیتر</small></div></div>' +
+        '<div class="mini"><div class="l">فروش</div><div class="v">' + volume(x.out) + ' <small>لیتر</small></div></div></div>';
+    }
+    if (!compact && canReport()) {
+      if (v.show != null || v.tanks.length) h += reportButtons('view', fuel);
+      var buys = (data.sections || {}).storage;
+      var col = buys && (buys.head || []).indexOf('تیل');
+      if (buys && col >= 0) {
+        var rows = (buys.rows || []).filter(function (row) { return row[col] === name; }).slice(-30);
+        if (rows.length) h += '<details class="purchases"><summary>خریدهای ' + name + '</summary>' +
+          tableHtml(buys.head, rows) + '</details>';
+      }
+    }
     return h + '</div>';
   }
 
   function tankFigs(compact) {
-    var t = (data && data.tank) || {}, h = '';
-    [['petrol', 'پطرول'], ['diesel', 'دیزل']].forEach(function (p) { h += tankCard(p[1], t[p[0]] || {}, compact); });
-    return h || '<div class="sub">داده‌ای نیست.</div>';
+    var t = (data && data.tank) || {};
+    return FUELS.map(function (p) { return tankCard(p[0], p[1], t[p[0]] || {}, compact); }).join('');
   }
 
   function renderTank() {
     $('tankBox').innerHTML = tankFigs(false);
-
-    var buys = ((data && data.sections) || {}).storage;
-    $('buyBox').innerHTML = buys
-      ? tableHtml(buys.head, (buys.rows || []).slice(-30))
-      : '<div class="sub">داده‌ای نیست.</div>';
+    $('bothFuels').classList.toggle('hidden', !canReport() || !data.tank);
+    $('tankReports').innerHTML = canReport() && data.tank ? reportButtons('view', 'tank') : '';
   }
 
   function renderDebtors() {
     var q = norm($('inFind').value), want = $('selSt').value;
-    var h = entryList((data && data.debtors) || [], want, q).map(function (e) { return entryCard(e, ''); }).join('');
-    $('debtReports').innerHTML = h ? reportButtons('view', 'debt') : '';
-    $('debtList').innerHTML = h || '<div class="sub">کسی پیدا نشد.</div>';
+    var rows = entryList((data && data.debtors) || [], want, q);
+    $('debtReports').innerHTML = rows.length ? reportButtons('view', 'debt') : '';
+    showEntries($('debtList'), rows, '');
   }
 
   var secTab = '';
@@ -2461,13 +2548,13 @@
   function renderSections() {
     var secs = (data && data.sections) || {};
     var ids = Object.keys(secs);
-    if (!ids.length) { $('secTabs').innerHTML = ''; $('secBox').innerHTML = '<div class="card sub">داده‌ای نیست.</div>'; return; }
+    if (!ids.length) { $('secTabs').innerHTML = ''; $('selMonth').innerHTML = ''; $('secBox').innerHTML = '<div class="card sub">داده‌ای نیست.</div>'; return; }
     if (ids.indexOf(secTab) < 0) secTab = ids[0];
 
     $('secTabs').innerHTML = ids.map(function (id) {
-      return '<button data-sec="' + esc(id) + '" aria-selected="' + (id === secTab) + '">' +
-        secIcon(id) + ' ' + esc(secs[id].t) + '</button>';
+      return '<option value="' + esc(id) + '">' + esc(secs[id].t) + '</option>';
     }).join('');
+    $('secTabs').value = secTab;
 
     var sec = secs[secTab];
     var months = {}, list = [];
@@ -2702,28 +2789,33 @@
     } catch (e) { }
   }
 
+  function renderActive() {
+    if (curPane === 'paneStaff') renderStaff();
+    else if (curPane === 'paneTank') renderTank();
+    else if (curPane === 'paneHome') homeFuel();
+    else if (curPane === 'paneBot') {
+      if (!$('paneBot').classList.contains('solo')) quickQuestions();
+    } else if (mode === 'owner' && ownerOk()) {
+      if (curPane === 'paneDebt') renderDebtors();
+      if (curPane === 'paneSec') renderSections();
+      if (curPane === 'paneDash') renderDash();
+    }
+  }
+
   function render() {
     if (!unlocked) return;
+    resetEntries();
     if (data && data.station && data.station.name) $('stName').textContent = data.station.name;
     chips();
     lockButton();
     renderAlerts();
-    renderTank();
-    renderStaff();
-    if (!mode) homeFuel();
-    if (curPane === 'paneBot' && !$('paneBot').classList.contains('solo')) quickQuestions();
-    //  ⛔ دادهٔ «حساب‌ها» فقط وقتی به صفحه می‌رسد که همان در باز باشد — حتی
-    //  در صفحهٔ پنهان هم نه، تا کارمند با ابزارِ مرورگر هم نبیند.
-    if (mode === 'owner' && ownerOk()) {
-      renderDebtors();
-      renderSections();
-      renderDash();
-    } else clearOwnerPanes();
+    if (mode !== 'owner' || !ownerOk()) clearOwnerPanes();
+    renderActive();
   }
 
   /** همهٔ نوشته‌های درِ «حساب‌ها» پاک — پس از 🔒 یا در درِ کارمندان. */
   function clearOwnerPanes() {
-    ['bannerBox', 'dashTank', 'dashTiles', 'debtList', 'secTabs', 'secBox'].forEach(function (id) {
+    ['bannerBox', 'dashTank', 'dashTiles', 'debtList', 'secTabs', 'selMonth', 'secBox'].forEach(function (id) {
       var el = $(id); if (el) el.innerHTML = '';
     });
     if (mode === 'owner') clearReports();
@@ -2735,7 +2827,7 @@
     if (!b) return;
     var cur = document.documentElement.getAttribute('data-theme')
       || (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-    b.innerHTML = icon(cur === 'dark' ? 'sun' : 'moon');
+    b.innerHTML = icon(cur === 'dark' ? 'sun' : 'moon') + (cur === 'dark' ? ' حالت روشن' : ' حالت تیره');
     //  نوارِ وضعیتِ گوشی هم‌رنگِ سربرگ
     var m = document.querySelector('meta[name="theme-color"]');
     if (m) m.setAttribute('content', cur === 'dark' ? '#142237' : '#ffffff');
@@ -2825,6 +2917,12 @@
     list.disabled = !months.size;
   }
 
+  function defaultTools() {
+    var wide = window.matchMedia('(min-width: 740px)').matches;
+    $('monthlyTool').open = wide;
+    $('personFinder').open = wide || !canReport();
+  }
+
   function quickQuestions() {
     var owner = canReport();
     var list = [['مخزن', 'paneTank', 'موجودی مخزن'], ['کمبود تیل', 'warning', 'کمبود تیل']];
@@ -2841,7 +2939,7 @@
     var select = $('reportSection'), selected = select.value;
     var sections = owner && data.sections || {};
     var keys = Object.keys(sections);
-    $('reportBuilder').classList.toggle('hidden', !keys.length);
+    $('monthlyTool').classList.toggle('hidden', !keys.length);
     select.innerHTML = keys.map(function (id) {
       return '<option value="' + esc(id) + '">' + esc(sections[id].t) + '</option>';
     }).join('');
@@ -2873,13 +2971,11 @@
 
   function homeFuel() {
     var tank = data && data.tank, box = $('homeFuel');
-    var fuels = [['petrol', 'پطرول'], ['diesel', 'دیزل']].filter(function (f) {
-      return tank && tank[f[0]] && tank[f[0]].show != null;
-    });
-    box.classList.toggle('hidden', !fuels.length);
-    box.innerHTML = fuels.map(function (f) {
-      return '<div><span>' + icon('paneTank') + ' ' + f[1] + '</span><strong class="num">' +
-        fmt(tank[f[0]].show) + '</strong> لیتر</div>';
+    box.classList.toggle('hidden', !tank);
+    box.innerHTML = !tank ? '' : FUELS.map(function (f) {
+      var v = tankView(tank[f[0]]);
+      return '<div data-fuel="' + f[0] + '"><span>' + icon('paneTank') + ' ' + f[1] + '</span>' +
+        '<strong class="num">' + volume(v.show) + '</strong>' + (v.show == null ? '' : ' لیتر') + tankBadge(v) + '</div>';
     }).join('');
   }
 
@@ -2965,10 +3061,14 @@
   }
 
   function clearReports() {
-    reports = []; choices = [];
+    resetEntries();
+    $('staffList').textContent = '';
+    $('staffCounts').textContent = '';
+    $('tankBox').textContent = '';
+    $('bothFuels').open = false;
     newQuestion();
     $('allReports').classList.add('hidden');
-    $('reportBuilder').classList.add('hidden');
+    $('monthlyTool').classList.add('hidden');
     $('personFinder').classList.add('hidden');
     ['askQuick', 'personOptions', 'reportSection', 'reportMonth', 'dashReports', 'debtReports', 'tankReports'].forEach(function (id) {
       $(id).innerHTML = '';
@@ -3143,6 +3243,7 @@
       if (a) doc = acctDoc(p, a, Number(k[2] || 0));
     } else if (result !== null && reports[result]) doc = blockDoc(reports[result]);
     else if (view === 'banner') doc = blockDoc(ownerSummary());
+    else if (view === 'petrol' || view === 'diesel') doc = blockDoc(tankBlock(data, view));
     else if (view === 'tank') doc = blockDoc(tankBlock(data));
     else if (view === 'debt') doc = blockDoc(debtorSummary($('selSt').value, norm($('inFind').value)));
     if (!doc) return;
@@ -3230,6 +3331,16 @@
     //  ⛔ پیش از بیرون رفتن می‌پرسد (صاحب ریپو، ۱۴۰۵/۰۷/۱۶: «می‌زنم بیرون
     //  می‌شود و تایید نمی‌آید»). بیرون رفتن کدِ پمپ و هر چه از آن در گوشی
     //  مانده را پاک می‌کند و برگشتن یعنی زدنِ دوبارهٔ کد.
+    var menu = $('stationMenu');
+    document.addEventListener('click', function (e) {
+      if (menu.open && !menu.querySelector('summary').contains(e.target)) menu.open = false;
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && menu.open) {
+        menu.open = false;
+        menu.querySelector('summary').focus();
+      }
+    });
     $('btnOther').addEventListener('click', askLeave);
     // ── شورا چ۴: پمپ‌هایم ──
     $('btnAddPump').addEventListener('click', addPump);
@@ -3272,6 +3383,7 @@
       askOwner();
     });
     $('btnLockBack').addEventListener('click', function () {
+      $('inPass').value = '';
       pendingOwner = false;
       show('appPane');
       setMode('staff');
@@ -3300,7 +3412,6 @@
       if (!b) return;
       secTab = b.getAttribute('data-sec');
       $('selMonth').value = '';
-      renderSections();
       goPane('paneSec');
     });
     var atg = $('alertToggle');
@@ -3330,10 +3441,10 @@
       $('btnBackStaff').addEventListener('click', function () { goPane('paneStaff'); });
     });
 
-    Array.prototype.forEach.call(document.querySelectorAll('.openBot'), function (btn) {
-      btn.addEventListener('click', function () { goPane('paneBot'); newQuestion(); });
-    });
     $('startOver').addEventListener('click', newQuestion);
+    var wideTools = window.matchMedia('(min-width: 740px)');
+    if (wideTools.addEventListener) wideTools.addEventListener('change', defaultTools);
+    else if (wideTools.addListener) wideTools.addListener(defaultTools);
     $('reportSection').addEventListener('change', reportMonths);
     $('reportBuilder').addEventListener('submit', function (e) {
       e.preventDefault();
@@ -3359,10 +3470,9 @@
     $('morePeople').addEventListener('click', function () {
       if (canReport()) {
         $('inFind').value = ''; $('selSt').value = '';
-        renderDebtors();
         goPane('paneDebt');
       } else {
-        $('inStaffFind').value = ''; staffFilter = ''; renderStaff();
+        $('inStaffFind').value = ''; staffFilter = '';
         goPane('paneStaff');
       }
     });
@@ -3402,10 +3512,8 @@
     $('selSt').addEventListener('change', renderDebtors);
     $('selMonth').addEventListener('change', renderSections);
 
-    $('secTabs').addEventListener('click', function (e) {
-      var b = e.target.closest('button[data-sec]');
-      if (!b) return;
-      secTab = b.getAttribute('data-sec');
+    $('secTabs').addEventListener('change', function () {
+      secTab = this.value;
       $('selMonth').value = '';
       renderSections();
     });
@@ -3521,13 +3629,13 @@
     });
   }
 
-  function goPane(id) {
+  function goPane(id, skipRender) {
     ALL_PANES.forEach(function (p) {
       var el = $(p);
       if (el) el.classList.toggle('hidden', p !== id);
     });
     if (id === 'paneBot') {
-      quickQuestions();
+      defaultTools();
     }
     var pb = $('paneBot');
     if (pb.classList.contains('solo') && $('botOut').querySelector('.back')) newQuestion();
@@ -3536,6 +3644,7 @@
     //  روی خانه، گروه، ربات و بخش‌ها نه — آن‌جا فقط جلوی کار را می‌گرفتند.
     var ac = $('alertCard');
     curPane = id;
+    if (!skipRender) renderActive();
     if (ac && ALERT_PANES.indexOf(id) < 0) ac.classList.add('hidden');
     else if (ac) renderAlerts();
     navMark(id);

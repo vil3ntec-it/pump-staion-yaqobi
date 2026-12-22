@@ -160,7 +160,7 @@ await page.click('#debtList button[data-pid="2"]');
 
 console.log('۲) PDF / چاپِ یک بخش');
 await page.click('#nav button[data-pane="paneSec"]');
-await page.click('#secTabs button[data-sec="expense"]');
+await page.selectOption('#secTabs', 'expense');
 await page.click('[data-print-sec]');
 await page.evaluate(() => { window.__printed = ['']; });
 await page.click('[data-print-sec]');
@@ -174,6 +174,17 @@ ok(mdoc.includes('تعمیرِ پمپ') && !mdoc.includes('نان کارمندا
 // Reports use the exact filtered result. Image files stay on this device.
 await page.click('#nav button[data-pane="paneBot"]');
 if (OUT) await page.screenshot({ path: path.join(OUT, 'assistant.png') });
+for (const [width, height] of [[768,1024],[1180,820],[568,320],[320,568],[390,844]]) {
+  await page.setViewportSize({width,height});
+  await page.waitForFunction(w => document.querySelector('#monthlyTool').open === (w >= 740), width);
+  ok(await page.evaluate(() => {
+    const a = document.querySelector('.quickGroup').getBoundingClientRect();
+    const b = document.querySelector('#monthlyTool').getBoundingClientRect();
+    return document.documentElement.scrollWidth <= innerWidth &&
+      (innerWidth >= 740 ? b.right <= a.left : b.top >= a.bottom);
+  }), 'چیدمان ربات در عرض ' + width);
+}
+await page.click('#monthlyTool summary');
 await page.selectOption('#reportSection', 'expense');
 await page.selectOption('#reportMonth', '1405/06');
 await page.click('#reportBuilder button');
@@ -184,6 +195,7 @@ const picked = await page.evaluate(() => window.__printed.at(-1));
 ok(picked.includes('تعمیرِ پمپ') && !picked.includes('نان کارمندان'), 'چاپ گزارش مطابق ماه انتخابی');
 await page.click('#startOver');
 ok(!await page.inputValue('#inAsk') && !await page.textContent('#botOut'), 'پرسش تازه با نتیجهٔ خالی');
+await page.click('#personFinder summary');
 await page.click('#personOptions button');
 ok((await page.textContent('#botOut')).includes('هارون'), 'انتخاب مستقیم شخص');
 await page.click('#startOver');
@@ -209,6 +221,7 @@ if (OUT) await page.screenshot({ path: path.join(OUT, 'monthly.png') });
 await page.click('#botOut [data-print-result]');
 const monthly = await page.evaluate(() => window.__printed.at(-1));
 ok(monthly.includes('تعمیرِ پمپ') && !monthly.includes('نان کارمندان'), 'گزارش ربات فقط ردیف‌های ماه خواسته‌شده را چاپ می‌کند');
+await page.click('#startOver');
 await page.click('#askQuick [data-question="فهرست حساب‌ها"]');
 await page.click('#botOut [data-image]');
 await page.waitForSelector('#imagePage:not(.hidden)');
@@ -216,12 +229,21 @@ await page.click('#nextImage');
 ok((await page.textContent('#imageNumber')).includes('2'), 'فهرست بلند به تصویر بعدی می‌رود');
 await page.click('#prevImage');
 await page.click('#closeReport');
+await page.click('#startOver');
 await page.click('#askQuick [data-question="خلاصهٔ حساب‌ها"]');
 ok((await page.textContent('#botOut')).includes('1,212,000'), 'خلاصهٔ مالی از ارقام برنامه');
 await page.click('#nav button[data-pane="paneDash"]');
 await page.click('#dashReports [data-print-view]');
 ok((await page.evaluate(() => window.__printed.at(-1))).includes('1,212,000'), 'چاپ خلاصهٔ حساب‌ها');
 await page.click('#nav button[data-pane="paneTank"]');
+const petrolCard = await page.textContent('#tankBox .petrol');
+const dieselCard = await page.textContent('#tankBox .diesel');
+ok(petrolCard.includes('20,000') && !petrolCard.includes('12,000') &&
+   dieselCard.includes('12,000') && !dieselCard.includes('20,000'), 'تفکیک خریدهای پطرول و دیزل');
+await page.click('#tankBox .diesel [data-print-view]');
+const fuelDoc = await page.evaluate(() => window.__printed.at(-1));
+ok(fuelDoc.includes('دیزل') && fuelDoc.includes('900') && !fuelDoc.includes('پطرول'), 'چاپ فقط دیزل');
+await page.click('#bothFuels summary');
 await page.click('#tankReports [data-print-view]');
 ok((await page.evaluate(() => window.__printed.at(-1))).includes('11,500'), 'چاپ مخزن');
 await page.click('#nav button[data-pane="paneDebt"]');
@@ -235,8 +257,13 @@ await page.click('#modeSeg button[data-mode="staff"]');
 await page.click('#nav button[data-pane="paneBot"]');
 ok(!await page.isVisible('#reportBuilder') && !await page.locator('#reportSection option').count() &&
    !await page.textContent('#botOut'), 'با تغییر نقش، گزارش و انتخاب‌های کارفرما پاک می‌شوند');
+ok(!await page.locator('#tankBox [data-print-view],#tankBox .purchases,#secTabs option,#selMonth option').count(),
+   'پس از تغییر نقش، خریدها و گزینه‌های خصوصی باقی نمی‌مانند');
+await page.click('#nav button[data-pane="paneTank"]');
+ok(!await page.locator('#tankBox [data-print-view],#tankBox .purchases').count() &&
+   !await page.isVisible('#bothFuels'), 'کارمند فقط موجودی مخزن را می‌بیند');
 await page.click('#nav button[data-pane="paneStaff"]');
-await page.click('#paneStaff .openBot');
+await page.click('#nav button[data-pane="paneBot"]');
 ok(await page.isVisible('#inAsk') && !await page.isVisible('#allReports'), 'میان‌بر ربات برای کارمند');
 await page.fill('#inAsk', 'محمد کریم');
 await page.click('#btnAsk');
