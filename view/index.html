@@ -969,7 +969,15 @@
     if (fresh) h += '<button class="chat-new" id="chatNew" data-act="chat-down">↓ پیامِ تازه</button>';
     if (chatErr) h += '<div class="chat-err">' + esc(chatErr) + '</div>';
 
-    if (chatBlocked) {
+    // Keep the actual input mounted during polling and media loads. Replacing
+    // it loses the pending name, cursor position and the phone keyboard.
+    var composer = !chatBlocked && chatEl.querySelector(chatName ? '.chat-foot' : '.chat-name');
+    var keepInput = composer && !!chatEl.querySelector('#chatRecT') === !!chatRecorder;
+    if (keepInput) {
+      while (composer.previousSibling) chatEl.removeChild(composer.previousSibling);
+      composer.insertAdjacentHTML('beforebegin', h);
+      if (old && old.value !== draft) old.value = draft;
+    } else if (chatBlocked) {
       h += '<div class="chat-blocked">صاحبِ پمپ این گفت‌وگو را بسته است؛ فقط می‌توانید بخوانید.</div>';
     } else if (!chatName) {
       h += '<div class="chat-name"><input id="chatNameIn" placeholder="نامِ شما (تا صاحبِ پمپ بداند کیست)" maxlength="60">' +
@@ -984,7 +992,7 @@
            '<input type="text" id="chatText" placeholder="پیام…" value="' + esc(draft) + '" maxlength="4000">' +
            '<button class="send" data-act="chat-send">▶</button></div>';
     }
-    chatEl.innerHTML = h;
+    if (!keepInput) chatEl.innerHTML = h;
     var body = chatEl.querySelector('#chatBody');
     if (atEnd) {
       if (body && typeof body.scrollTo === 'function') body.scrollTo(0, 1e9);
