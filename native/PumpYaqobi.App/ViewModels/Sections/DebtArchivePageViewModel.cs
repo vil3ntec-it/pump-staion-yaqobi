@@ -92,6 +92,9 @@ public sealed partial class DebtArchiveRowViewModel : RowViewModel
         get => Shown(nameof(BardagiText), Shamsi.MoneyOrBlank(_owner.Calc.RowBardagi(_r)));
         set { if (!Typed(nameof(BardagiText), value)) return; ManualBardagi = Shamsi.Num(value); _r.ByMoney = true; Touch(); Refresh(); }
     }
+    // مانند حالت پیش‌فرض جدول اصلی، فقط جمع زیر ستون دیده می‌شود.
+    public string AlbaqiCellText => "";
+
     /// <summary>الباقیِ همین ردیف — بردگی − رسید، مثلِ ستونِ آخرِ جدولِ زنده.</summary>
     public string AlbaqiText =>
         Shamsi.Money(DebtCalculationService.RoundMoney(_owner.Calc.RowBardagi(_r) - Rasid));
@@ -289,13 +292,12 @@ public sealed partial class DebtArchiveViewModel : ObservableObject, IRowBatchHo
             // ⚠️ هر جمع زیرِ ستونِ خودش؛ ستونی که در این دفتر پنهان است، جمعش هم نمی‌آید
             var cells = new List<TotalCell>
             {
-                new("مقدار تیل", Shamsi.Money(t.Liters)),
-                new("مقدار بردگی", Shamsi.Money(DebtCalculationService.RoundMoney(bard))),
+                new(IsMoney ? "مقدار (افغانی)" : "مقدار تیل", Shamsi.Money(t.Liters), column: "مقدار تیل"),
+                new("بردگی", Shamsi.Money(DebtCalculationService.RoundMoney(bard)), column: "مقدار بردگی"),
             };
             if (IsMoney) cells.Add(new("رسید", Shamsi.Money(t.Rasid), "Pump.Ok"));
             else cells.Add(new("رسید تیل", Shamsi.Money(t.RasidFuel), "Pump.Ok"));
-            //  ⛔ (۱۴۰۵/۰۷/۲۴) جدول ستونِ «الباقی» ندارد — الباقی فقط در «جمله»
-            cells.Add(new("الباقی", Shamsi.Money(DebtCalculationService.RoundMoney(alb)), alb > 0m ? "Pump.Danger" : "Pump.Ok", TotalCell.NoColumn));
+            cells.Add(new("الباقی", Shamsi.Money(DebtCalculationService.RoundMoney(alb)), alb > 0m ? "Pump.Danger" : "Pump.Ok", column: "الباقی"));
             return cells;
         }
     }

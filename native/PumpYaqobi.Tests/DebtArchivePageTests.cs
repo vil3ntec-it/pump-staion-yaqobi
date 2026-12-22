@@ -102,6 +102,15 @@ public class DebtArchivePageTests : IDisposable
                                   "GrowsOnEnter=\"True\"", "RowAddBar", "DeleteCommand", "PercentPetrolText", "NoteText" })
             Assert.Contains(t, v);
         var person = SrcText.Read(Path.Combine(root, "PumpYaqobi.App", "Views", "Sections", "PersonView.axaml"));
+        static string[] Columns(string markup) =>
+            System.Xml.Linq.XDocument.Parse(markup).Descendants()
+                .Single(e => e.Name.LocalName == "DataGrid.Columns")
+                .Elements()
+                .Select(c => string.Join("|", c.Name.LocalName, c.Attribute("Header")?.Value,
+                    c.Attribute("Binding")?.Value, c.Attribute("Width")?.Value,
+                    c.Attribute("CellStyleClasses")?.Value, c.Attribute("IsReadOnly")?.Value))
+                .ToArray();
+        Assert.Equal(Columns(person), Columns(v));
         Assert.DoesNotContain("IsArchiveOpen", person);
         Assert.Contains("ToggleArchivesCommand", person);
         var debt = SrcText.Read(Path.Combine(root, "PumpYaqobi.App", "Views", "Sections", "DebtSectionView.axaml"));
