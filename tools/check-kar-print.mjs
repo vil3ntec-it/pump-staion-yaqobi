@@ -174,6 +174,19 @@ ok(mdoc.includes('تعمیرِ پمپ') && !mdoc.includes('نان کارمندا
 // Reports use the exact filtered result. Image files stay on this device.
 await page.click('#nav button[data-pane="paneBot"]');
 if (OUT) await page.screenshot({ path: path.join(OUT, 'assistant.png') });
+await page.selectOption('#reportSection', 'expense');
+await page.selectOption('#reportMonth', '1405/06');
+await page.click('#reportBuilder button');
+const selected = await page.textContent('#botOut');
+ok(selected.includes('تعمیرِ پمپ') && !selected.includes('نان کارمندان'), 'گزارش ماه از فهرست بدون تایپ');
+await page.click('#botOut [data-print-result]');
+const picked = await page.evaluate(() => window.__printed.at(-1));
+ok(picked.includes('تعمیرِ پمپ') && !picked.includes('نان کارمندان'), 'چاپ گزارش مطابق ماه انتخابی');
+await page.click('#startOver');
+ok(!await page.inputValue('#inAsk') && !await page.textContent('#botOut'), 'پرسش تازه با نتیجهٔ خالی');
+await page.click('#personOptions button');
+ok((await page.textContent('#botOut')).includes('هارون'), 'انتخاب مستقیم شخص');
+await page.click('#startOver');
 await page.fill('#inAsk', 'محمد کر');
 await page.click('#askMatches button');
 ok((await page.textContent('#botOut')).includes('محمد کریم'), 'پیشنهاد نام نیمه‌کاره، حساب درست را باز می‌کند');
@@ -220,6 +233,11 @@ ok(filtered.includes('محمد کریم') && !filtered.includes('هارون'), '
 console.log('۳) درِ کارمندان');
 await page.click('#modeSeg button[data-mode="staff"]');
 await page.click('#nav button[data-pane="paneBot"]');
+ok(!await page.isVisible('#reportBuilder') && !await page.locator('#reportSection option').count() &&
+   !await page.textContent('#botOut'), 'با تغییر نقش، گزارش و انتخاب‌های کارفرما پاک می‌شوند');
+await page.click('#nav button[data-pane="paneStaff"]');
+await page.click('#paneStaff .openBot');
+ok(await page.isVisible('#inAsk') && !await page.isVisible('#allReports'), 'میان‌بر ربات برای کارمند');
 await page.fill('#inAsk', 'محمد کریم');
 await page.click('#btnAsk');
 ok(!await page.$('#paneBot [data-image],#paneBot [data-print-acct],#paneBot [data-print-result]') &&

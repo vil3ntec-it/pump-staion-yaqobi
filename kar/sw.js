@@ -14,11 +14,11 @@
 //  نمی‌رسد. cloud.js اضافه شد و جوابِ درخواستِ ناموفق عوض شد، پس v3؛
 //  صفحهٔ «کدِ پمپ» و جداسازیِ هر پمپ، پس v4؛ دو درِ «حساب‌ها/کارمندان»، پس v5؛
 //  update.js اضافه شد، پس v6؛ پوشِ خبرها (app.js عوض شد)، پس v9.
-var CACHE = 'pump-kar-v32';
-var SHELL = ['./', './index.html', './app.js', './cloud.js', './update.js', './manifest.json', './Vazirmatn.woff2'];
+var CACHE = 'pump-kar-v33';
+var SHELL = ['./', './index.html', './app.js?v=33', './cloud.js', './update.js', './manifest.json', './Vazirmatn.woff2'];
 
 self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); })
+  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL.map(function (url) { return new Request(url, { cache: 'reload' }); })); })
     .then(function () { return self.skipWaiting(); }));
 });
 

@@ -632,20 +632,184 @@
     .seg button{padding-inline:4px}.banner .bn{padding:9px}.bn .v{font-size:1.1rem}
   }
   @media(max-height:680px){#codePane{padding-top:20px}.hero{padding-bottom:14px}.hero .logo{width:54px;height:54px;margin-bottom:12px}}
-  .askHeading{display:flex;align-items:center;gap:9px;font-size:1.1rem}
-  .askHeading .glyph,#askMatches .glyph{color:var(--accent)}
-  .question{display:flex;align-items:center;gap:6px}
-  .question input{min-width:0;padding-inline:10px}
-  #btnMic{padding:0;width:44px;flex:none;color:var(--accent)}
-  #btnAsk{padding-inline:12px}
-  #askHint{margin:12px 0 8px}
-  #askQuick,.exports{display:flex;flex-wrap:wrap;gap:7px}
-  #askQuick button,#askMatches button,.exports button{font-size:.87rem;font-weight:650;line-height:1.6;padding:8px 11px;color:var(--accent);border:0}
-  #askQuick .glyph,.exports .glyph{width:18px;height:18px;margin-left:5px}
-  #askMatches button{width:100%;display:flex;gap:10px;align-items:center;background:none;border-bottom:1px solid var(--line);
-    border-radius:0;color:var(--txt);text-align:start;overflow-wrap:anywhere}
-  #askMatches small{color:var(--muted);margin-right:auto;flex:none}
-  .exports{margin:12px 0 8px}.exports button{margin:0;flex:1;min-width:110px;background:var(--chip);box-shadow:none}
+  /* Mobile station and account views */
+  :root{--blue:#1456ce;--night:#092d72;--sky:#236af2;--rim:#ffffff26;--wash:#e5f0ff}
+  body{background:var(--bg)}
+  #codePane{padding:0 17px 24px;max-width:480px}
+  #codePane .hero,.stationScene,.desk,.balance,.lockhero{
+    position:relative;isolation:isolate;color:white;
+    background:radial-gradient(ellipse at 9% 5%,#438dff,transparent 68%),linear-gradient(125deg,#185cdf,#0b399e 90%)}
+  #codePane .hero{margin:0 -17px;padding:calc(38px + env(safe-area-inset-top)) 20px 145px;
+    display:grid;grid-template-columns:62px 1fr;align-items:center;gap:0 15px;text-align:right;
+    border-radius:0 0 32px 32px;overflow:hidden}
+  #codePane .logo{grid-row:span 2;margin:0;width:62px;height:62px;border-radius:19px;border:3px solid white}
+  #codePane h1{font-size:1.65rem;align-self:end;margin:0}
+  #codePane .hero .sub{color:#eaf4ff;align-self:start;font-size:.87rem}
+  .hills{position:absolute;bottom:0;left:0;width:100%;height:auto;z-index:-1;pointer-events:none}
+  #codePane .hills{bottom:5px;max-height:161px}
+  #codePane .pairing{margin-top:-28px;position:relative;border:none;box-shadow:0 10px 36px #092d7214;padding:21px}
+  .pairing label{font-size:1.22rem}
+  .pairing .code-in{background:var(--bg);letter-spacing:.23em;border:1.5px solid var(--line)}
+  .pairing .code-in:focus{border-color:var(--accent)}
+  .options{background:var(--card);border-radius:19px;gap:0;padding:3px 14px;border:1px solid var(--line)}
+  .options button{border:none;background:none;border-radius:0;padding:14px 0;gap:10px;font-weight:600}
+  .options button+button{border-top:1px solid var(--line)}
+  .options button::after{margin-right:auto;content:'‹'}
+  #lockPane{padding-top:calc(5vh + env(safe-area-inset-top))}
+  #lockPane .lockhero{background:linear-gradient(125deg,#145fd7,#103580);border-radius:26px;padding:24px 18px}
+  .lockhero .sub,.lockhero .glyph,.lockhero .chip{color:white}
+  .lockhero .chip{background:var(--rim);margin-top:10px}
+  #btnForget{color:var(--muted);background:none;border:0}
+  html{scroll-padding-block:145px 86px}
+  #appPane{padding:0 14px calc(106px + env(safe-area-inset-bottom))}
+  .appbar{margin:0 -14px 16px;padding:calc(10px + env(safe-area-inset-top)) 14px 0;
+    border:0;box-shadow:0 1px 0 var(--line);background:var(--card)}
+  .appbar .top{gap:2px}
+  .appbar .top .icb{color:var(--accent);width:40px}
+  .appbar .ttl{padding-inline-start:5px}
+  .appbar .brand{margin:0;width:37px;height:37px}
+  .appbar h1{font-size:1.04rem}
+  .appbar .live{font-size:.73rem}
+  .appbar .row{margin:6px 0 0;padding-bottom:7px}
+  .appbar .seg{padding:0;border-radius:0;margin-top:0;background:transparent;gap:18px}
+  .appbar .seg button{background:none;box-shadow:none;color:var(--muted);border-radius:0;position:relative;min-height:43px}
+  .appbar .seg button[aria-selected=true]{color:var(--accent);font-weight:850}
+  .appbar .seg button[aria-selected=true]::after{content:'';position:absolute;bottom:0;inset-inline:7%;height:3px;
+    border-radius:4px 4px 0 0;background:var(--accent)}
+  .appbar .seg button .glyph{color:inherit}
+  .stationScene{margin-bottom:14px;border-radius:24px;overflow:hidden;padding:18px 20px 103px}
+  .stationScene h2{color:white;margin:0;font-size:1.33rem}
+  .stationScene p{margin:2px 0;color:#e2efff;font-size:.89rem}
+  .stationScene .hills{max-height:137px}
+  #homeFuel{margin:-40px 12px 20px;position:relative;display:flex;border-radius:17px;padding:13px 0;box-shadow:0 6px 21px #123c8314;background:var(--card)}
+  #homeFuel div{flex:1;min-width:0;padding:0 8px;text-align:center;font-size:.78rem;color:var(--muted)}
+  #homeFuel div+div{border-inline-start:1px solid var(--line)}
+  #homeFuel span{display:block;font-weight:700}
+  #homeFuel .glyph{width:16px;height:16px;color:var(--accent)}
+  #homeFuel .num{font-size:1.24rem;display:inline-block;color:var(--txt);overflow-wrap:anywhere}
+  .choose{font-size:1.06rem;margin:0 0 8px}
+  .home .door{background:var(--card);border:1px solid var(--line);color:var(--txt);border-radius:19px;padding:16px 12px}
+  .home .door .ic{background:var(--chip);color:var(--accent);border-radius:16px}
+  .home .owner .ic{background:linear-gradient(140deg,#317bfc,#1248bb);color:white}
+  .home .door .sub{font-weight:450;color:var(--muted);font-size:.85rem}
+  .home .door .tag{background:none;color:var(--accent);padding:0}
+  #btnPumps,#btnAddPump{background:none;border:1px dashed var(--line);padding:10px}
+  .nav{padding:7px 6px calc(8px + env(safe-area-inset-bottom));box-shadow:0 -5px 30px #183d720c}
+  .nav button{justify-content:center;position:relative;padding:2px 0;font-weight:600;color:var(--muted);gap:3px}
+  .nav button .glyph{height:29px;width:46px;padding:3px 11px;border-radius:25px}
+  .nav button[aria-selected=true] .glyph{background:var(--chip);color:var(--accent)}
+  .nav button[data-pane="paneBot"] .glyph{color:white;background:var(--blue)}
+  .nav button[data-pane="paneBot"][aria-selected=true] .glyph{box-shadow:0 0 0 3px var(--chip)}
+  .openBot{display:flex;align-items:center;gap:10px;font-size:.96rem;width:100%;color:var(--accent);
+    background:var(--chip);border:1px solid var(--line);border-radius:17px;padding:12px 15px;margin-bottom:14px}
+  .openBot span:last-child{margin-right:auto}
+  .openBot .glyph{width:24px;height:24px}
+  #paneDash .balance{border:none;overflow:hidden;border-radius:22px;padding:18px}
+  .balance:before,.desk:before,.lockhero:before{
+    content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;z-index:-1;
+    background:repeating-radial-gradient(ellipse at -10% -30%,transparent 0 15px,#ffffff12 15.6px 16px,transparent 16.6px 21px)}
+  .balance h2{display:flex;align-items:center;justify-content:space-between;color:white;font-size:1.1rem;margin-bottom:12px}
+  .balance .bn{background:#0a2d7545;box-shadow:inset 0 0 0 1px var(--rim);padding:10px 12px}
+  .balance .bn .l,.balance .bn .u{color:#e8f3ff}
+  .balance .bn .v{color:white;font-size:1.43rem;font-weight:750;letter-spacing:-.03em}
+  .balance .bn .u{font-size:.72rem}
+  .balance .exports{margin-bottom:0}
+  .balance .exports button{background:white;color:#1044af}
+  #paneDash .card:not(.balance),#paneTank>.card:first-child,#paneStaff>.card:last-child,#paneDebt>.card:last-child{box-shadow:none;background:transparent;border:none;padding:0}
+  #paneDash h2,#paneTank h2{font-size:1.09rem}
+  .tank{border-radius:20px;padding:17px;margin-bottom:12px}
+  .tank .tnow .big{letter-spacing:-.04em}
+  .tank .gauge{height:12px;margin-block:12px}
+  .tank.t-out,.tank.t-low{box-shadow:none;border-color:var(--line)}
+  .tank.t-out .tnow .big{color:var(--red)}
+  .tank .io>div{border-radius:13px}
+  #paneStaff .card:first-child,#paneDebt .card:first-child{background:transparent;border:none;padding:0;box-shadow:none}
+  #inStaffFind,#inFind{background:var(--card);padding:13px 15px;border-radius:15px}
+  .counts button{background:var(--card);border:1px solid var(--line);border-radius:15px}
+  .counts button[aria-selected=true]{background:var(--blue);color:white;border-color:var(--blue)}
+  .counts button b{font-weight:750}
+  .dgrid{gap:9px}
+  .dcard{border-radius:18px;gap:9px;padding:14px 16px}
+  .dcard .hrow .n{font-weight:770}
+  .dcard .nums{border-top:1px solid var(--line);padding-top:7px}
+  .dcard .nums .ln{align-items:baseline}
+  .dcard .nums .ln .f{margin-left:auto;color:var(--muted)}
+  .dcard .nums .ln b{font-size:1.3rem}
+  #paneSec .tabs button{min-height:46px}
+  #secBox>.card,.ans{border-radius:20px}
+  #paneBot.solo>:not(#botOut){display:none}
+  .desk{padding:15px 16px;border-radius:24px;margin-bottom:9px}
+  .desk:before{background:radial-gradient(ellipse at 23% 32%,#ffffff24,transparent 33%),
+     repeating-radial-gradient(circle at 23% 35%,transparent 0 13px,#f1ffff1a 14px,transparent 15px 24px)}
+  .intro{min-height:92px;position:relative;padding-left:39%;display:flex;flex-direction:column;justify-content:center;margin-bottom:14px}
+  .intro h2{font-size:1.55rem;color:white;margin:0;font-weight:850}
+  .intro p{color:#e5f4ff;line-height:1.65;font-size:.94rem;margin:3px 0 0}
+  .mascot{position:absolute;left:0;width:38%;max-width:137px;top:50%;transform:translateY(-50%)}
+  .question{display:flex;align-items:center;gap:4px;border:1px solid var(--line);padding:5px;
+    background:var(--card);border-radius:17px;box-shadow:var(--shadow);color:var(--muted)}
+  .question:focus-within{box-shadow:0 0 0 3px #7bb6ff}
+  .question>span{margin-right:7px}
+  #inAsk{background:none;border:0;box-shadow:none;padding:6px;min-width:0;min-height:44px}
+  #btnMic,#btnAsk{width:42px;flex:none;padding:0;border:0;border-radius:13px;min-height:44px}
+  #btnMic{background:transparent;color:var(--accent)}
+  #btnAsk{background:var(--blue);color:white;box-shadow:none}
+  #askMatches{margin-top:9px;border-radius:15px;background:var(--card);padding:3px 8px}
+  #askMatches button,#personOptions button{width:100%;display:flex;gap:10px;align-items:center;background:none;border:0;border-bottom:1px solid var(--line);
+    border-radius:0;color:var(--txt);text-align:start;overflow-wrap:anywhere;padding:12px 6px}
+  #askMatches small,#personOptions .glyph{color:var(--muted);margin-right:auto;flex:none}
+  #askMatches .glyph{color:var(--accent)}
+  #askMatches button:last-child,#personOptions button:last-child{border-bottom:0}
+  #askQuick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:18px}
+  #askQuick button{display:flex;gap:8px;align-items:center;padding:10px 9px;border-radius:15px;
+    background:var(--card);color:var(--txt);font-size:.89rem;text-align:right;min-height:56px}
+  #askQuick button:last-child:nth-child(odd){grid-column:1/-1}
+  .toolTitle{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px}
+  .toolTitle button{color:var(--accent);border:none;background:transparent;font-size:.87rem;padding:4px 0}
+  .toolTitle .glyph{width:16px;margin-right:3px}
+  #botTools .toolTitle h2{margin-bottom:0}
+  #askQuick .glyph{color:var(--accent);padding:6px;width:34px;height:34px;background:var(--chip);border-radius:11px}
+  #botTools h2{margin:0 0 9px;font-size:1.03rem}
+  #reportBuilder{border-radius:20px;padding:15px;margin-bottom:20px}
+  #reportBuilder .glyph,#startOver .glyph{color:var(--accent);margin-left:5px}
+  .pickers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-bottom:12px}
+  .pickers label{display:block;color:var(--muted);font-size:.82rem;font-weight:600;min-width:0}
+  .pickers select{margin-top:5px;color:var(--txt);padding-inline:7px}
+  #reportBuilder button{width:100%;border-radius:13px;min-height:48px}
+  #reportBuilder button .glyph{color:inherit;margin-right:8px}
+  #personOptions{max-height:55vh;overflow:auto;border:1px solid var(--line);padding:0 12px;background:var(--card);border-radius:18px}
+  #personOptions span{border-radius:50%;background:var(--chip);color:var(--accent);display:grid;place-items:center;
+    width:35px;height:35px;flex:none;font-weight:750}
+  #queryTools{display:flex;align-items:center;justify-content:space-between;margin:4px 0 10px}
+  #queryTools h2{margin:0}
+  #startOver{background:transparent;border:none;color:var(--accent);font-size:.88rem;padding-inline:3px}
+  .answered .intro{display:none}
+  .answered .desk{padding:7px;border-radius:20px;margin-bottom:8px}
+  .answered #botOut{margin-bottom:18px}
+  .answered .ans h2{font-size:1.12rem;color:var(--accent)}
+  .answered .kv{padding:11px 0}
+  .exports{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0 8px}
+  .exports button{font-size:.87rem;font-weight:650;line-height:1.6;padding:8px 11px;color:var(--accent);
+    margin:0;flex:1;min-width:110px;background:var(--chip);box-shadow:none;border:0}
+  .exports .glyph{width:18px;height:18px;margin-left:5px}
+  @media(max-width:360px){
+    #appPane{padding-inline:10px}.appbar{margin-inline:-10px;padding-inline:9px}
+    #codePane{padding-inline:12px}#codePane .hero{margin-inline:-12px;padding-inline:14px;grid-template-columns:50px 1fr}
+    #codePane .logo{width:50px;height:50px;border-radius:14px}
+    #codePane .pairing{padding:16px}
+    .desk{padding:13px 10px}.question>span{display:none}
+    #askQuick button{padding:8px;font-size:.81rem}
+    .balance .bn .v{font-size:1.16rem}
+    .pickers{grid-template-columns:minmax(0,1fr)}
+  }
+  @media(min-width:560px){
+    .stationScene .hills{width:56%;max-height:100%;left:0}
+    .stationScene{padding:32px 24px 65px}
+    #homeFuel{max-width:400px}
+    .intro{padding-right:24px}.mascot{left:9%}
+    #askQuick{grid-template-columns:repeat(2,minmax(0,1fr))}
+    #askQuick button:last-child:nth-child(odd){grid-column:auto}
+  }
+  @media(max-height:680px){#codePane .hero{padding-top:16px;padding-bottom:103px}#codePane .hills{max-height:105px}}
   #imageReport:not([open]){display:none}
   #imageReport{color:var(--txt);background:var(--card);border:1px solid var(--line);border-radius:20px;
     width:min(96vw,620px);max-width:96vw;max-height:94vh;padding:14px;box-shadow:var(--shadow)}
@@ -661,6 +825,45 @@
 <script>try{var t=localStorage.getItem('pumpKar.theme');if(t!='dark'&&t!='light')t=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
 </head>
 <body>
+<svg style="position:absolute;width:0;height:0;overflow:hidden" viewBox="0 0 400 155" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="sky" x2=".1" y2="1"><stop stop-color="#4285fb" stop-opacity="0"/><stop offset="1" stop-color="#afe6ff"/></linearGradient>
+        <linearGradient id="canopy" x2=".8" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="#b8e8ff"/></linearGradient>
+        <g id="dispenser">
+          <path d="M2 0h16v32H2z" fill="#f4fbff"/><path d="M18 0l6 2v30h-6" fill="#83b9ff"/>
+          <path d="M4 4h12v9H4z" fill="#0a326b"/><path d="M6 7h8" stroke="#61d6fc" stroke-width="2"/>
+          <path d="M3 17h14v14H3z" fill="#2369df"/><path d="M23 6q6 0 5 10t-5 5" stroke="#061f4b" stroke-width="2" fill="none"/>
+        </g>
+        <g id="pine" fill="#12428a"><path d="M0 0l-7 23h4l-7 12h9v6h2v-6h9L4 23h3Z"/></g>
+      </defs>
+      <g id="landscape"><path d="M0 0H400V153H0Z" fill="url(#sky)"/>
+      <circle cx="312" cy="72" r="23" fill="#effbff"/>
+      <path d="M0 76L48 49 66 59 90 43 129 66 145 62 170 80 202 62 243 87 268 64 281 69 330 41 351 59 381 32 400 49V128H0" fill="#89c1fc"/>
+      <path d="M266 80l64-39 24 21-21-9 2 8-13-8-9 9-6-2zm88-22 27-26 19 17-17-8-3 8-3-5zM65 61l25-18 39 23-27-10-4 3-10-8z" fill="#d9efff"/>
+      <path d="M0 81l28-10 52 27 34-18 69 19 50-22 65 17 32-21 13 2 41-17 16 11v65H0" fill="#4388e1"/>
+      <path d="M0 80q86 19 129 30l75-15 68 7 55-13 73-3v49H0" fill="#205fbd"/>
+      <use href="#pine" x="16" y="78"/><use href="#pine" x="32" y="83"/><use href="#pine" x="220" y="79"/><use href="#pine" x="232" y="87"/>
+      <path d="M0 113H400V155H0Z" fill="#103d8d"/>
+      <path d="M0 124L400 111V125L0 151Z" fill="#1d56ad"/>
+      <path d="M0 138L400 118" stroke="#96d2ff" stroke-width="2" stroke-dasharray="32 18"/>
+      <path d="M111 85h81v30h-81z" fill="#d8edff"/><path d="M106 81h91v6h-91z" fill="#092b65"/>
+      <path d="M118 91h67v18h-67z" fill="#2468c0"/><path d="M133 90v20m17-20v20m16-20v20" stroke="#b6e4ff" stroke-width="3"/>
+      <path d="M146 92l-11 15m28-15-11 15m27-15-11 15" stroke="#64aeef" stroke-width="3"/>
+      <path d="M66 59h9v56h-9zm86 3h9v54h-9z" fill="#cdeaff"/>
+      <path d="M73 59h4v56h-4zm87 3h4v54h-4z" fill="#518ae0"/>
+      <path d="M26 48l123-12 46 16-121 15z" fill="url(#canopy)"/>
+      <path d="M26 48l48 12 121-8v12L72 73 26 59Z" fill="#0b398a"/>
+      <path d="M26 46l48 11 121-7v10L73 68 26 56Z" fill="url(#canopy)"/>
+      <path d="M26 46l48 11-1 11-47-12Z" fill="#83baff"/>
+      <path d="M74 63l121-7" stroke="#2672eb" stroke-width="3"/>
+      <path d="M35 116h148l13 5H44Z" fill="#a6d4ff"/>
+      <use href="#dispenser" x="57" y="84"/><use href="#dispenser" x="128" y="84"/>
+      <path d="M255 114V51h5v63" fill="#0b398a"/>
+      <rect x="245" y="46" width="25" height="40" rx="3" fill="#e6f5ff"/>
+      <path d="M249 66h17v5h-17zm0 9h17v5h-17z" fill="#1954ad"/>
+      <path d="M257 50q-9 12 0 12t0-12" fill="#2075ea"/>
+      <path d="M0 150l160-11-129 16H0z" fill="#517fcd"/></g>
+    </svg>
 
 <!-- ══ ۰) کدِ پمپ — اولین و تنها چیزی که از هر کسی پرسیده می‌شود ═══════
      خواستهٔ صریحِ صاحب ریپو (۱۴۰۵/۰۶/۲۶): «برای هر پمپ یک کد باشد که در
@@ -674,14 +877,15 @@
 <div class="hidden" role="status" id="storageWarning">مرورگر اتصال این گوشی را ذخیره نکرد. فضای خالی و اجازهٔ ذخیرهٔ اطلاعات سایت را بررسی کنید.</div>
 <div class="wrap gate hidden" id="codePane">
   <div class="hero">
+    <svg class="hills" viewBox="0 0 400 155" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><use href="#landscape"/></svg>
     <div class="logo"><i role="img" aria-label="پمپ بنزین"></i></div>
     <h1>دستیار پمپ</h1>
     <div class="sub">حساب‌ها، موجودی تیل و گزارش‌های پمپ</div>
   </div>
   <div class="card pairing">
-    <label for="inCode">کد پمپ</label>
+    <label for="inCode">اتصال به پمپ</label>
     <div class="sub" id="codeHint">کد ۸ رقمی را از «پروفایل» برنامهٔ کامپیوتر بگیرید.</div>
-    <input class="code-in" id="inCode" placeholder="1234-5678" maxlength="9" aria-describedby="codeHint codeErr"
+    <input class="code-in" id="inCode" aria-label="کد پمپ" placeholder="1234-5678" maxlength="9" aria-describedby="codeHint codeErr"
            autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" inputmode="numeric">
     <div class="sub err hidden" id="codeErr" role="alert"></div>
     <div class="sub" id="codeState" role="status"></div>
@@ -861,6 +1065,11 @@
 
   <!-- ══ خانه — انتخابِ در ══ -->
   <section id="paneHome" class="hidden">
+    <div class="stationScene">
+      <svg class="hills" viewBox="0 0 400 155" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><use href="#landscape"/></svg>
+      <h2>به پمپ خوش آمدید</h2><p>برای شروع، بخش خود را انتخاب کنید.</p>
+    </div>
+    <div id="homeFuel" class="hidden"></div>
     <h2 class="choose">انتخاب بخش</h2>
     <div class="home">
       <button class="door owner" data-mode="owner">
@@ -902,7 +1111,8 @@
 
   <!-- ══ حساب‌های پمپ: داشبورد ══ -->
   <section id="paneDash" class="hidden">
-    <div class="card"><h2>خلاصهٔ حساب‌ها</h2><div class="banner" id="bannerBox"></div><div id="dashReports"></div></div>
+    <div class="card balance"><h2>خلاصهٔ حساب‌ها <span data-icon="wallet"></span></h2><div class="banner" id="bannerBox"></div><div id="dashReports"></div></div>
+    <button class="openBot"><span data-icon="paneBot"></span><span>از ربات پمپ بپرسید</span><span data-icon="next"></span></button>
     <div class="card"><h2>مخزن</h2><div class="figs" id="dashTank"></div></div>
     <div class="card"><h2>بخش‌ها</h2><div class="tiles" id="dashTiles"></div></div>
   </section>
@@ -914,6 +1124,7 @@
       <div style="height:8px"></div>
       <div class="counts" id="staffCounts"></div>
     </div>
+    <button class="openBot"><span data-icon="paneBot"></span><span>از ربات پمپ بپرسید</span><span data-icon="next"></span></button>
     <div class="card"><div class="dgrid" id="staffList"></div></div>
   </section>
 
@@ -921,18 +1132,63 @@
 
   <!-- ربات -->
   <section id="paneBot" class="hidden">
-    <div class="card">
-      <h2 class="askHeading"><span data-icon="paneBot"></span> دستیار جست‌وجو</h2>
+    <div class="desk">
+      <div class="intro">
+        <svg class="mascot" viewBox="0 0 148 128" fill="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="shell" x2=".5" y2="1"><stop stop-color="white"/><stop offset=".6" stop-color="#eff9ff"/><stop offset="1" stop-color="#93caff"/></linearGradient>
+      <linearGradient id="glass" x2=".8" y2="1"><stop stop-color="#134894"/><stop offset="1" stop-color="#071f53"/></linearGradient>
+    </defs>
+    <ellipse cx="73" cy="112" rx="40" ry="5" fill="#0a328b" opacity=".3"/>
+    <g transform="rotate(-9 76 67)">
+      <path d="M74 41V22" stroke="#cdebff" stroke-width="5"/>
+      <circle cx="74" cy="19" r="7" fill="#87f7ff"/><circle cx="72" cy="17" r="3" fill="#fff"/>
+      <rect x="18" y="55" width="114" height="29" rx="12" fill="#84c0ff" stroke="#d4ecff" stroke-width="2"/>
+      <rect x="26" y="32" width="98" height="71" rx="33" fill="url(#shell)" stroke="white" stroke-width="2"/>
+      <rect x="37" y="44" width="76" height="47" rx="23" fill="url(#glass)"/>
+      <path d="M46 61q4-11 16-11h26" stroke="#6aa7ff" stroke-linecap="round" stroke-width="2.5" opacity=".45"/>
+      <path d="M57 60v10m36-10v10" stroke="#64efff" stroke-width="7" stroke-linecap="round"/>
+      <path d="M69 75q6 6 12 0" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+    </g>
+    <path d="M20 19q1 10 10 11-9 2-10 11-2-9-11-11 9-1 11-11M124 6q2 14 13 15-11 2-13 15-2-13-13-15 11-1 13-15" fill="#fff"/>
+  </svg>
+        <h2>ربات پمپ</h2>
+        <p id="askHint"></p>
+      </div>
       <div class="question">
-        <input id="inAsk" aria-label="پرسش از دستیار" placeholder="نام، حساب یا گزارش…" enterkeyhint="search" autocomplete="off">
+        <span data-icon="search"></span>
+        <input id="inAsk" aria-label="پرسش از ربات" placeholder="نام شخص یا پرسش شما…" enterkeyhint="search" autocomplete="off">
         <button id="btnMic" title="جست‌وجوی صوتی" aria-label="جست‌وجوی صوتی" data-icon="mic"></button>
-        <button class="p" id="btnAsk">بپرس</button>
+        <button class="p" id="btnAsk" aria-label="بپرس" data-icon="next"></button>
       </div>
       <div id="askMatches" class="hidden"></div>
-      <div class="sub" id="askHint"></div>
-      <div id="askQuick"></div>
+    </div>
+    <div id="queryTools" class="hidden">
+      <h2>پاسخ ربات</h2>
+      <button id="startOver"><span data-icon="add"></span> پرسش تازه</button>
     </div>
     <div id="botOut" aria-live="polite"></div>
+    <div id="botTools">
+      <div class="toolTitle">
+        <h2>دسترسی سریع</h2>
+        <button id="allReports" class="hidden" data-question="همه بخش‌ها">همهٔ بخش‌ها <span data-icon="next"></span></button>
+      </div>
+      <div id="askQuick"></div>
+      <form id="reportBuilder" class="card hidden">
+        <h2><span data-icon="calendar"></span> گزارش ماهانه</h2>
+        <div class="pickers">
+          <label>بخش<select id="reportSection" required></select></label>
+          <label>دوره<select id="reportMonth"></select></label>
+        </div>
+        <button class="p" type="submit">نمایش گزارش <span data-icon="next"></span></button>
+      </form>
+      <div id="personFinder" class="hidden">
+        <div class="toolTitle"><h2>انتخاب شخص</h2>
+          <button id="morePeople" class="hidden">نمایش همه <span data-icon="next"></span></button>
+        </div>
+        <div id="personOptions"></div>
+      </div>
+    </div>
   </section>
 
   <!-- قرض‌داران (حساب‌های کامل) -->
@@ -1001,6 +1257,6 @@
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="./cloud.js"></script>
 <script src="./update.js"></script>
-<script src="./app.js"></script>
+<script src="./app.js?v=33"></script>
 </body>
 </html>
