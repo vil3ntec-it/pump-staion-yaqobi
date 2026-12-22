@@ -934,6 +934,8 @@
       localStorage.removeItem(KEY + '.told');
     } catch (e) { }
     cfg.stn = next;
+    $('homeFuel').innerHTML = '';
+    $('homeFuel').classList.add('hidden');
     dropOwner();
     data = null;
     toldKeys = {};
@@ -982,7 +984,9 @@
     paneSec: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
     paneDebt: 'M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M16 4a3.5 3.5 0 0 1 0 7m1 3a6 6 0 0 1 5 6',
     paneTank: 'M12 2C10 6 4.5 10 4.5 14a7.5 7.5 0 0 0 15 0C19.5 10 14 6 12 2ZM8 14a4 4 0 0 0 3 4',
-    paneBot: 'M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-7l-6 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM8 9h8m-8 4h5',
+    paneBot: 'M7 6h10a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4h-4l-5 3v-3H7a4 4 0 0 1-4-4v-5a4 4 0 0 1 4-4zm5 0V2m-1 0h2M8 11v2m8-2v2m-6 2q2 1 4 0',
+    search: 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0zm-2 5 6 6',
+    calendar: 'M3 5h18v16H3zM7 3v4m10-4v4M3 10h18M7 14h2m3 0h2m-7 3h2',
     paneStaff: 'M3 21h13M5 21V4a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v17M5 10h9m0 3h1a2 2 0 0 1 2 2v2a2 2 0 0 0 4 0V9l-4-4m1 1v4h3',
     book: 'M5 18V5a2 2 0 0 1 2-2h12v18H7a2.5 2.5 0 1 1 0-5h12M9 7h6M9 11h3',
     lock: 'M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3m-4 5v2',
@@ -2706,6 +2710,8 @@
     renderAlerts();
     renderTank();
     renderStaff();
+    if (!mode) homeFuel();
+    if (curPane === 'paneBot' && !$('paneBot').classList.contains('solo')) quickQuestions();
     //  ⛔ دادهٔ «حساب‌ها» فقط وقتی به صفحه می‌رسد که همان در باز باشد — حتی
     //  در صفحهٔ پنهان هم نه، تا کارمند با ابزارِ مرورگر هم نبیند.
     if (mode === 'owner' && ownerOk()) {
@@ -2803,17 +2809,77 @@
 
   var reports = [], choices = [];
 
+  function reportMonths() {
+    var list = $('reportMonth'), previous = list.value;
+    var section = canReport() && (data.sections || {})[$('reportSection').value];
+    var months = new Set();
+    (section && section.m || []).forEach(function (raw) {
+      var key = toEn(raw || '');
+      if (/^\d{4}\/(0[1-9]|1[0-2])$/.test(key)) months.add(key);
+    });
+    list.innerHTML = '<option value="">همهٔ ماه‌ها</option>' +
+      Array.from(months).sort().reverse().map(function (m) {
+        return '<option value="' + m + '">' + monthLabel(m) + '</option>';
+      }).join('');
+    if (months.has(previous)) list.value = previous;
+    list.disabled = !months.size;
+  }
+
   function quickQuestions() {
     var owner = canReport();
-    var list = [['مخزن', 'paneTank'], ['کمبود تیل', 'warning']];
+    var list = [['مخزن', 'paneTank', 'موجودی مخزن'], ['کمبود تیل', 'warning', 'کمبود تیل']];
     if (owner) {
-      if ((data.banner || []).length) list.unshift(['خلاصهٔ حساب‌ها', 'book']);
-      list.push(['همه بخش‌ها', 'paneSec'], ['فهرست حساب‌ها', 'paneDebt']);
+      if ((data.banner || []).length) list.unshift(['خلاصهٔ حساب‌ها', 'wallet', 'خلاصهٔ مالی']);
+      list.push(['فهرست حساب‌ها', 'paneDebt', 'فهرست حساب‌ها']);
     }
-    $('askHint').textContent = owner ? 'نام شخص یا حساب را بنویسید. برای یک ماه، مثلاً «مصارف سنبله ۱۴۰۵» را بپرسید.'
-      : 'نام شخص را بنویسید یا وضعیت تیل و مخزن را ببینید.';
+    $('allReports').classList.toggle('hidden', !owner);
+    $('askHint').textContent = owner ? 'کدام حساب را بررسی کنیم؟' : 'موجودی تیل چه کسی را می‌خواهید؟';
     $('askQuick').innerHTML = list.map(function (x) {
-      return '<button data-question="' + x[0] + '">' + icon(x[1]) + x[0] + '</button>';
+      return '<button data-question="' + x[0] + '">' + icon(x[1]) + x[2] + '</button>';
+    }).join('');
+
+    var select = $('reportSection'), selected = select.value;
+    var sections = owner && data.sections || {};
+    var keys = Object.keys(sections);
+    $('reportBuilder').classList.toggle('hidden', !keys.length);
+    select.innerHTML = keys.map(function (id) {
+      return '<option value="' + esc(id) + '">' + esc(sections[id].t) + '</option>';
+    }).join('');
+    if (keys.indexOf(selected) >= 0) select.value = selected;
+    else if (sections.expense) select.value = 'expense';
+    reportMonths();
+
+    // The picker uses public names only. Selection still passes through ask and staffView.
+    var everyone = data && data.debtors || [];
+    var people = everyone.slice(0, 4);
+    $('morePeople').classList.toggle('hidden', everyone.length <= 4);
+    $('personFinder').classList.toggle('hidden', !people.length);
+    $('personOptions').innerHTML = people.map(function (p, i) {
+      return '<button data-person="' + i + '" data-key="' + esc(p.id) + '"><span>' +
+        esc(String(p.name || '').trim().slice(0, 1)) + '</span>' + esc(p.name) + icon('next') + '</button>';
+    }).join('');
+  }
+
+  function newQuestion() {
+    reports = []; choices = [];
+    $('botOut').innerHTML = '';
+    $('askMatches').innerHTML = '';
+    $('askMatches').classList.add('hidden');
+    $('queryTools').classList.add('hidden');
+    $('paneBot').classList.remove('answered');
+    $('inAsk').value = '';
+    window.scrollTo(0, 0);
+  }
+
+  function homeFuel() {
+    var tank = data && data.tank, box = $('homeFuel');
+    var fuels = [['petrol', 'پطرول'], ['diesel', 'دیزل']].filter(function (f) {
+      return tank && tank[f[0]] && tank[f[0]].show != null;
+    });
+    box.classList.toggle('hidden', !fuels.length);
+    box.innerHTML = fuels.map(function (f) {
+      return '<div><span>' + icon('paneTank') + ' ' + f[1] + '</span><strong class="num">' +
+        fmt(tank[f[0]].show) + '</strong> لیتر</div>';
     }).join('');
   }
 
@@ -2885,6 +2951,9 @@
     $('askMatches').innerHTML = '';
     $('askMatches').classList.add('hidden');
     $('inAsk').blur();
+    $('paneBot').classList.add('answered');
+    $('queryTools').classList.remove('hidden');
+    window.scrollTo(0, 0);
   }
 
   function chooseQuestion(event) {
@@ -2897,7 +2966,11 @@
 
   function clearReports() {
     reports = []; choices = [];
-    ['askQuick', 'askMatches', 'botOut', 'dashReports', 'debtReports', 'tankReports'].forEach(function (id) {
+    newQuestion();
+    $('allReports').classList.add('hidden');
+    $('reportBuilder').classList.add('hidden');
+    $('personFinder').classList.add('hidden');
+    ['askQuick', 'personOptions', 'reportSection', 'reportMonth', 'dashReports', 'debtReports', 'tankReports'].forEach(function (id) {
       $(id).innerHTML = '';
     });
     $('inAsk').value = '';
@@ -3257,9 +3330,42 @@
       $('btnBackStaff').addEventListener('click', function () { goPane('paneStaff'); });
     });
 
+    Array.prototype.forEach.call(document.querySelectorAll('.openBot'), function (btn) {
+      btn.addEventListener('click', function () { goPane('paneBot'); newQuestion(); });
+    });
+    $('startOver').addEventListener('click', newQuestion);
+    $('reportSection').addEventListener('change', reportMonths);
+    $('reportBuilder').addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!canReport()) return;
+      var id = $('reportSection').value, month = $('reportMonth').value;
+      var sec = (data.sections || {})[id];
+      if (!sec) return;
+      $('inAsk').value = sec.t + (month ? ' · ' + monthLabel(month) : '');
+      ask({ section: id, month: month || null });
+    });
+    $('personOptions').addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-person]');
+      if (!btn || !data) return;
+      var index = Number(btn.getAttribute('data-person')), p = (data.debtors || [])[index];
+      if (!p || String(p.id) !== btn.getAttribute('data-key')) { quickQuestions(); return; }
+      $('inAsk').value = p.name;
+      ask({ index: index, pid: p.id });
+    });
     $('btnAsk').addEventListener('click', function () { ask(); });
     $('inAsk').addEventListener('input', suggest);
     $('askQuick').addEventListener('click', chooseQuestion);
+    $('allReports').addEventListener('click', chooseQuestion);
+    $('morePeople').addEventListener('click', function () {
+      if (canReport()) {
+        $('inFind').value = ''; $('selSt').value = '';
+        renderDebtors();
+        goPane('paneDebt');
+      } else {
+        $('inStaffFind').value = ''; staffFilter = ''; renderStaff();
+        goPane('paneStaff');
+      }
+    });
     $('askMatches').addEventListener('click', chooseQuestion);
     $('closeReport').addEventListener('click', closeImage);
     $('imageReport').addEventListener('cancel', closeImage);
@@ -3424,7 +3530,7 @@
       quickQuestions();
     }
     var pb = $('paneBot');
-    if (pb.classList.contains('solo') && $('botOut').querySelector('.back')) $('botOut').innerHTML = '';
+    if (pb.classList.contains('solo') && $('botOut').querySelector('.back')) newQuestion();
     if (pb) pb.classList.remove('solo');
     //  خبرها فقط جایی که به کار می‌آیند: داشبورد، چراغِ کارمندان و مخزن.
     //  روی خانه، گروه، ربات و بخش‌ها نه — آن‌جا فقط جلوی کار را می‌گرفتند.
