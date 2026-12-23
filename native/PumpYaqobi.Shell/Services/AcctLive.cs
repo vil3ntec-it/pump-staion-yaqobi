@@ -169,12 +169,10 @@ public static class AcctLive
     /// </summary>
     public static string Hint(AppHost host, string live)
     {
-        if (live.Length == 0) return " و به سرور وصل نمی‌شود.";
-        return Activated(host)
-            ? "، و هر تغییری که این‌جا بدهید تا یک دقیقه بعد روی گوشی‌اش هم می‌آید — "
-              + "چتِ پشتیبانی هم روی همین صفحه باز است."
-            : "، ولی تا این کامپیوتر به پمپِ حسابتان وصل نشود، تغییرهای تازه و "
-              + "چتِ پشتیبانی روی گوشیِ مشتری نمی‌آید (پروفایل ← حساب و ورود ← نامِ پمپ).";
+        const string caution = "هرکس این کد را داشته باشد می‌تواند همین حساب را ببیند. فقط به صاحب حساب بدهید.";
+        return (live.Length > 0 && Activated(host)
+            ? "نمایش فقط‌خواندنی است. تغییرات بعد از همگام‌سازی روی گوشی دیده می‌شوند. "
+            : "این کد وضعیت حساب را در زمان صدور نشان می‌دهد. ") + caution;
     }
 
     /// <summary>
@@ -183,24 +181,18 @@ public static class AcctLive
     /// سرور نرسیده» می‌گفت — لینکِ کوتاه داده‌ای در خودش ندارد.
     /// </summary>
     private static int _fresh;
+    internal static bool HasFresh => Volatile.Read(ref _fresh) != 0;
     public static bool TakeFresh() => Interlocked.Exchange(ref _fresh, 0) == 1;
 
     /// <summary>
-    /// ══ لینکِ کوتاهِ کیو‌آر روی ‎vill3n.top‎ (۱۴۰۵/۰۷/۲۱) ═════════════════════════
-    ///
-    /// صاحب ریپو: «چرا لینک‌های کیو‌آر این‌قدر بزرگ‌اند و روی ‎vill3n.top‎ نیستند؟»
-    /// حسابی که رمزِ زنده دارد و برنامه‌ای که به ابر وصل است ⇒
-    /// ‎https://vill3n.top/a/&lt;پمپ&gt;/&lt;حساب&gt;/&lt;رمز&gt;?p=…‎ (حدودِ ۹۰ نویسه، نه ۱۴۰۰):
-    /// صفحه حساب را از سرورِ حساب می‌خواند. ⚠️ ‎?p=‎ همان نشانهٔ اسکنرِ خودِ برنامه است.
-    /// ⛔ بی رمز یا بی ابر ⇒ همان لینکِ بلندِ قبلی (داده داخلِ کد) — چون آن‌جا لینکِ
-    /// کوتاه چیزی برای خواندن ندارد. کیو‌آرهای چاپ‌شدهٔ قبلی دست نخوردند.
+    /// حساب فعال از سرور برنامه خوانده می‌شود. در حالت آفلاین، عکس حساب داخل کد می‌ماند.
     /// </summary>
     public static string LinkFor(AppHost host, AcctSnapshot snap, string? marker, string live)
     {
         var shortUrl = live.Length > 0 && Activated(host) ? AcctView.ShortUrl(live, marker) : "";
         return shortUrl.Length > 0
             ? shortUrl
-            : AcctView.Url(host.Settings.GetString(PumpYaqobi.Services.Data.SettingsService.ViewerUrl), snap, marker, live);
+            : AcctView.Url(host.Settings.GetString(PumpYaqobi.Services.Data.SettingsService.ViewerUrl), snap, marker, live.Length == 0 ? "" : live + "&ro=1");
     }
 
     /// <summary>برنامه با کدِ شش‌رقمی فعال شده؟ — شرطِ رفتنِ عکسِ حساب به ابر.</summary>

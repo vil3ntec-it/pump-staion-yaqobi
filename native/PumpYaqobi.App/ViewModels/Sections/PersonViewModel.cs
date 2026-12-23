@@ -1666,9 +1666,7 @@ public sealed partial class PersonViewModel : ObservableObject, IRowBatchHost
 
         var png = await Task.Run(() => QrWriter.EncodePng(link));
         var title = isSub ? "📲 📄 " + acct.Title : "📲 " + Name;
-        var hint = "این کد را به مشتری بدهید؛ با اسکنش همین حساب — با همهٔ "
-                 + "ردیف‌هایش — روی گوشیِ خودش باز می‌شود. رمز نمی‌خواهد"
-                 + AcctLive.Hint(_host, live);
+        var hint = AcctLive.Hint(_host, live);
 
         await Dialogs.ShowQrAsync(title, link, png, hint);
     });

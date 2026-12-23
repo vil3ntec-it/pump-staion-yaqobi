@@ -430,5 +430,35 @@ console.log('\nلینکِ کوتاه — vill3n.top/a/<پمپ>/<حساب>/<رم�
   ok(bare.html.includes('دادهٔ حسابی ندارد'), 'نشانیِ بی حساب همان پیامِ قبلی را می‌دهد');
 }
 
+// Current desktop QR: no separate redirect service and no chat side effects.
+{
+  let ticks = [], calls = [], response = okJson({}, 404), changed, reloads = 0;
+  const page = makePage('#s=pump1&a=d7&k=abcdef0123456789abcd&ro=1', async (url, opts) => {
+    calls.push([url, opts]);
+    return response;
+  }, ctx => {
+    ctx.setInterval = (fn, ms) => ticks.push({ fn, ms });
+    ctx.window.addEventListener = (name, fn) => { if (name === "hashchange") changed = fn; };
+    ctx.location.reload = () => { reloads++; };
+  });
+  await settle();
+  ok(page.html.includes('در دسترس نیست') && ticks.length === 1, 'تا انتشار حساب، صفحه خودکار منتظر می‌ماند');
+  response = okJson({ at: 1, d: snapV2 });
+  ticks[0].fn(); await settle();
+  ok(page.html.includes('محمد هارون') && !page.html.includes('chat-open') && !page.chat, 'پس از انتشار فقط حساب ظاهر می‌شود');
+  response = okJson({ at: 2, d: newer });
+  page.click('refresh'); await settle();
+  ok(page.html.includes('(تازه)'), 'نسخهٔ تازه از سرور حساب می‌رسد');
+  page.click('chat-open'); page.click('chat-send'); await settle();
+  ok(!page.chat && calls.length === 3 && calls.every(([url, opts]) =>
+    url === 'https://api.vill3n.top/api/pump/public/pump1/acct/d7?k=abcdef0123456789abcd' &&
+    !opts.method && opts.credentials === 'omit' && opts.cache === 'no-store'), 'نمای مشتری فقط همین حساب را می‌خواند');
+  response = okJson({}, 404);
+  ticks[0].fn(); await settle();
+  ok(!page.html.includes('محمد هارون'), 'با لغو دسترسی، اطلاعات قبلی روی صفحه نمی‌ماند');
+  changed();
+  ok(reloads === 1 && page.app.textContent === '', 'با اسکن کد بعدی حساب قبلی پاک و صفحه دوباره بارگذاری می‌شود');
+}
+
 console.log(bad === 0 ? '\n✅ صفحهٔ view/ سالم است\n' : `\n❌ ${bad} ایراد\n`);
 process.exit(bad === 0 ? 0 : 1);

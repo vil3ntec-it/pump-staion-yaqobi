@@ -221,7 +221,7 @@ public sealed class StationPublisher : IAsyncDisposable
             // بیست ثانیه یک‌بار یعنی پنج درصدِ CPU برای همیشه («کامپیوتر داغ»).
             // شمارهٔ نسخهٔ داده می‌گوید از دورِ قبل چیزی ذخیره شده یا نه.
             var version = PumpYaqobi.Persistence.PumpDbContext.Version;
-            if (!force && version == _lastVersion && _accts.Pending == 0 && !_cloudLivePending) return false;
+            if (!force && version == _lastVersion && _accts.Pending == 0 && !_cloudLivePending && !(qrOk && AcctLive.HasFresh)) return false;
             if (!force && AppClock.Mono < _nextBuildAt) return false;
 
             var built = System.Diagnostics.Stopwatch.StartNew();
@@ -280,7 +280,7 @@ public sealed class StationPublisher : IAsyncDisposable
 
             // کیو‌آرِ زنده: حساب‌های کیو‌آردار، فقط وقتی چیزی عوض شده — یا
             // دورِ پیش یکی‌شان نرفته و هنوز طلبکار است.
-            if (qrOk && (force || hash != _lastAcctHash || _accts.Pending > 0 || AcctLive.TakeFresh()))
+            if (qrOk && (AcctLive.TakeFresh() || force || hash != _lastAcctHash || _accts.Pending > 0))
             {
                 _lastAcctHash = hash;
                 await PublishAccountsAsync(ready, ct);
@@ -523,7 +523,7 @@ public sealed class StationPublisher : IAsyncDisposable
             await _accts.PublishCodedAsync(items, home, cloud, ct);
         }
         catch (OperationCanceledException) { throw; }
-        catch { /* پیش از ورود، یا سرورِ خاموش — دورِ بعد */ }
+        catch { _lastAcctHash = ""; _lastVersion = -1; } // Retry a failed collection even without another edit.
     }
 
     /// <summary>آخرین باری که نشانی به ابر رفت — تا هر بیست ثانیه نرود.</summary>

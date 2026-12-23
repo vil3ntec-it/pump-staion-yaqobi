@@ -252,8 +252,9 @@ public class BotReportsTests
     {
         var live = AcctLive.Fragment("pump-yaqobi", "d7", "abcdef0123456789abcd", 1700000000000);
         var url = AcctView.ShortUrl(live, AcctLink.Build(12));
-        Assert.Equal("https://vill3n.top/a/pump-yaqobi/d7/abcdef0123456789abcd?p=%23roview-debt-12-pdf", url);
-        Assert.True(url.Length < 100, url.Length.ToString());
+        Assert.Equal("https://yaqobipump.top/view/?p=%23roview-debt-12-pdf#s=pump-yaqobi&a=d7&k=abcdef0123456789abcd&ro=1", url);
+        Assert.True(url.Length < 128, url.Length.ToString());
+        Assert.DoesNotContain("abcdef0123456789abcd", new Uri(url).GetLeftPart(UriPartial.Query));
         //  اسکنرِ خودِ برنامه همان شخص را پیدا می‌کند
         Assert.Equal(12, AcctLink.Parse(Uri.UnescapeDataString(url))!.Value.PersonId);
         //  تکهٔ ناقص ⇒ هیچ (صدا‌زننده لینکِ بلند را می‌سازد)

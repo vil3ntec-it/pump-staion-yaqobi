@@ -2,6 +2,7 @@
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow, noarchive, noai, noimageai">
 <title>حسابِ من — پمپ بنزین</title>
@@ -564,10 +565,10 @@
     h += '<div class="card noprint" style="text-align:center">' +
          '<button class="btn" data-act="print">🖨️ چاپ / ذخیره PDF</button>' +
          '<div class="note">این صفحه فقط نشان می‌دهد؛ هیچ چیزی از این‌جا عوض نمی‌شود. ' +
-         'عددها همان عددهای دفترِ پمپ‌اند؛ اگر پرسشی دارید با «💬 پیام» بپرسید.</div></div>';
+         (readOnly || !live ? 'این لینک را فقط نزد خود نگه دارید.' : 'اگر پرسشی دارید با «💬 پیام» بپرسید.') + '</div></div>';
 
     //  دکمهٔ شناور فقط وقتی پیامِ نخوانده هست — و کوچک، فقط نشانه و شمار
-    if (live && chatUnread > 0) {
+    if (!readOnly && live && chatUnread > 0) {
       h += '<button class="fab noprint" data-act="chat-open" aria-label="پیامِ تازه">💬' +
            '<span class="n">' + chatUnread + '</span></button>';
     }
@@ -585,6 +586,7 @@
     var t = e.target.closest('[data-act]');
     if (!t) return;
     var v = t.getAttribute('data-v');
+    if (readOnly && /^chat-/.test(t.getAttribute('data-act'))) return;
     switch (t.getAttribute('data-act')) {
       case 'print': window.print(); return;
       case 'refresh': liveCheck(); return;
@@ -626,6 +628,7 @@
   //
   // ⚠️ نشانیِ ابر این‌جا قفل است — نه از نشانی، نه از حافظه. (شرحش بالای
   // صفحه.) اگر روزی ابر جای دیگری رفت، همین یک خط عوض می‌شود.
+  var readOnly = false;
   var LIVE_API = 'https://api.vill3n.top';
   var LIVE_EVERY = 60 * 1000;
   // ⛔ «درجا» (۱۴۰۵/۰۷/۲۱): تا صفحه جلوی چشم است هر ۱۵ ثانیه، و صفحهٔ پنهان هیچ
@@ -680,6 +683,12 @@
     }
     //  ⛔ درِ چت کنارِ «به‌روز کن» است، کوچک — نه دکمهٔ شناورِ بزرگی که روی
     //  عددهای حساب می‌نشست (۱۴۰۵/۰۷/۱۶: «پیام‌رسان این‌قدر جا گرفته»).
+    if (readOnly) {
+      if (liveStatus === 'ok') txt = 'آخرین بررسی ' + liveWhen;
+      if (liveStatus === 'off') txt = 'اتصال قطع است. آخرین اطلاعات دریافت‌شده را می‌بینید.';
+      return '<div class="live noprint' + cls + '"><span><span class="dot"></span>' + esc(txt) +
+             '</span><button class="btn" data-act="refresh">به‌روز کن</button></div>';
+    }
     return '<div class="live noprint' + cls + '"><span><span class="dot"></span>' + esc(txt) +
            '</span><span class="lbtns"><button class="btn" data-act="chat-open">💬 پیام' +
            (chatUnread > 0 ? ' <span class="n">' + chatUnread + '</span>' : '') + '</button>' +
@@ -693,7 +702,7 @@
     liveBusy = true;
     liveStatus = 'wait';
     if (data) render();
-    return fetch(liveUrl(), { cache: 'no-store' })
+    return fetch(liveUrl(), { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' })
       .then(function (r) {
         if (r.status === 404) return { none: true };
         if (!r.ok) throw new Error('http ' + r.status);
@@ -703,6 +712,7 @@
         var fresh = false;
         if (j && j.none) {
           liveStatus = 'none';
+          if (readOnly && !m) { data = null; liveAt = 0; }
         } else {
           var at = j && typeof j.at === 'number' ? j.at : 0;
           // ⛔ زمانی که از آینده آمده (ساعتِ کامپیوترِ پمپ آن لحظه جلو بود) قفل نیست —
@@ -712,23 +722,32 @@
           liveWhen = clock();
         }
         liveBusy = false;
-        if (data) render();
+        if (data) render(); else if (readOnly) waitForAccount();
         return fresh;
       })
       .catch(function () {
         liveStatus = 'off';
         liveBusy = false;
-        if (data) render();
+        if (data) render(); else if (readOnly) waitForAccount();
         return false;
       });
   }
 
+  function waitForAccount() {
+    var message = liveStatus === 'off' ? 'اتصال به سرور برقرار نشد.' : 'این حساب هنوز در دسترس نیست.';
+    app.innerHTML = '<div class="card err" role="status"><h1>' + message + '</h1>' +
+      '<p>اتصال و همگام‌سازی حساب خودکار بررسی می‌شود. اگر حساب باز نشد، از پمپ کد تازه بخواهید.</p>' +
+      '<button class="btn" data-act="refresh">بررسی دوباره</button></div>';
+  }
+
   function liveStart() {
     if (!live) return;
-    chatEnsure();
+    if (!readOnly) {
+      chatEnsure();
+      chatPull();
+      if (typeof setInterval === 'function') setInterval(function () { if (!chatOpenNow) chatPull(); }, LIVE_EVERY);
+    }
     liveCheck();
-    chatPull();
-    if (typeof setInterval === 'function') setInterval(function () { if (!chatOpenNow) chatPull(); }, LIVE_EVERY);
     if (typeof setInterval === 'function') setInterval(function () { if (!pageHidden()) liveCheck(); }, LIVE_VISIBLE_EVERY);
     // ⚠️ گوشی که از جیب درمی‌آید باید همان لحظه بپرسد، نه تا ۶۰ ثانیهٔ بعد.
     if (document.addEventListener) {
@@ -1221,6 +1240,13 @@
     }).catch(function () {});
   }
 
+  // A scanner may reuse this tab for a second account on the same page.
+  if (typeof window.addEventListener === 'function') {
+    window.addEventListener('hashchange', function () {
+      app.textContent = '';
+      location.reload();
+    });
+  }
   var hash = (location.hash || '').replace(/^#/, '');
   // ══ لینکِ کوتاه (۱۴۰۵/۰۷/۲۱): ‎vill3n.top/a/<پمپ>/<حساب>/<رمز>‎ ══
   // صاحب سامانه: «چرا لینک‌های کیو‌آر این‌قدر بزرگ‌اند و روی ‎vill3n.top‎ نیستند؟»
@@ -1228,10 +1254,12 @@
   // ⛔ کیو‌آرهای چاپ‌شدهٔ قبلی (‎#…&d=…‎) دست نخوردند و مثلِ همیشه کار می‌کنند.
   var pm = /\/a\/([^\/?#]+)\/([^\/?#]+)\/([^\/?#]+)\/?$/.exec(location.pathname || '');
   if (pm) hash = 's=' + pm[1] + '&a=' + pm[2] + '&k=' + pm[3];
+  readOnly = /(?:^|&)ro=1(?:&|$)/.test(hash);
   live = liveParse(hash);
   // ⛔ کیو‌آری که با ساعتِ جلورفتهٔ کامپیوترِ پمپ ساخته شده، عکسِ زنده را قفل نکند
   if (live) liveAt = live.t > Date.now() + 600000 ? 0 : live.t;
   var m = /(?:^|&)d=([^&]+)/.exec(hash);
+  if (!m && live && readOnly) { liveStart(); return; }
   if (!m && live) {
     // لینکِ کوتاه: حساب از سرور — تا برسد «در حالِ گرفتن»
     liveCheck().then(function () {
