@@ -175,7 +175,10 @@ internal static class QuickStartProbe
               Btn("حساب می‌سازم") is null && Btn("حساب دارم") is null);
         Check("عنوانِ دوم («ساختنِ حساب»/«خوش آمدید») روی عنوانِ اول نمی‌نشیند",
               !Seen("ساختنِ حساب") && !Seen("خوش آمدید"));
-        Check("«ورود با ایمیل و رمز» پیش از باز کردنِ «راه‌های دیگر» پنهان است", Btn("🔑 ورود با ایمیل و رمز") is null);
+        const string passwordLogin = "ورود با ایمیل و رمز";
+        const string passwordSignup = "ساختنِ حساب با رمز";
+        Check("هر دو راه رمزدار پیش از باز کردن «راه‌های دیگر» پنهان‌اند",
+              Btn(passwordLogin) is null && Btn(passwordSignup) is null);
 
         var ways = win.GetVisualDescendants().OfType<ToggleButton>().FirstOrDefault(t => t.Name == "OtherWays");
         Check("«راه‌های دیگر ▾» دیده می‌شود", ways is { IsEffectivelyVisible: true });
@@ -183,8 +186,8 @@ internal static class QuickStartProbe
         Shot(win, shots, "1-login");
         Click(win, ways);
         Shot(win, shots, "1b-other-ways");
-        var pass = Btn("🔑 ورود با ایمیل و رمز");
-        Check("پس از کلیک، دو راهِ رمزدار هست", pass is not null && Btn("🆕 ساختنِ حساب با رمز") is not null);
+        var pass = Btn(passwordLogin);
+        Check("پس از کلیک، دو راهِ رمزدار هست", pass is not null && Btn(passwordSignup) is not null);
         if (pass is null) return;
         Click(win, pass);
         Check("«ورود با رمز» ⇒ کادرِ رمز و «خوش آمدید»", Seen("دستِ‌کم هشت نویسه") && Seen("خوش آمدید"));
