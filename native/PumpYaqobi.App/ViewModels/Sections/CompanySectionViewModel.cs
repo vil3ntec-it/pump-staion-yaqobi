@@ -892,10 +892,7 @@ public sealed partial class CompanySectionViewModel : SectionViewModel, ICardGri
             var link = AcctLive.LinkFor(_host, snap, AcctLink.Build(card.Entity.Id, null, "company"), live);
             var png = await Task.Run(() => QrWriter.EncodePng(link));
 
-            await Dialogs.ShowQrAsync("📲 " + card.Name, link, png,
-                live.Length > 0
-                    ? "این کد حسابِ همین شرکت را روی گوشی باز می‌کند — بی رمز؛ و هر تغییری که این‌جا بدهید تا یک دقیقه بعد روی گوشی هم می‌آید."
-                    : "این کد حسابِ همین شرکت را روی گوشی باز می‌کند — بی رمز و بی سرور.");
+            await Dialogs.ShowQrAsync("📲 " + card.Name, link, png, AcctLive.Hint(_host, live));
         });
 
     [RelayCommand]

@@ -37,6 +37,7 @@ public partial class QrWindow : Window
 
         // بی نشانی، هیچ‌کدام از راه‌های فرستادن معنا ندارند
         var can = w._link.Length > 0;
+        w.PreviewBtn.IsVisible = AccountPreview.CanShow(w._link);
         w.CopyBtn.IsEnabled = can;
         w.TextBtn.IsEnabled = can;
         w.WaBtn.IsEnabled = can;
@@ -122,6 +123,26 @@ public partial class QrWindow : Window
     {
         //  ⛔ فقط نشانیِ وب (`SafeOpen`)؛ مرورگری نبود ⇒ کپیِ لینک همیشه هست.
         Services.SafeOpen.Url(url);
+    }
+
+    private AccountPreview? _preview;
+
+    private void OnPreview(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            _preview ??= new AccountPreview();
+            if (SafeOpen.Url(_preview.UrlFor(_link))) return;
+        }
+        catch { /* A locked-down computer may not permit a local listener. */ }
+        if (!SafeOpen.Url(_link))
+            AppHost.Current.Toast("نمای حساب باز نشد. لینک را کپی کنید.", ToastKind.Error);
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _preview?.Dispose();
+        base.OnClosed(e);
     }
 
     private void OnClose(object? s, RoutedEventArgs e) => Close();

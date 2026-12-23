@@ -459,9 +459,7 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
             var link = AcctLive.LinkFor(_host, snap, AcctLink.Build(card.Entity.Id), live);
 
             var png = await Task.Run(() => QrWriter.EncodePng(link));
-            var hint = "این کد را به مشتری بدهید؛ با اسکنش حسابِ خودش — با همهٔ "
-                     + "ردیف‌هایش — روی گوشی باز می‌شود. رمز نمی‌خواهد"
-                     + AcctLive.Hint(_host, live);
+            var hint = AcctLive.Hint(_host, live);
 
             await Dialogs.ShowQrAsync("📲 " + card.Name, link, png, hint);
         });

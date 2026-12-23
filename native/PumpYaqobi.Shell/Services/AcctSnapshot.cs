@@ -90,13 +90,8 @@ public static class AcctView
     /// </summary>
     public const string DefaultBase = "https://yaqobipump.top/view/";
 
-    /// <summary>پایهٔ لینکِ کوتاه — صفحهٔ حساب روی سایتِ ‎vill3n.top‎ (مسیرِ ‎/a/‎).</summary>
-    public const string ShortBase = "https://vill3n.top/a/";
-
-    /// <summary>
-    /// ‎s=…&amp;a=…&amp;k=…‎ (‎AcctLive.Fragment‎) ⇒ ‎https://vill3n.top/a/s/a/k?p=marker‎.
-    /// تکهٔ ناقص ⇒ «» (صدا‌زننده همان لینکِ بلند را می‌سازد).
-    /// </summary>
+    // The customer page is shipped with the app and published at DefaultBase.
+    // Keep account credentials in the URL fragment, away from the static host.
     public static string ShortUrl(string live, string? marker = null)
     {
         string Get(string k)
@@ -107,8 +102,9 @@ public static class AcctView
         }
         var s = Get("s"); var a = Get("a"); var key = Get("k");
         if (s.Length == 0 || a.Length == 0 || key.Length == 0) return "";
-        return ShortBase + Uri.EscapeDataString(s) + "/" + Uri.EscapeDataString(a) + "/" + Uri.EscapeDataString(key)
-               + (string.IsNullOrEmpty(marker) ? "" : "?p=" + Uri.EscapeDataString(marker));
+        var tail = string.IsNullOrEmpty(marker) ? "" : "?p=" + Uri.EscapeDataString(marker);
+        return DefaultBase + tail + "#s=" + Uri.EscapeDataString(s) + "&a=" + Uri.EscapeDataString(a)
+               + "&k=" + Uri.EscapeDataString(key) + "&ro=1";
     }
 
     /// <summary>ردیف‌های تازه‌تر مهم‌ترند؛ کمترین شماری که همیشه می‌ماند.</summary>
