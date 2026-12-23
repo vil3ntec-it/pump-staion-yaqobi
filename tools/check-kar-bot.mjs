@@ -686,7 +686,7 @@ console.log('\n— بازبینیِ دوم (۱۴۰۵/۰۷/۱۶)');
   console.log('\n— ساعتِ جلورفتهٔ کامپیوتر');
   const { readFileSync } = await import('node:fs');
   const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
-  const src = read('kar/app.js');
+  const src = read('kar/app.js').replace(/\r\n/g, '\n');
   const i = src.indexOf('function acceptSnapshot(');
   const body = src.slice(i, src.indexOf('\n  }\n', i) + 4);
   const run = new Function('now', `
