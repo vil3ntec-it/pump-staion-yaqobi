@@ -3,6 +3,7 @@ using System.Data.Common;
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using PumpYaqobi.Domain;
 using PumpYaqobi.Domain.Entities;
 using PumpYaqobi.Persistence;
@@ -565,6 +566,9 @@ public sealed partial class SyncStore
         }
 
         //  ⛔ شورا ب۱ — تعارض‌ها دیده و نگه داشته می‌شوند، نه «آخرین نوشتن» بی‌صدا
+        // Read conflicts, apply this page and reconcile the local queue in
+        // one SQLite transaction. Missing parents still use the deferred path.
+        using var page = db.Database.BeginTransaction();
         var cx = new ConflictCtx(db, pending.Select(p => (p.T.Entity, p.Op.RowUid)), cursor, now);
 
         var missing = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -611,8 +615,9 @@ public sealed partial class SyncStore
         }
 
         cx.Save();
+        RenormalizeDebtRows(db, touchedDebt);
+        page.Commit();
         Conflicts += cx.Made;
-        RenormalizeDebtRows(touchedDebt);
         if (applied > 0) PumpDbContext.Bump();
         return new ApplyReport(applied, skipped, failed, why) { FailedOps = failedOps, Conflicts = cx.Made };
     }
@@ -625,10 +630,9 @@ public sealed partial class SyncStore
     /// تابعِ ورودی‌هاست، پس هر کامپیوتر خودش آن را از ورودی‌های نشسته می‌سازد — بی op،
     /// چون هر کامپیوتر همین کار را می‌کند. ورودی‌ها (لیتر، فی، رسید) دست نمی‌خورند.
     /// </summary>
-    private void RenormalizeDebtRows(IReadOnlyCollection<string> uids)
+    private static void RenormalizeDebtRows(PumpDbContext db, IReadOnlyCollection<string> uids)
     {
         if (uids.Count == 0) return;
-        using var db = _dbf.Create();
         var any = false;
         foreach (var chunk in uids.Chunk(500))
             foreach (var r in db.DebtRows.Where(x => x.SyncUid != null && chunk.Contains(x.SyncUid)).ToList())
@@ -1004,6 +1008,7 @@ public sealed partial class SyncStore
         var text = sql;
         for (var i = args.Length - 1; i >= 0; i--) text = text.Replace("{" + i + "}", "$a" + i);
         using var cmd = db.Database.GetDbConnection().CreateCommand();
+        cmd.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
         var opened = cmd.Connection!.State != System.Data.ConnectionState.Open;
         if (opened) cmd.Connection.Open();
         try
@@ -1022,6 +1027,7 @@ public sealed partial class SyncStore
         var text = sql;
         for (var i = 0; i < args.Length; i++) text = text.Replace("{" + i + "}", "$a" + i);
         using var cmd = db.Database.GetDbConnection().CreateCommand();
+        cmd.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
         var opened = cmd.Connection!.State != System.Data.ConnectionState.Open;
         if (opened) cmd.Connection.Open();
         try
@@ -1037,6 +1043,7 @@ public sealed partial class SyncStore
     private static long? ScalarLong(PumpDbContext db, string sql, params (string Name, object? Value)[] args)
     {
         using var cmd = db.Database.GetDbConnection().CreateCommand();
+        cmd.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
         var opened = cmd.Connection!.State != System.Data.ConnectionState.Open;
         if (opened) cmd.Connection.Open();
         try
@@ -1055,6 +1062,7 @@ public sealed partial class SyncStore
     {
         var rows = new List<Dictionary<string, object?>>();
         using var cmd = db.Database.GetDbConnection().CreateCommand();
+        cmd.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
         var opened = cmd.Connection!.State != System.Data.ConnectionState.Open;
         if (opened) cmd.Connection.Open();
         try

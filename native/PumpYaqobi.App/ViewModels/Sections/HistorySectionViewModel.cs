@@ -271,10 +271,15 @@ public sealed partial class HistorySectionViewModel : SectionViewModel
         else await OpenAsync(OpenKind, keepFilters: true);
     }
 
+    private int _historyRequest;
     private async Task RefreshCardsAsync()
     {
+        var request = ++_historyRequest;
+        var ledger = _host.DbPath;
+        var cards = await Task.Run(() => _host.History.CardsAsync());
+        if (request != _historyRequest || ledger != _host.DbPath) return;
         Cards.Clear();
-        foreach (var k in await _host.History.CardsAsync())
+        foreach (var k in cards)
             Cards.Add(new HistoryCardViewModel(k, this));
     }
 
@@ -335,13 +340,17 @@ public sealed partial class HistorySectionViewModel : SectionViewModel
     {
         var keep = keepFilters && IsPageOpen && kind == OpenKind;
         var (month, fuel, pump) = (Month, _fuelPick, _pumpPick);
+        var request = ++_historyRequest;
+        var ledger = _host.DbPath;
+        var feed = await Task.Run(() => _host.History.FeedAsync(kind));
+        if (request != _historyRequest || ledger != _host.DbPath) return;
         OpenKind = kind;
         Columns = HistoryService.ColumnsOf(kind);
         PageTitle = "🕘 تاریخچهٔ " + HistoryService.LabelOf(kind);
         IsListVisible = false;
         IsPageOpen = true;
 
-        _feed = await _host.History.FeedAsync(kind);
+        _feed = feed;
 
         // کشویِ ماه از خودِ ردیف‌ها ساخته می‌شود، نه از تقویم: ماهی که ثبتی
         // ندارد در فهرست نمی‌آید تا کاربر دنبالِ صفحهٔ خالی نگردد.

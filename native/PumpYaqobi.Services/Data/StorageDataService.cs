@@ -500,11 +500,16 @@ public sealed class StorageDataService
         var purchases = await db.FuelPurchases.AsNoTracking().Where(p => p.Fuel == fuel)
                                 .Select(p => new { p.Id, p.DateKey, p.Liters, p.PerLiter }).ToListAsync(ct);
         if (purchases.Count == 0) return null;
-        var sales = await db.Reports.AsNoTracking().Where(r => r.Fuel == fuel)
-            .Select(r => new { Day = (decimal?)r.DayShift!.Sale, Night = (decimal?)r.NightShift!.Sale }).ToListAsync(ct);
-        var adjust = await db.TankDips.AsNoTracking().Where(d => d.Fuel == fuel && d.BookAdjust != 0m)
-                             .Select(d => d.BookAdjust).ToListAsync(ct);
-        var consumed = sales.Sum(r => (r.Day ?? 0m) + (r.Night ?? 0m)) - adjust.Sum();
+        var sales = db.Reports.AsNoTracking().Where(r => r.Fuel == fuel)
+            .Select(r => new { Day = (decimal?)r.DayShift!.Sale, Night = (decimal?)r.NightShift!.Sale });
+        var adjust = db.TankDips.AsNoTracking().Where(d => d.Fuel == fuel && d.BookAdjust != 0m)
+                             .Select(d => d.BookAdjust);
+        decimal sold = 0m, adjustment = 0m;
+        await foreach (var r in sales.AsAsyncEnumerable().WithCancellation(ct))
+            sold += (r.Day ?? 0m) + (r.Night ?? 0m);
+        await foreach (var change in adjust.AsAsyncEnumerable().WithCancellation(ct))
+            adjustment += change;
+        var consumed = sold - adjustment;
         var ins = purchases.Select(p => new DrawIn(p.DateKey, p.Id, p.Liters, p.PerLiter)).ToList();
 
         var tanks = await db.FuelTanks.AsNoTracking().Where(t => t.Fuel == fuel)
@@ -518,10 +523,11 @@ public sealed class StorageDataService
                 var fills = await db.TankFills.AsNoTracking()
                     .Where(f => f.Purchase != null && f.Purchase.Fuel == fuel)
                     .Select(f => new { f.PurchaseId, f.TankId, f.Liters }).ToListAsync(ct);
+                var byPurchase = fills.ToLookup(f => f.PurchaseId);
                 var mine = new List<DrawIn>();
                 foreach (var p in purchases)
                 {
-                    var fs = fills.Where(f => f.PurchaseId == p.Id).ToList();
+                    var fs = byPurchase[p.Id];
                     var l = fs.Where(f => f.TankId == act.Id).Sum(f => f.Liters);
                     if (act.Id == first) l += p.Liters - fs.Sum(f => f.Liters);
                     if (l > 0m) mine.Add(new DrawIn(p.DateKey, p.Id, l, p.PerLiter));

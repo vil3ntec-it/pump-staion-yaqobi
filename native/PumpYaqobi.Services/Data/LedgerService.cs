@@ -145,9 +145,19 @@ public sealed class LedgerService<T> where T : EntityBase, ILedgerRow, new()
         _perm.Require(_write);
         Normalize(row);
         await using var db = _dbf.Create();
-        db.Set<T>().Add(row);
-        await db.SaveChangesAsync(ct);
-        return row;
+        // SQLite admits one writer. Queue concurrent ledger inserts before
+        // opening their connections instead of blocking 50 callers in busy waits.
+        await _dbf.LedgerInserts.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            _perm.Require(_write);
+            if (db.Database.GetDbConnection().DataSource != _dbf.DbPath)
+                throw new InvalidOperationException("دفتر تغییر کرد. ثبت انجام نشد.");
+            db.Set<T>().Add(row);
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            return row;
+        }
+        finally { _dbf.LedgerInserts.Release(); }
     }
 
     public async Task UpdateAsync(T row, CancellationToken ct = default)

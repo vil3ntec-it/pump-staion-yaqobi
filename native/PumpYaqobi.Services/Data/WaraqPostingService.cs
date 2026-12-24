@@ -126,14 +126,17 @@ public sealed class WaraqPostingService
         //   ۲) ردیف‌هایی که کلیدشان مالِ همین ورق است — یعنی همان‌هایی که این
         //      همگام‌سازی می‌تواند عوض یا پاکشان کند
         //
-        var people = await db.Debtors
-            .Include(d => d.MainAccount)
-            .Include(d => d.SubAccounts)
-            .ToListAsync(ct);
-
         var mine = await db.DebtRows
             .Where(r => r.SrcKey != null && r.SrcKey.StartsWith(prefix))
             .ToListAsync(ct);
+
+        // A sheet containing only meter readings cannot target a debtor.
+        // Always load earlier postings, even after the last name was cleared.
+        var needsAccounts = mine.Count != 0 || w.Shifts.Any(s =>
+            s.Transactions.Any(t => !string.IsNullOrWhiteSpace(t.Name)));
+        var people = needsAccounts
+            ? await db.Debtors.Include(d => d.MainAccount).Include(d => d.SubAccounts).ToListAsync(ct)
+            : new List<Debtor>();
 
         var byAccount = new Dictionary<long, DebtAccount>();
         foreach (var a in people.SelectMany(p => p.AllAccounts()))
