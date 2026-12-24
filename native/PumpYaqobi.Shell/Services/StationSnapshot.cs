@@ -47,6 +47,11 @@ public static class StationSnapshot
 
         // یک‌بار سنجیده می‌شود و هم به خودِ عکس می‌رود و هم به سازندهٔ قرض‌داران
         var detailed = await host.Debtors.RowCountAsync(ct) <= RowBudget;
+        // Share reads only inside this build. Never retain ledger data across accounts or builds.
+        var buys = new List<FuelPurchase>();
+        var companies = await host.Companies.ListAsync(ct);
+        var expenses = await host.ExpenseLedger.ListAsync(null, ct);
+        var regular = await host.Debtors.CardAccountsAsync(ct: ct);
 
         var snap = new Dictionary<string, object?>
         {
@@ -65,18 +70,18 @@ public static class StationSnapshot
                 ["ratePetrol"] = D(s.GetDecimal(SettingsService.UnionRatePetrol)),
                 ["rateDiesel"] = D(s.GetDecimal(SettingsService.UnionRateDiesel)),
             },
-            ["tank"] = await TankAsync(host, ct),
-            ["debtors"] = await DebtorsAsync(host, detailed, ct),
+            ["tank"] = await TankAsync(host, ct, buys),
+            ["debtors"] = await DebtorsAsync(host, detailed, regular, ct),
             // ‎false‎ یعنی دفتر آن‌قدر بزرگ است که ردیف‌ها به گوشی برده نشدند —
             // فقط جمع‌ها. اپ همین را به کارمند می‌گوید، نه جدولِ خالی.
             ["detail"] = detailed,
-            ["sections"] = await SectionsAsync(host, ct),
+            ["sections"] = await SectionsAsync(host, companies, expenses, buys, ct),
         };
         await AddTankListAsync(host, (Dictionary<string, object?>)snap["tank"]!, ct);
         snap["alerts"] = Alerts(snap["debtors"] as List<object?>, snap["tank"] as Dictionary<string, object?>);
         // چهار عددِ نوارِ بالای برنامهٔ کامپیوتر — همان ‎MainViewModel.Banner‎، تا
         // صاحبِ پمپ در گوشی هم اول همین چهار عدد را ببیند.
-        snap["banner"] = await BannerAsync(host, ct);
+        snap["banner"] = await BannerAsync(host, companies, expenses, regular, ct);
         return snap;
     }
 
@@ -273,13 +278,14 @@ public static class StationSnapshot
     /// هم صدا زده می‌شود، با هر ذخیرهٔ دفتر. عددها همان‌اند:
     /// <c>StorageService.Tank(purchases, reports, …)</c> خودش به همین می‌رسد.
     /// </remarks>
-    internal static async Task<Dictionary<string, object?>> TankAsync(AppHost host, CancellationToken ct)
+    internal static async Task<Dictionary<string, object?>> TankAsync(AppHost host, CancellationToken ct, List<FuelPurchase>? buys = null)
     {
         var threshold = host.Settings.GetDecimal(SettingsService.LowStockThreshold, 1000m);
         var tank = new Dictionary<string, object?>();
         foreach (var (key, fuel) in new[] { ("petrol", FuelType.Petrol), ("diesel", FuelType.Diesel) })
         {
             var purchases = await host.StorageData.PurchasesAsync(fuel, ct);
+            buys?.AddRange(purchases);
             var sold = await host.StorageData.ShiftSumsAsync(fuel, ct);
             var dips = await host.StorageData.DipsAsync(fuel, ct);
 
@@ -366,6 +372,7 @@ public static class StationSnapshot
     public const int RowBudget = 25_000;
 
     private static async Task<List<object?>> DebtorsAsync(AppHost host, bool detailed,
+                                                         Dictionary<long, List<DebtAccount>> regular,
                                                          CancellationToken ct)
     {
         var calc = host.Debt;
@@ -393,7 +400,7 @@ public static class StationSnapshot
             else
             {
                 list = await host.Debtors.ListAsync(noInv, null, ct);
-                byPerson = await host.Debtors.CardAccountsAsync(noInv, ct);
+                byPerson = noInv ? await host.Debtors.CardAccountsAsync(true, ct) : regular;
             }
 
             foreach (var lite in list)
@@ -543,7 +550,8 @@ public static class StationSnapshot
     //  ‎m[i]‎ ماهِ ردیفِ ‎i‎ است («1405/06») — با همین، ربات «ماه فلان» را
     //  فیلتر می‌کند بی این‌که تاریخ را دوباره بخواند.
 
-    private static async Task<Dictionary<string, object?>> SectionsAsync(AppHost host, CancellationToken ct)
+    private static async Task<Dictionary<string, object?>> SectionsAsync(AppHost host,
+        List<TilCompany> companies, List<Expense> exp, List<FuelPurchase> buys, CancellationToken ct)
     {
         var out_ = new Dictionary<string, object?>();
 
@@ -595,7 +603,6 @@ public static class StationSnapshot
             });
 
         // ── مصارف ───────────────────────────────────────────────────────────
-        var exp = await host.ExpenseLedger.ListAsync(null, ct);
         out_["expense"] = Section("مصارف",
             new[] { "تاریخ", "عنوان", "مقدار", "یادداشت" },
             exp.Select(r => new[]
@@ -640,7 +647,7 @@ public static class StationSnapshot
             new[] { new[] { "جمله", Shamsi.Money(extra.Sum(r => r.Amount)) } });
 
         // ── شرکت‌های تیل ────────────────────────────────────────────────────
-        out_["company"] = await CompaniesAsync(host, ct);
+        out_["company"] = Companies(host, companies);
 
         // ── امانت ───────────────────────────────────────────────────────────
         out_["amanat"] = await AmanatAsync(host, ct);
@@ -665,9 +672,6 @@ public static class StationSnapshot
             });
 
         // ── خریدهای مخزن ────────────────────────────────────────────────────
-        var buys = new List<FuelPurchase>();
-        buys.AddRange(await host.StorageData.PurchasesAsync(FuelType.Petrol, ct));
-        buys.AddRange(await host.StorageData.PurchasesAsync(FuelType.Diesel, ct));
         out_["storage"] = Section("خریدِ تیل",
             new[] { "تاریخ", "تیل", "فروشنده", "کیلو", "لیتر", "فی لیتر", "جمله افغانی" },
             buys.Select(p => new[]
@@ -821,12 +825,12 @@ public static class StationSnapshot
     /// چهار عددِ نوارِ بالا — رونوشتِ ‎MainViewModel.RefreshBannerAsync‎ با همان
     /// سرویس‌ها؛ هیچ حسابِ تازه‌ای این‌جا نیست.
     /// </summary>
-    private static async Task<List<string[]>> BannerAsync(AppHost host, CancellationToken ct)
+    private static async Task<List<string[]>> BannerAsync(AppHost host,
+        List<TilCompany> companies, List<Expense> expenses, Dictionary<long, List<DebtAccount>> accounts,
+        CancellationToken ct)
     {
-        var companies = await host.Companies.ListAsync(ct);
         var compAlbaqi = companies.Sum(c => host.Company.Summarize(c, c.Rows).AlbaqiAfn);
 
-        var accounts = await host.Debtors.CardAccountsAsync(ct: ct);
         decimal debt = 0;
         foreach (var list in accounts.Values) debt += host.Debt.SumTotals(list).All.Albaqi;
 
@@ -835,8 +839,9 @@ public static class StationSnapshot
         var tk = Shamsi.Key(Shamsi.Today());
         var profit = (await host.WaraqData.SalesLinesAsync((tk, tk), ct)).Sum(l => l.PetrolMoney + l.DieselMoney);
 
+        var month = Shamsi.ThisMonth();
         var expToday = new PumpYaqobi.Application.Services.DashboardService()
-            .ExpQuick(await host.ExpenseLedger.ListAsync(Shamsi.ThisMonth(), ct)).Day;
+            .ExpQuick(expenses.Where(e => e.MonthKey == month)).Day;
 
         static string M(decimal v) => Shamsi.Money(Math.Round(v, 0, MidpointRounding.AwayFromZero));
         return new List<string[]>
@@ -873,7 +878,7 @@ public static class StationSnapshot
         return list;
     }
 
-    private static async Task<Dictionary<string, object?>> CompaniesAsync(AppHost host, CancellationToken ct)
+    private static Dictionary<string, object?> Companies(AppHost host, List<TilCompany> companies)
     {
         var rows = new List<string[]>();
         var months = new List<string>();
@@ -881,7 +886,7 @@ public static class StationSnapshot
 
         // ⚠️ ‎ListAsync‎ خودش ردیف‌ها را با ‎Include‎ می‌آورد؛ خواندنِ دوبارهٔ
         // هر شرکت فقط یک رفت‌وبرگشتِ اضافه به دیتابیس بود.
-        foreach (var c in await host.Companies.ListAsync(ct))
+        foreach (var c in companies)
         {
             foreach (var fuel in new[] { FuelType.Petrol, FuelType.Diesel })
             {
@@ -960,8 +965,29 @@ public static class StationSnapshot
     };
 
     /// <summary>اندازهٔ یک شیء همان‌طور که روی سیم می‌رود.</summary>
-    public static int WireBytes(object? o) =>
-        System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(o, Compact).Length;
+    public static int WireBytes(object? o)
+    {
+        using var counter = new ByteCountStream();
+        System.Text.Json.JsonSerializer.Serialize(counter, o, Compact);
+        return counter.Count;
+    }
+
+    // Count the exact UTF-8 output without allocating the full payload for every budget probe.
+    private sealed class ByteCountStream : Stream
+    {
+        public int Count { get; private set; }
+        public override void Write(byte[] buffer, int offset, int count) => Count = checked(Count + count);
+        public override void Write(ReadOnlySpan<byte> buffer) => Count = checked(Count + buffer.Length);
+        public override bool CanWrite => true;
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override void Flush() { }
+        public override long Length => Count;
+        public override long Position { get => Count; set => throw new NotSupportedException(); }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+    }
 
     /// <summary>
     /// ⛔ <b>همان عکس، کوچک‌شده تا زیرِ <paramref name="budget"/></b> — برای سرورِ
@@ -1025,18 +1051,19 @@ public static class StationSnapshot
         }
 
         //  بیشترین ماه‌هایی که جا می‌شوند — دست‌کم دو ماه (جست‌وجوی دودویی)
-        bool Most()
+        bool Most(bool fullAlreadyTooLarge = false)
         {
             int lo = Math.Min(2, months.Count), hi = months.Count;
-            if (Fits(hi)) return true;
+            if (!fullAlreadyTooLarge && Fits(hi)) return true;
+            if (lo == hi) return false;
             if (!Fits(lo)) return false;
             while (lo < hi - 1) { var mid = (lo + hi) / 2; if (Fits(mid)) lo = mid; else hi = mid; }
-            Fits(lo);
+            copy["sections"] = Trim(lo);
             return true;
         }
 
         //  ۱) فقط ماه‌های قدیمیِ دفترها
-        if (Most()) return copy;
+        if (Most(fullAlreadyTooLarge: secs is not null)) return copy;
 
         //  ۲) ردیف‌های حسابِ قرض‌داران
         if (snap.TryGetValue("debtors", out var dO) && dO is List<object?> people)

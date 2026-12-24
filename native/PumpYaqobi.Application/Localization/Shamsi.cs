@@ -207,10 +207,15 @@ public static class Shamsi
     }
 
     /// <summary>عددِ پول با جداکنندهٔ هزارگان، بدونِ اعشارِ بی‌مصرف.</summary>
-    public static string Money(decimal v) =>
-        v == decimal.Truncate(v)
-            ? decimal.Truncate(v).ToString("#,##0", CultureInfo.InvariantCulture)
-            : v.ToString("#,##0.##", CultureInfo.InvariantCulture);
+    public static string Money(decimal v)
+    {
+        if (v != decimal.Truncate(v)) return v.ToString("#,##0.##", CultureInfo.InvariantCulture);
+        if (v >= 0m && v <= 1000m)
+            return SmallIntegers[(int)v] ??= ((int)v).ToString("#,##0", CultureInfo.InvariantCulture);
+        return v.ToString("#,##0", CultureInfo.InvariantCulture);
+    }
+
+    private static readonly string?[] SmallIntegers = new string?[1001];
 
     /// <summary>
     /// عددِ پول با شمارِ اعشارِ ثابت — همتای ‎n2fa(x.toFixed(d))‎ نسخهٔ وب،

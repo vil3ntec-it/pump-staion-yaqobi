@@ -1131,8 +1131,11 @@ public sealed class StationPublisher : IAsyncDisposable
         copy.Remove("seq");
         copy.Remove("at");
         copy.Remove("atUtc");
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(copy);
-        return Convert.ToHexString(SHA256.HashData(bytes));
+        using var hash = SHA256.Create();
+        using var stream = new CryptoStream(Stream.Null, hash, CryptoStreamMode.Write);
+        JsonSerializer.Serialize(stream, copy);
+        stream.FlushFinalBlock();
+        return Convert.ToHexString(hash.Hash!);
     }
 
     public async ValueTask DisposeAsync()

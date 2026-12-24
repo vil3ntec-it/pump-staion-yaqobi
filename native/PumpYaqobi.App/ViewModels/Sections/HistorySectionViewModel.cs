@@ -342,7 +342,13 @@ public sealed partial class HistorySectionViewModel : SectionViewModel
         var (month, fuel, pump) = (Month, _fuelPick, _pumpPick);
         var request = ++_historyRequest;
         var ledger = _host.DbPath;
-        var feed = await Task.Run(() => _host.History.FeedAsync(kind));
+        var (feed, months) = await Task.Run(async () =>
+        {
+            var data = await _host.History.FeedAsync(kind);
+            var keys = data.Where(r => r.DateKey > 0).DistinctBy(r => r.DateKey / 100)
+                .Select(r => r.MonthKey).OrderByDescending(m => m).ToArray();
+            return (data, keys);
+        });
         if (request != _historyRequest || ledger != _host.DbPath) return;
         OpenKind = kind;
         Columns = HistoryService.ColumnsOf(kind);
@@ -356,9 +362,7 @@ public sealed partial class HistorySectionViewModel : SectionViewModel
         // ندارد در فهرست نمی‌آید تا کاربر دنبالِ صفحهٔ خالی نگردد.
         Months.Clear();
         Months.Add(AllMonths);
-        foreach (var m in _feed.Select(r => r.MonthKey).Where(m => m.Length > 0)
-                               .Distinct().OrderByDescending(m => m))
-            Months.Add(m);
+        foreach (var m in months) Months.Add(m);
 
         //  صافیِ پارچه‌ها از خودِ ردیف‌ها: فقط پایه‌هایی که واقعاً ثبت شده‌اند
         _fuelPick = keep ? fuel : "all";
@@ -381,8 +385,13 @@ public sealed partial class HistorySectionViewModel : SectionViewModel
                                  : Months.Contains(month))
                 want = month;
         }
-        Month = want;           // خودش ‎Apply‎ را صدا می‌زند
-        Picker.Load(Months.Where(m => m != AllMonths), want == AllMonths ? "" : want);
+        _loadingFilters = true;
+        try
+        {
+            Month = want;
+            Picker.Load(Months.Where(m => m != AllMonths), want == AllMonths ? "" : want);
+        }
+        finally { _loadingFilters = false; }
         Apply();
     }
 
@@ -554,22 +563,30 @@ public sealed partial class HistorySectionViewModel : SectionViewModel
         _ => i < r.Cells.Count ? r.Cells[i] : "",
     };
 
-    partial void OnMonthChanged(string value) => Apply();
+    private bool _loadingFilters;
+    partial void OnMonthChanged(string value)
+    {
+        if (!_loadingFilters) Apply();
+    }
 
     private void Apply()
     {
-        var picked = _feed.Where(r => InMonth(r.MonthKey)).Where(Keep).ToList();
+        var all = string.IsNullOrEmpty(Month) || Month == AllMonths;
+        var count = 0;
 
         using (Rows.Batch())
         {
             Rows.Clear();
-            var i = 0;
-            foreach (var r in picked) Rows.Add(new HistoryRowViewModel(r, ++i, r.ShiftRef is null ? null : SaveShiftEditAsync));
+            foreach (var r in _feed)
+            {
+                if ((!all && !InMonth(r.MonthKey)) || !Keep(r)) continue;
+                Rows.Add(new HistoryRowViewModel(r, ++count, r.ShiftRef is null ? null : SaveShiftEditAsync));
+            }
         }
 
-        Summary = picked.Count == 0
+        Summary = count == 0
             ? (Month == AllMonths ? "هنوز چیزی در این بخش ثبت نشده" : "در این ماه چیزی ثبت نشده")
-            : "مجموعاً " + Shamsi.Money(picked.Count) + " ردیف"
+            : "مجموعاً " + Shamsi.Money(count) + " ردیف"
               + (Month == AllMonths ? "" : " در " + MonthWords)
               + " — از تازه به کهنه";
 

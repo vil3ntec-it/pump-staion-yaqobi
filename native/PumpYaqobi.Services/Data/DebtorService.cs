@@ -224,6 +224,8 @@ public sealed class DebtorService
         var ids = await db.Debtors.AsNoTracking()
             .Where(d => d.IsNoInvoice == noInvoice).Select(d => d.Id).ToListAsync(ct);
 
+        if (ids.Count == 0) return new();
+
         // حساب‌ها بدونِ هیچ ردیفی
         var mains = await db.DebtAccounts.AsNoTracking()
             .Where(a => a.MainOfDebtorId != null && ids.Contains(a.MainOfDebtorId.Value))
