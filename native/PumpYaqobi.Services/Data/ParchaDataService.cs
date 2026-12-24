@@ -14,7 +14,8 @@ public sealed record ShiftSaveRequest(
     FuelType Fuel, ShiftKind Kind, string DateShamsi,
     string Name, int PumpNum, decimal Start, decimal End, decimal Price,
     decimal Debt, decimal BoxProfitPer, decimal AvailMan, string Note,
-    decimal BuyPerLiter, bool ForceNew, bool LowBase = false, decimal TestLiters = 0m);
+    decimal BuyPerLiter, bool ForceNew, bool LowBase = false, decimal TestLiters = 0m,
+    long? LoadedDieselShiftId = null);
 
 /// <summary>نتیجهٔ ذخیره — پیامِ خطا همان پیامِ نسخهٔ وب است.</summary>
 public sealed record ShiftSaveResult(
@@ -189,9 +190,21 @@ public sealed class ParchaDataService
                                   .Include(r => r.DayShift).Include(r => r.NightShift)
                                   .Where(r => r.Fuel == FuelType.Diesel && r.DateKey == key)
                                   .OrderBy(r => r.Id).ToListAsync(ct);
-            var hit = sameDay.LastOrDefault(r =>
-                (req.Kind == ShiftKind.Day ? r.DayShift : r.NightShift) is not null);
-            if (hit is not null) return hit;
+            // کارت خالی (۰) فقط گزارش خالی را پر می‌کند. تغییر تاریخ نباید
+            // آخرین پایهٔ دیزل آن روز را به جای کارت تازه ویرایش کند.
+            // فراخوان‌های بدون شناسه همان رفتار قبلی را دارند.
+            if (req.LoadedDieselShiftId == 0)
+            {
+                if (sameDay.LastOrDefault() is { DayShiftId: null, NightShiftId: null } blank)
+                    return blank;
+            }
+            else
+            {
+                var hit = sameDay.LastOrDefault(r =>
+                    (req.Kind == ShiftKind.Day ? r.DayShift : r.NightShift) is { } shift
+                    && (req.LoadedDieselShiftId is null || shift.Id == req.LoadedDieselShiftId));
+                if (hit is not null) return hit;
+            }
         }
         return await AddAsync(FuelType.Diesel, shDate, ct);
     }

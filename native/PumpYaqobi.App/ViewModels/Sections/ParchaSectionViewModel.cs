@@ -1128,7 +1128,8 @@ public sealed partial class ParchaSectionViewModel : SectionViewModel, ICtrlTabH
             BuyPerLiter: BuyPerLiter,
             ForceNew: force,
             LowBase: form.LowBaseUnacked,
-            TestLiters: form.TestValue));
+            TestLiters: form.TestValue,
+            LoadedDieselShiftId: fuel == FuelType.Diesel ? form.LoadedId : null));
 
         if (!res.Ok) { _host.Toast(res.Error ?? "", ToastKind.Error); return false; }
         //  فروشِ تازه شاید خریدِ کشیده‌شده را جلو برد ⇒ فیِ خریدِ پارچهٔ بعدی
