@@ -205,8 +205,13 @@ public sealed partial class SyncStore
     public int Pending()
     {
         using var db = _dbf.Create();
-        return db.SyncOps.Count(x => !x.Synced);
+        return BySyncState(db, false).Count();
     }
+
+    // A captured parameter translates to Synced = @state. NOT Synced forces
+    // SQLite to walk the whole acknowledged prefix instead of seeking (Synced, Id).
+    private static IQueryable<SyncOp> BySyncState(PumpDbContext db, bool state) =>
+        db.SyncOps.Where(x => x.Synced == state);
 
     /// <summary>
     /// دستهٔ بعدی، به ترتیبِ ساخت.
@@ -217,8 +222,7 @@ public sealed partial class SyncStore
     public IReadOnlyList<SyncOp> Take(int max = MaxBatch)
     {
         using var db = _dbf.Create();
-        var list = db.SyncOps.AsNoTracking()
-                     .Where(x => !x.Synced)
+        var list = BySyncState(db, false).AsNoTracking()
                      .OrderBy(x => x.Id)
                      .Take(Math.Clamp(max, 1, MaxBatch))
                      .ToList();
@@ -345,6 +349,14 @@ public sealed partial class SyncStore
         if (results.Count == 0) return;
         using var db = _dbf.Create();
         var ids = results.Keys.ToList();
+        // Acknowledgements have one local outcome. Only touch confirmed IDs.
+        // A mixed rejection batch still records each individual reason below.
+        if (results.Values.All(status => status is "applied" or "duplicate"))
+        {
+            db.SyncOps.Where(x => ids.Contains(x.OpId))
+                .ExecuteUpdate(set => set.SetProperty(x => x.Synced, true).SetProperty(x => x.Rejected, ""));
+            return;
+        }
         var rows = db.SyncOps.Where(x => ids.Contains(x.OpId)).ToList();
         foreach (var row in rows)
         {
@@ -376,8 +388,8 @@ public sealed partial class SyncStore
         var ids = opIds.ToList();
         if (ids.Count == 0) return;
         using var db = _dbf.Create();
-        foreach (var row in db.SyncOps.Where(x => ids.Contains(x.OpId)).ToList()) row.Attempts++;
-        Quiet(db);
+        db.SyncOps.Where(x => ids.Contains(x.OpId))
+            .ExecuteUpdate(set => set.SetProperty(x => x.Attempts, x => x.Attempts + 1));
     }
 
     /// <summary>
@@ -656,24 +668,6 @@ public sealed partial class SyncStore
         //  (`<ستون>@`). opِ کهنه‌ای که آن را ندارد همان عدد را می‌گیرد.
         var parents = ResolveParents(db, t, op);
 
-        //  فیلدها ⇒ ستون‌های واقعیِ همین جدول. هر نامِ ناشناس نادیده می‌رود.
-        var sets = new List<string>();
-        var args = new List<object?>();
-        if (op.Fields.ValueKind == JsonValueKind.Object)
-        {
-            foreach (var f in op.Fields.EnumerateObject())
-            {
-                var col = t.Columns.FirstOrDefault(c => string.Equals(c.Name, f.Name, StringComparison.Ordinal));
-                if (col is null || col.Name is "Id" or "SyncUid") continue;
-                //  ⛔ شورا ب۱: مالِ ما پس از این op به سرور رفته ⇒ همین‌جا می‌ماند (ردپا نگه داشته می‌شود)
-                if (id is not null && cx is not null && !cx.TakeRemote(t.Entity, op, col.Name, f.Value)) continue;
-
-                var value = parents.TryGetValue(col.Name, out var pid) ? pid : Value(db, t, col, id, f.Value);
-                sets.Add($"\"{col.Column}\" = {{{args.Count}}}");
-                args.Add(value);
-            }
-        }
-
         if (id is null)
         {
             //  ردیفِ تازه از دستگاهِ دیگر
@@ -714,6 +708,24 @@ public sealed partial class SyncStore
         }
 
         //  ویرایشی که هیچ ستونِ شناخته‌شده‌ای ندارد، چیزی برای نوشتن ندارد
+        //  فیلدها ⇒ ستون‌های واقعیِ همین جدول. هر نامِ ناشناس نادیده می‌رود.
+        var sets = new List<string>();
+        var args = new List<object?>();
+        if (op.Fields.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var f in op.Fields.EnumerateObject())
+            {
+                var col = t.Columns.FirstOrDefault(c => string.Equals(c.Name, f.Name, StringComparison.Ordinal));
+                if (col is null || col.Name is "Id" or "SyncUid") continue;
+                //  ⛔ شورا ب۱: مالِ ما پس از این op به سرور رفته ⇒ همین‌جا می‌ماند (ردپا نگه داشته می‌شود)
+                if (cx is not null && !cx.TakeRemote(t.Entity, op, col.Name, f.Value)) continue;
+
+                var value = parents.TryGetValue(col.Name, out var pid) ? pid : Value(db, t, col, id, f.Value);
+                sets.Add($"\"{col.Column}\" = {{{args.Count}}}");
+                args.Add(value);
+            }
+        }
+
         if (sets.Count == 0) return false;
 
         //  ⚠️ **ویرایشِ پس از حذف، ردیف را زنده می‌کند** — همان قاعدهٔ بندِ

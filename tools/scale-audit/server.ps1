@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory)][string] $Server,
     [Parameter(Mandatory)][string] $PgBin,
     [switch] $Scale,
-    [switch] $Backlog
+    [switch] $Backlog,
+    [ValidateRange(1, 100)][int] $ParallelStations = 50
 )
 # Run in a fresh pwsh process with PostgreSQL 17 binaries and a test-only checkout.
 $ErrorActionPreference = 'Stop'
@@ -12,7 +13,7 @@ $env:PATH = "$PgBin;$env:PATH"
 $env:NODE_ENV = 'test'
 $env:PUMP_BOT_DIR = (Resolve-Path "$PSScriptRoot/../../telegram-bot").Path
 $env:SCALE = '100'
-$env:SCALE_PAR = '50'
+$env:SCALE_PAR = [string]$ParallelStations
 $tests = if ($Scale) { 'test/pump-scale.test.js' } else {
     'test/pump-account.test.js test/pump-isolation.test.js test/pump-device.test.js test/pump-public.test.js test/role-route-isolation.test.js test/sync-outage.test.js test/sync-v1.test.js test/sync-v1-ack-cursor.test.js test/sync-resend-dropped.test.js test/sync-keep-local.test.js test/sync-device-bind.test.js test/sync-s26-offline-2g.test.js'.Split(' ')
 }

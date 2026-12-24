@@ -132,12 +132,17 @@ public sealed partial class SyncStore
         {
             _db = db;
             _at = new DateTimeOffset(DateTime.SpecifyKind(now, DateTimeKind.Utc)).ToUnixTimeMilliseconds();
-            var uids = rows.Select(r => r.Uid).Distinct().ToList();
+            // Bound both columns of IX_SyncOps_TableName_RowUid. Conflict keys below
+            // already include the exact table and row, including on mixed pages.
+            var targets = rows.ToList();
+            var tables = targets.Select(r => r.Table).Distinct().ToList();
+            var uids = targets.Select(r => r.Uid).Distinct().ToList();
             if (uids.Count == 0) return;
             //  ⚡ فقط ردیف‌های همین دسته — صفِ بلند خوانده نمی‌شود
             foreach (var chunk in uids.Chunk(500))
             {
-                var list = db.SyncOps.Where(o => o.OpType != "delete" && chunk.Contains(o.RowUid)
+                var list = db.SyncOps.Where(o => tables.Contains(o.TableName) && chunk.Contains(o.RowUid)
+                                                 && o.OpType != "delete"
                                                  && (!o.Synced || o.ServerSeq > cursor)).ToList();
                 foreach (var o in list.Where(o => o.Synced && o.ServerSeq > cursor))
                 {

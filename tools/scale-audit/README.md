@@ -22,6 +22,8 @@ dotnet $dll operators 5
 dotnet $dll operators 60
 dotnet $dll soak 5
 dotnet $dll queue 300000
+# readMs, incomingMs and ackMs time local queue reads, receiver writes and source confirmations.
+# batchApplyMs also includes mapping and intentional retries. No HTTP is involved here.
 dotnet $dll restore 10000
 dotnet $dll large 10
 # Optional full backup and restore in a separate run. Reserve 70 GB or more.
@@ -46,7 +48,8 @@ Use a separate test-only checkout of the matching Shop backend at 60f7504, with 
 
 ```powershell
 pwsh -File tools/scale-audit/server.ps1 -Server D:\qa\shop\server -PgBin D:\qa\pgsql\bin
-pwsh -File tools/scale-audit/server.ps1 -Server D:\qa\shop\server -PgBin D:\qa\pgsql\bin -Scale
+pwsh -File tools/scale-audit/server.ps1 -Server D:\qa\shop\server -PgBin D:\qa\pgsql\bin -Scale -ParallelStations 1
+pwsh -File tools/scale-audit/server.ps1 -Server D:\qa\shop\server -PgBin D:\qa\pgsql\bin -Scale -ParallelStations 50
 pwsh -File tools/scale-audit/server.ps1 -Server D:\qa\shop\server -PgBin D:\qa\pgsql\bin -Backlog
 ```
 
