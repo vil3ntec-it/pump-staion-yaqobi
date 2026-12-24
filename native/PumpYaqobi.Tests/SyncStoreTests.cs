@@ -75,6 +75,18 @@ public class SyncStoreTests : IDisposable
         Assert.Equal(3, db.SafeEntries.Count());
     }
 
+    [Fact]
+    public void QueueSeekReturnsOldestPendingRowsAcrossAcknowledgedGaps()
+    {
+        for (int i = 0; i < 12; i++) AddRow("sale " + i);
+        var all = _store.Take();
+        _store.MarkResults(all.Where((_, i) => i != 7 && i != 10 && i != 11)
+            .ToDictionary(op => op.OpId, _ => "applied"));
+        Assert.Equal(3, _store.Pending());
+        Assert.Equal(new[] { all[7].OpId, all[10].OpId }, _store.Take(2).Select(x => x.OpId));
+        Assert.Single(_store.Take(1));
+    }
+
     private long AddRow(string title, decimal amount = 100m)
     {
         using var db = _dbf.Create();

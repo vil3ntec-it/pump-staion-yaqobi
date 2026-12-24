@@ -205,8 +205,13 @@ public sealed partial class SyncStore
     public int Pending()
     {
         using var db = _dbf.Create();
-        return db.SyncOps.Count(x => !x.Synced);
+        return BySyncState(db, false).Count();
     }
+
+    // A captured parameter translates to Synced = @state. NOT Synced forces
+    // SQLite to walk the whole acknowledged prefix instead of seeking (Synced, Id).
+    private static IQueryable<SyncOp> BySyncState(PumpDbContext db, bool state) =>
+        db.SyncOps.Where(x => x.Synced == state);
 
     /// <summary>
     /// دستهٔ بعدی، به ترتیبِ ساخت.
@@ -217,8 +222,7 @@ public sealed partial class SyncStore
     public IReadOnlyList<SyncOp> Take(int max = MaxBatch)
     {
         using var db = _dbf.Create();
-        var list = db.SyncOps.AsNoTracking()
-                     .Where(x => !x.Synced)
+        var list = BySyncState(db, false).AsNoTracking()
                      .OrderBy(x => x.Id)
                      .Take(Math.Clamp(max, 1, MaxBatch))
                      .ToList();
