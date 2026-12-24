@@ -4,6 +4,8 @@
 
 ## Project scope
 
+**Release check — 3.1.314.** The [Windows build](https://github.com/vil3ntec-it/pump-staion-yaqobi/actions/runs/51577699551/job/159411721872) passed 2,753 tests, ran the portable check and uploaded the installer and archives. The workflow also reported a missing UPDATE_SIGNING_KEY and did not generate SHA256SUMS.txt.sig. Treat the absent manifest signature as an open release blocker. See [integrity](DATA_INTEGRITY_REPORT.md). Publishing the files does not certify them for general distribution.
+
 This repository implements the Windows station desktop under native, using Avalonia, view models, application services, EF Core SQLite, local reporting and printing. An offline ledger is selected through PumpDbFactory. SyncOps and SyncStore mediate changes with the separate Shop API. The web viewer, employee and Telegram paths have separate entry points. Tests used isolated ledgers and a separate checkout of the shared account service. No live customer files or production database were used.
 
 The review covered entry points and high-impact paths. It is not a line-by-line certification of every screen, hardware variant or connected deployment. Baseline a96d659 and staged revisions through #912, #913 and #914 were used. Where relevant the changed files were compared to the local test build. Audit results and test code are separate from the runtime changes.
