@@ -20,6 +20,66 @@ namespace PumpYaqobi.Tests;
 /// </summary>
 public class StationSnapshotTests
 {
+    [Fact]
+    public void StreamingSizeHashAndCloudBoundaryMatchOriginalUtf8()
+    {
+        var section = new Dictionary<string, object?>
+        {
+            ["m"] = new List<string> { "1404/01", "1404/02", "1404/03" },
+            ["rows"] = new List<string[]> { new[] { new string('پ', 50000) }, new[] { "۲" }, new[] { "۳" } },
+        };
+        var snap = new Dictionary<string, object?>
+        {
+            ["sections"] = new Dictionary<string, object?> { ["safe"] = section },
+            ["title"] = "قرض 💧", ["amount"] = 45.125m,
+        };
+        var hash = System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(snap));
+        snap["atUtc"] = 1;
+        snap["seq"] = 2;
+        snap["at"] = 3;
+        Assert.Equal(Convert.ToHexString(hash), StationPublisher.HashOf(snap));
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(snap, StationSnapshot.Compact).Length;
+        Assert.Equal(bytes, StationSnapshot.WireBytes(snap));
+        Assert.Same(snap, StationSnapshot.ForCloud(snap, bytes));
+        var trimmed = StationSnapshot.ForCloud(snap, bytes - 1);
+        Assert.Equal(2, Json(trimmed).GetProperty("sections").GetProperty("safe").GetProperty("rows").GetArrayLength());
+        Assert.Equal(3, Json(snap).GetProperty("sections").GetProperty("safe").GetProperty("rows").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task SnapshotReadsCurrentExpensesAndRetailHistoryOnEveryBuild()
+    {
+        var host = Host();
+        var today = PumpYaqobi.Application.Localization.Shamsi.Today();
+        await host.ExpenseLedger.AddAsync(new Expense { DateShamsi = today, Title = "A", Amount = 77m });
+        await host.ExpenseLedger.AddAsync(new Expense { DateShamsi = "1399/02/01", Title = "B", Amount = 9m });
+        var first = Json(await StationSnapshot.BuildAsync(host));
+        Assert.Equal("77", first.GetProperty("banner")[3][1].GetString());
+        await host.ExpenseLedger.AddAsync(new Expense { DateShamsi = today, Title = "C", Amount = 23m });
+        var second = Json(await StationSnapshot.BuildAsync(host));
+        Assert.Equal("100", second.GetProperty("banner")[3][1].GetString());
+        Assert.Equal(3, second.GetProperty("sections").GetProperty("expense").GetProperty("rows").GetArrayLength());
+        await host.RetailLedger.AddAsync(new RetailRow
+            { DateShamsi = today, Name = "A", ByMoney = true, Bardagi = 123m, Rasid = 23m });
+        await host.RetailLedger.AddAsync(new RetailRow
+            { DateShamsi = today, Name = "B", Liters = 2.5m, PricePerLiter = 50m, Rasid = 5m });
+        var rows = await host.History.FeedAsync("chakana");
+        Assert.Equal(2, rows.Count);
+        Assert.Contains(rows, x => x.Amount == 123m && x.Detail.Contains("100"));
+        Assert.Contains(rows, x => x.Amount == 125m && x.Detail.Contains("120"));
+    }
+
+    [Fact]
+    public void SmallNumberFormattingMatchesDecimalIncludingFractionalAndBoundaryValues()
+    {
+        foreach (var x in new[] { -1m, 0m, 0.005m, 7.00m, 999.99m, 1000m, 1001m, decimal.MaxValue })
+        {
+            var expected = x.ToString(x == decimal.Truncate(x) ? "#,##0" : "#,##0.##",
+                System.Globalization.CultureInfo.InvariantCulture);
+            Assert.Equal(expected, PumpYaqobi.Application.Localization.Shamsi.Money(x));
+        }
+    }
+
     private static AppHost Host()
     {
         var host = new AppHost(

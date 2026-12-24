@@ -347,7 +347,7 @@ public sealed class HistoryService
     private static async Task<List<HistoryRow>> SafeAsync(Persistence.PumpDbContext db, CancellationToken ct)
     {
         var list = new List<HistoryRow>();
-        foreach (var e in await db.SafeEntries.AsNoTracking().ToListAsync(ct))
+        await foreach (var e in db.SafeEntries.AsNoTracking().AsAsyncEnumerable().WithCancellation(ct))
         {
             if (e.Amount == 0m && string.IsNullOrWhiteSpace(e.Title)) continue;
             // «بردگی» یعنی پول به گاوصندوق آمده — همان ‎isIn‎ی نسخهٔ وب.
@@ -404,7 +404,7 @@ public sealed class HistoryService
     private async Task<List<HistoryRow>> ExchangeAsync(Persistence.PumpDbContext db, CancellationToken ct)
     {
         var list = new List<HistoryRow>();
-        foreach (var r in await db.ExchangeRows.AsNoTracking().ToListAsync(ct))
+        await foreach (var r in db.ExchangeRows.AsNoTracking().AsAsyncEnumerable().WithCancellation(ct))
         {
             var usd = _exchange.ToUsd(r);
             if (usd == 0m && r.Bardagi == 0m && r.Amount == 0m
@@ -468,7 +468,7 @@ public sealed class HistoryService
     private static async Task<List<HistoryRow>> StorageAsync(Persistence.PumpDbContext db, CancellationToken ct)
     {
         var list = new List<HistoryRow>();
-        foreach (var e in await db.FuelPurchases.AsNoTracking().ToListAsync(ct))
+        await foreach (var e in db.FuelPurchases.AsNoTracking().AsAsyncEnumerable().WithCancellation(ct))
             list.Add(new HistoryRow("storage", e.DateShamsi ?? "", e.DateKey,
                 (e.Fuel == FuelType.Diesel ? "🟤 خرید دیزل" : "⛽ خرید پطرول")
                     + (string.IsNullOrWhiteSpace(e.Seller) ? "" : " — " + e.Seller),
@@ -482,46 +482,45 @@ public sealed class HistoryService
     {
         // نامِ شخص و زیرحساب از دو جدول می‌آید؛ یک‌بار خوانده و در حافظه نگاشت
         // می‌شود تا برای هزاران ردیف، هزاران کوئری نرود.
-        var debtors = await db.Debtors.AsNoTracking().ToDictionaryAsync(d => d.Id, d => d.Name ?? "", ct);
-        var accounts = await db.DebtAccounts.AsNoTracking().ToListAsync(ct);
-        var byId = accounts.ToDictionary(a => a.Id);
-
-        string Who(long? acctId)
-        {
-            if (acctId is null || !byId.TryGetValue(acctId.Value, out var a)) return "—";
-            var ownerId = a.MainOfDebtorId ?? a.DebtorId;
-            var owner = ownerId is not null && debtors.TryGetValue(ownerId.Value, out var n) ? n : "";
-            // حسابِ اصلی فقط نامِ شخص است؛ زیرحساب «شخص › زیرحساب».
-            return a.MainOfDebtorId is not null || string.IsNullOrWhiteSpace(a.Name)
-                ? owner : owner + " › " + a.Name;
-        }
+        var debtors = await db.Debtors.AsNoTracking().Select(d => new { d.Id, d.Name }).ToDictionaryAsync(d => d.Id, d => d.Name ?? "", ct);
+        // Resolve the display name once per account, even if it spans years of entries.
+        var byId = await db.DebtAccounts.AsNoTracking()
+            .Select(a => new { a.Id, a.MainOfDebtorId, a.DebtorId, a.Name })
+            .ToDictionaryAsync(a => a.Id, a =>
+            {
+                var ownerId = a.MainOfDebtorId ?? a.DebtorId;
+                var owner = ownerId is not null && debtors.TryGetValue(ownerId.Value, out var n) ? n : "";
+                return a.MainOfDebtorId is not null || string.IsNullOrWhiteSpace(a.Name)
+                    ? owner : owner + " › " + a.Name;
+            }, ct);
 
         var list = new List<HistoryRow>();
         //  ⚡ فقط همان ده ستونی که این‌جا خوانده می‌شود (۱۴۰۵/۰۷/۲۲) — نه کلِ ردیفِ دفتر.
         //  با پنج سال داده (۶۴هزار ردیف) خواندنِ کلِ ردیف‌ها ۱٫۲ ثانیه بود. همان عددها، همان ترتیب.
-        var rows = await db.DebtRows.AsNoTracking()
+        var rows = db.DebtRows.AsNoTracking()
             .Select(x => new
             {
                 x.ByMoney, x.Bardagi, x.Liters, x.PricePerLiter, x.Rasid,
                 x.MoneyAccountId, x.FuelAccountId, x.DateShamsi, x.DateKey, x.Name,
             })
-            .ToListAsync(ct);
-        foreach (var r in rows)
+            .AsAsyncEnumerable();
+        await foreach (var r in rows.WithCancellation(ct))
         {
             var bardagi = r.ByMoney ? r.Bardagi : r.Liters * (r.PricePerLiter ?? 0m);
             if (bardagi == 0m && r.Rasid == 0m && r.Liters == 0m) continue;
 
-            var bits = new List<string>();
-            if (r.Liters != 0m)
-                bits.Add("🛢️ " + Shamsi.Money(r.Liters) + " لیتر"
-                    + (r.PricePerLiter is { } pp && pp != 0m ? " × فی " + Shamsi.Money(pp) : ""));
-            if (r.Rasid != 0m) bits.Add("💵 رسید " + Shamsi.Money(Math.Round(r.Rasid)));
-            bits.Add(r.ByMoney ? "واحد پول" : "واحد تیل");
+            var unit = r.ByMoney ? "واحد پول" : "واحد تیل";
+            var receipt = r.Rasid == 0m ? "" : "💵 رسید " + Shamsi.Money(Math.Round(r.Rasid)) + " · ";
+            var detail = r.Liters == 0m ? receipt + unit
+                : "🛢️ " + Shamsi.Money(r.Liters) + " لیتر"
+                    + (r.PricePerLiter is { } pp && pp != 0m ? " × فی " + Shamsi.Money(pp) : "")
+                    + " · " + receipt + unit;
 
-            var who = Who(r.ByMoney ? r.MoneyAccountId : r.FuelAccountId);
+            var account = r.ByMoney ? r.MoneyAccountId : r.FuelAccountId;
+            var who = account is long id && byId.TryGetValue(id, out var name) ? name : "—";
             list.Add(new HistoryRow("debt", r.DateShamsi ?? "", r.DateKey,
-                who + (string.IsNullOrWhiteSpace(r.Name) ? "" : " — " + r.Name),
-                string.Join(" · ", bits), Math.Round(bardagi), " افغانی", "out"));
+                string.IsNullOrWhiteSpace(r.Name) ? who : who + " — " + r.Name,
+                detail, Math.Round(bardagi), " افغانی", "out"));
         }
         return list;
     }
@@ -529,7 +528,7 @@ public sealed class HistoryService
     private static async Task<List<HistoryRow>> ReceiptsAsync(Persistence.PumpDbContext db, CancellationToken ct)
     {
         var list = new List<HistoryRow>();
-        foreach (var r in await db.DebtQuickReceipts.AsNoTracking().ToListAsync(ct))
+        await foreach (var r in db.DebtQuickReceipts.AsNoTracking().AsAsyncEnumerable().WithCancellation(ct))
         {
             if (r.Amount == 0m && string.IsNullOrWhiteSpace(r.Account)) continue;
             list.Add(new HistoryRow("rasid", r.DateShamsi ?? "", r.DateKey,
@@ -544,7 +543,14 @@ public sealed class HistoryService
     {
         var list = new List<HistoryRow>();
         var today = AppClock.Now.Date;
-        foreach (var e in await db.RetailRows.AsNoTracking().ToListAsync(ct))
+        var rows = db.RetailRows.AsNoTracking()
+            .Select(e => new RetailRow
+            {
+                DateShamsi = e.DateShamsi, DateKey = e.DateKey, Name = e.Name,
+                ByMoney = e.ByMoney, Bardagi = e.Bardagi, Liters = e.Liters,
+                PricePerLiter = e.PricePerLiter, Rasid = e.Rasid,
+            });
+        await foreach (var e in rows.AsAsyncEnumerable().WithCancellation(ct))
         {
             var bord = _retail.Bardagi(e);
             if (bord == 0m && e.Rasid == 0m && e.Liters == 0m && string.IsNullOrWhiteSpace(e.Name))
@@ -584,7 +590,7 @@ public sealed class HistoryService
     {
         var names = await db.TilCompanies.AsNoTracking().ToDictionaryAsync(c => c.Id, c => c.Name ?? "", ct);
         var list = new List<HistoryRow>();
-        foreach (var r in await db.CompanyRows.AsNoTracking().ToListAsync(ct))
+        await foreach (var r in db.CompanyRows.AsNoTracking().AsAsyncEnumerable().WithCancellation(ct))
         {
             var usd = _company.TotalUsd(r);
             if (usd == 0m && r.Poul == 0m) continue;
@@ -636,7 +642,7 @@ public sealed class HistoryService
     {
         var staff = await db.StaffMembers.AsNoTracking().ToDictionaryAsync(x => x.Id, x => x.Name ?? "", ct);
         var list = new List<HistoryRow>();
-        foreach (var e in await db.Expenses.AsNoTracking().ToListAsync(ct))
+        await foreach (var e in db.Expenses.AsNoTracking().AsAsyncEnumerable().WithCancellation(ct))
         {
             var bits = new List<string>();
             if (e.SalaryStaffId is long sid)
@@ -741,7 +747,7 @@ public sealed class HistoryService
     private static async Task<List<HistoryRow>> InvoiceAsync(Persistence.PumpDbContext db, CancellationToken ct)
     {
         var list = new List<HistoryRow>();
-        foreach (var v in await db.Invoices.AsNoTracking().ToListAsync(ct))
+        await foreach (var v in db.Invoices.AsNoTracking().AsAsyncEnumerable().WithCancellation(ct))
         {
             var total = v.Liters * v.PricePerLiter + v.Amount;
 
@@ -817,7 +823,7 @@ public sealed class HistoryService
     {
         var staff = await db.StaffMembers.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name ?? "", ct);
         var list = new List<HistoryRow>();
-        foreach (var a in await db.Attendance.AsNoTracking().ToListAsync(ct))
+        await foreach (var a in db.Attendance.AsNoTracking().AsAsyncEnumerable().WithCancellation(ct))
         {
             var bits = new List<string>();
             if (!string.IsNullOrWhiteSpace(a.In)) bits.Add("🟢 آمدن " + a.In);
@@ -837,17 +843,7 @@ public sealed class HistoryService
     private static string Date(string? shamsi) => string.IsNullOrWhiteSpace(shamsi) ? "بی‌تاریخ" : shamsi!;
 
     /// <summary>تاریخِ شمسیِ نوشته‌شده → میلادیِ واقعی. ‎null‎ یعنی بی‌تاریخ.</summary>
-    private static DateTime? DateOf(string? shamsi)
-    {
-        var k = Shamsi.Key(shamsi);
-        if (k == 0) return null;
-        try
-        {
-            var cal = new System.Globalization.PersianCalendar();
-            return cal.ToDateTime(k / 10000, k / 100 % 100, k % 100, 0, 0, 0, 0);
-        }
-        catch { return null; }
-    }
+    private static DateTime? DateOf(string? shamsi) => Shamsi.ToDate(shamsi);
 
     /// <summary>«همین امروز» / «۱۲ روز گذشته» — همان ‎_hcAgoText‎.</summary>
     private static string AgoText(string? shamsi, DateTime today)
