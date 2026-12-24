@@ -185,17 +185,20 @@ public sealed class HistoryService
         var all = new List<HistoryKind>(Kinds.Length);
         foreach (var (key, label) in Kinds)
         {
+            if (key is "chakana" or "debt")
+            {
+                all.Add(await LedgerCardAsync(db, key, label, ct));
+                continue;
+            }
             var stamps = key switch
             {
                 "safe"    => await SafeStampsAsync(db, ct),
                 "amanat"  => await AmanatStampsAsync(db, ct),
                 "sarrafi" => await ExchangeStampsAsync(db, ct),
                 "storage" => await Stamps(db.FuelPurchases.AsNoTracking().Select(e => new Stamp(e.DateShamsi, e.DateKey)), ct),
-                "debt"    => await DebtStampsAsync(db, ct),
                 "rasid"   => await Stamps(db.DebtQuickReceipts.AsNoTracking()
                                  .Where(r => r.Amount != 0m || (r.Account != null && r.Account.Trim() != ""))
                                  .Select(r => new Stamp(r.DateShamsi, r.DateKey)), ct),
-                "chakana" => await RetailStampsAsync(db, ct),
                 "company" => await CompanyStampsAsync(db, ct),
                 "expense" => await Stamps(db.Expenses.AsNoTracking().Select(e => new Stamp(e.DateShamsi, e.DateKey)), ct),
                 "waraq"   => await Stamps(db.WaraqShifts.AsNoTracking()
@@ -256,35 +259,27 @@ public sealed class HistoryService
     }
 
     /// <summary>ضربِ اعشاری را به SQLite نمی‌دهیم (مبلغ‌ها متن‌اند)؛ همان قاعدهٔ ‎SumAsync‎.</summary>
-    private static async Task<List<Stamp>> DebtStampsAsync(Persistence.PumpDbContext db, CancellationToken ct)
+    private static async Task<HistoryKind> LedgerCardAsync(Persistence.PumpDbContext db, string key,
+                                                           string label, CancellationToken ct)
     {
-        var rows = await db.DebtRows.AsNoTracking()
-            .Select(r => new { r.DateShamsi, r.DateKey, r.ByMoney, r.Bardagi, r.Liters, r.PricePerLiter, r.Rasid })
-            .ToListAsync(ct);
-        var list = new List<Stamp>(rows.Count);
-        foreach (var r in rows)
+        // A nonzero liter quantity already counts. For a zero quantity only
+        // a manual money amount can add a sale. Keep decimal and whitespace
+        // semantics in .NET without allocating two full histories.
+        var rows = key == "debt"
+            ? db.DebtRows.AsNoTracking().Select(r => new
+                { r.DateShamsi, r.DateKey, r.ByMoney, r.Bardagi, r.Liters, r.Rasid, Name = (string?)null })
+            : db.RetailRows.AsNoTracking().Select(r => new
+                { r.DateShamsi, r.DateKey, r.ByMoney, r.Bardagi, r.Liters, r.Rasid, r.Name });
+        int count = 0, latest = 0;
+        string date = "";
+        await foreach (var r in rows.AsAsyncEnumerable().WithCancellation(ct))
         {
-            var bardagi = r.ByMoney ? r.Bardagi : r.Liters * (r.PricePerLiter ?? 0m);
-            if (bardagi == 0m && r.Rasid == 0m && r.Liters == 0m) continue;
-            list.Add(new Stamp(r.DateShamsi, r.DateKey));
+            if (r.Liters == 0m && r.Rasid == 0m && (!r.ByMoney || r.Bardagi == 0m)
+                && string.IsNullOrWhiteSpace(r.Name)) continue;
+            if (count == 0 || r.DateKey > latest) { latest = r.DateKey; date = r.DateShamsi ?? ""; }
+            count++;
         }
-        return list;
-    }
-
-    private async Task<List<Stamp>> RetailStampsAsync(Persistence.PumpDbContext db, CancellationToken ct)
-    {
-        var rows = await db.RetailRows.AsNoTracking()
-            .Select(e => new { e.DateShamsi, e.DateKey, e.ByMoney, e.Bardagi, e.Liters, e.PricePerLiter, e.Rasid, e.Name })
-            .ToListAsync(ct);
-        var list = new List<Stamp>(rows.Count);
-        foreach (var e in rows)
-        {
-            var bord = _retail.Bardagi(new RetailRow
-                { ByMoney = e.ByMoney, Bardagi = e.Bardagi, Liters = e.Liters, PricePerLiter = e.PricePerLiter });
-            if (bord == 0m && e.Rasid == 0m && e.Liters == 0m && string.IsNullOrWhiteSpace(e.Name)) continue;
-            list.Add(new Stamp(e.DateShamsi, e.DateKey));
-        }
-        return list;
+        return new HistoryKind(key, label, count, date);
     }
 
     private async Task<List<Stamp>> CompanyStampsAsync(Persistence.PumpDbContext db, CancellationToken ct)

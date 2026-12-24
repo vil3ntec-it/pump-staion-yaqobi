@@ -189,6 +189,7 @@ public sealed class PumpDbFactory
     /// </summary>
     private sealed record Ledger(string Path, DbContextOptions<PumpDbContext> Options);
     private volatile Ledger _ledger;
+    internal SemaphoreSlim LedgerInserts { get; } = new(1, 1);
 
     private static Ledger ConfigureLedger(string path)
     {
@@ -231,6 +232,17 @@ public sealed class PumpDbFactory
         PatchSyncUid(db);
         PatchIndexes(db);
         MigrateSrcKeys(db);
+        // LIKE ... ESCAPE uses NOCASE. Keep the index sparse on manual ledgers.
+        // Build after column upgrades, before marking this build as installed.
+        db.Database.ExecuteSqlRaw("""
+            CREATE INDEX IF NOT EXISTS IX_RetailRows_SrcPrefix
+                ON RetailRows(SrcKey COLLATE NOCASE) WHERE SrcKey IS NOT NULL;
+            CREATE INDEX IF NOT EXISTS IX_RetailRows_Blanks
+                ON RetailRows(MonthKey,DateKey,Id) WHERE (SrcKey IS NULL OR SrcKey='')
+                    AND (Name IS NULL OR Name='') AND DeletedAt IS NULL;
+            CREATE INDEX IF NOT EXISTS IX_Debtors_ActiveSearch
+                ON Debtors(IsNoInvoice,Name,Phone) WHERE DeletedAt IS NULL;
+            """);
         WriteStamp(db, typeof(PumpDbFactory).Assembly.ManifestModule.ModuleVersionId.ToString("N")
                        + ":" + SchemaObjects(db));
     }
