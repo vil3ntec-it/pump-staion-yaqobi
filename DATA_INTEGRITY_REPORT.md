@@ -26,6 +26,14 @@ A page-level database transaction protects the writes that reach commit. Individ
 
 ## Test coverage and security
 
+### Release manifest · FAIL
+
+The [3.1.314 build log](https://github.com/vil3ntec-it/pump-staion-yaqobi/actions/runs/51577699551/job/159411721872) explicitly warned that UPDATE_SIGNING_KEY was unavailable and the detached signature for SHA256SUMS.txt was skipped. Upload of the checksums succeeded. The separate internal file integrity step reported 11 files for each architecture. Neither that step nor these observations attest to Windows Authenticode. No signing keys or trust settings were changed during the audit.
+
+Before general rollout, restore the approved private signing key through the release owner's secret management process. Verify it matches the trusted public key and issue a new signed build. Check signature verification and an upgrade from an existing installation on clean x86 and x64 machines. Do not rotate trust or turn off verification to get a passing build. This requirement is independent of the latency and recovery gates.
+
+### Executed checks
+
 - The [full desktop CI run](https://github.com/vil3ntec-it/pump-staion-yaqobi/actions/runs/51570452801) passed 2,753 tests on Linux and the same 2,753 on Windows with zero skipped in each. The separate financial project passed four checks. These results cover #914. They do not establish a universal time bound.
 
 - Earlier selected desktop suite with both accounting corrections passed 681 tests. The subsequent targeted suite passed 355 tests. All five ScaleSafetyTests passed after the last index change. These sets overlap and should not be added. Early search fixture inserts failed on a repeated synthetic LegacyId. Distinct fixture IDs corrected the setup without weakening the uniqueness rule.
