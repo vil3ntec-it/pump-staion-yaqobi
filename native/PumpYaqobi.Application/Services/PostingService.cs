@@ -183,7 +183,11 @@ public sealed class PostingService
     /// حساب‌های فرعی زودتر بررسی می‌شوند تا در تساوی، فرعیِ دقیق‌تر برنده شود.
     /// </summary>
     public static AccountMatch? FindAccountForText(IEnumerable<Debtor> people,
-                                                   string? rawText, string? cleanName)
+                                                   string? rawText, string? cleanName) =>
+        FindAccountForText(people, rawText, cleanName, out _);
+
+    private static AccountMatch? FindAccountForText(IEnumerable<Debtor> people,
+                                                    string? rawText, string? cleanName, out bool ambiguous)
     {
         var rawSet = NormFa(rawText).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
         var qTokens = NormFa(string.IsNullOrWhiteSpace(cleanName) ? rawText : cleanName)
@@ -207,17 +211,28 @@ public sealed class PostingService
 
         AccountMatch? best = null;
         var bestScore = 0;
+        bool shared = false;
+        void Consider(Debtor person, DebtAccount account, int score)
+        {
+            if (score == 0) return;
+            // طول نامِ خانوادگی معیار تشخیص دو نفر با نام کوتاه یکسان نیست.
+            // تطبیق کامل از تطبیق ناقص قوی‌تر است و ابهام قبلی را برطرف می‌کند.
+            var sameRank = score == bestScore || (score < 2000 && bestScore < 2000);
+            if (sameRank && best is { } previous && !ReferenceEquals(previous.Person, person))
+                shared = true;
+            if (score <= bestScore) return;
+            if (!sameRank) shared = false;
+            bestScore = score;
+            best = new AccountMatch(person, account);
+        }
         foreach (var p in people)
         {
             if (p is null) continue;
             foreach (var s in p.SubAccounts)
-            {
-                var sc = Score(s?.Name);
-                if (sc > bestScore) { bestScore = sc; best = new AccountMatch(p, s!); }
-            }
-            var pc = Score(p.Name);
-            if (pc > bestScore) { bestScore = pc; best = new AccountMatch(p, p.MainAccount); }
+                if (s is not null) Consider(p, s, Score(s.Name));
+            Consider(p, p.MainAccount, Score(p.Name));
         }
+        ambiguous = shared;
         return best;
     }
 
@@ -233,7 +248,7 @@ public sealed class PostingService
     //   «/هارون دکان احمد»          ⇒ فرعیِ «دکان»ِ هارون، نامِ ردیف «احمد»
     //
     // ⛔ فقط وقتی پشتِ خط‌کج حرف است («1405/07/10» و «12/3» خط‌کجِ حساب نیستند).
-    // ⛔ بی خط‌کج رفتار دقیقاً همان قبلی است — همان ‎FindAccountForText‎.
+    // بی خط‌کج، نام مشترک بین چند نفر باید پیش از ثبت در ورق کامل شود.
 
     /// <summary>
     /// نتیجهٔ خواندنِ نامِ یک ردیفِ ورق: حساب، نامی که در حساب نوشته می‌شود،
@@ -241,7 +256,10 @@ public sealed class PostingService
     /// </summary>
     public readonly record struct WaraqNameMatch(AccountMatch? Found, string Display,
                                                  HawalaText Hawala, string AccountText,
-                                                 bool Slashed);
+                                               bool Slashed)
+    {
+        public bool Ambiguous { get; init; }
+    }
 
     private static readonly System.Text.RegularExpressions.Regex SlashRx =
         new(@"[/\\／∕⁄](?=[\s\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]*\p{L})",
@@ -361,7 +379,9 @@ public sealed class PostingService
 
         var hw = ExtractHawala(name);
         var display = StripFuelWords(string.IsNullOrWhiteSpace(hw.Clean) ? name : hw.Clean);
-        return new WaraqNameMatch(FindAccountForText(people, name, display), display, hw, name, false);
+        var found = FindAccountForText(people, name, display, out var ambiguous);
+        return new WaraqNameMatch(ambiguous ? null : found, display, hw, name, false)
+            { Ambiguous = ambiguous };
     }
 
     // ══ «/چکنه» — ردیفِ ورق به دفترِ چکنه (۱۴۰۵/۰۷/۱۸) ═════════════════════

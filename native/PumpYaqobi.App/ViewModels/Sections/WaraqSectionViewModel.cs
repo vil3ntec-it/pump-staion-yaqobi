@@ -954,7 +954,13 @@ public sealed partial class WaraqPageViewModel : ObservableObject, IRowBatchHost
                 try
                 {
                     var r = await Task.Run(() => _host.WaraqPosting.SyncAsync(id));
-                    if (id == Entity.Id) LastPost = r;
+                    if (id == Entity.Id)
+                    {
+                        var previous = LastPost.AmbiguousName;
+                        LastPost = r;
+                        if (r.AmbiguousName is { } name && name != previous)
+                            _host.Toast($"«{name}» با چند قرض‌دار مطابقت دارد. برای ثبت این ردیف در حساب، نام کامل را بنویسید.", ToastKind.Warn);
+                    }
                 }
                 catch { /* ورق ذخیره شده؛ همگام‌سازی دفعهٔ بعد دوباره تلاش می‌کند */ }
             }

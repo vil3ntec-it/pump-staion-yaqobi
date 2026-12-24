@@ -22,6 +22,40 @@ namespace PumpYaqobi.Tests;
 /// </summary>
 public class WaraqPostingDbTests : IDisposable
 {
+    [Theory]
+    [InlineData("محمد هارون", "احمد هارون")]
+    [InlineData("هارون رحیمی", "هارون علی")]
+    public async Task SharedShortNameWaitsForFullNameAndNeverMovesAnExistingDebt(string a, string b)
+    {
+        var (post, data, dbf) = Host();
+        var first = await PersonAsync(dbf, a);
+        var second = await PersonAsync(dbf, b);
+        var w = await SheetAsync(data, dbf, "هارون", 10m);
+        var report = await post.SyncAsync(w.Id);
+        Assert.Equal(0, report.Posted);
+        Assert.Equal(1, report.Unmatched);
+        Assert.Equal("هارون", report.AmbiguousName);
+        Assert.Empty(await RowsAsync(dbf));
+
+        async Task Rename(string text)
+        {
+            await using var db = dbf.Create();
+            var t = await db.WaraqTransactions.SingleAsync(x => x.Liters == 10m);
+            t.Name = text;
+            await db.SaveChangesAsync();
+            await post.SyncAsync(w.Id);
+        }
+        await Rename(b);
+        var saved = Assert.Single(await RowsAsync(dbf));
+        Assert.Equal(second.MainAccount.Id, saved.FuelAccountId);
+        await Rename("هارون");
+        var kept = Assert.Single(await RowsAsync(dbf));
+        Assert.Equal(saved.Id, kept.Id);
+        Assert.Equal(second.MainAccount.Id, kept.FuelAccountId);
+        await Rename(a);
+        Assert.Equal(first.MainAccount.Id, Assert.Single(await RowsAsync(dbf)).FuelAccountId);
+    }
+
     private readonly string _file =
         Path.Combine(Path.GetTempPath(), $"pump-wp-{Guid.NewGuid():N}.db");
 
