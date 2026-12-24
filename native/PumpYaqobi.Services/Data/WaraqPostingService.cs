@@ -9,7 +9,10 @@ using PumpYaqobi.Persistence;
 namespace PumpYaqobi.Services.Data;
 
 /// <summary>گزارشِ یک همگام‌سازی — چند ردیف به حساب رفت، چند تا مصرف شد، چند تا صاحب نداشت.</summary>
-public readonly record struct WaraqPostReport(int Posted, int Expenses, int Unmatched);
+public readonly record struct WaraqPostReport(int Posted, int Expenses, int Unmatched)
+{
+    public string? AmbiguousName { get; init; }
+}
 
 /// <summary>
 /// چیزهایی که باید از دیتابیس هم برداشته یا به آن افزوده شوند — لایهٔ محاسبه
@@ -20,6 +23,7 @@ public sealed class WaraqPostOutcome
     public int Posted { get; set; }
     public int Expenses { get; set; }
     public int Unmatched { get; set; }
+    public string? AmbiguousName { get; set; }
     public List<DebtRow> RemovedRows { get; } = new();
     public List<DebtRow> PlacedRows { get; } = new();
     public List<Expense> RemovedExpenses { get; } = new();
@@ -28,7 +32,7 @@ public sealed class WaraqPostOutcome
     public List<RetailRow> AddedRetail { get; } = new();
     public List<RetailRow> RemovedRetail { get; } = new();
 
-    public WaraqPostReport Report => new(Posted, Expenses, Unmatched);
+    public WaraqPostReport Report => new(Posted, Expenses, Unmatched) { AmbiguousName = this.AmbiguousName };
 }
 
 /// <summary>
@@ -459,6 +463,13 @@ public sealed class WaraqPostingService
         //  ⛔ «/هارون»: حساب از پسِ خط‌کج، نامِ ردیف بی نامِ حساب (۱۴۰۵/۰۷/۱۷) —
         //  تنها جای این تصمیم ‎PostingService.MatchWaraqName‎ است.
         var match = PostingService.MatchWaraqName(people, t.Name);
+        if (match.Ambiguous)
+        {
+            // تا روشن شدن نام، ثبت قبلی همین ردیف را حذف یا جابه‌جا نکن.
+            outcome.Unmatched++;
+            outcome.AmbiguousName ??= name;
+            return;
+        }
         var hw = match.Hawala;
         var display = match.Display;
         var fuelType = PostingService.FuelTypeFromText(t.Name, t.Fuel);
