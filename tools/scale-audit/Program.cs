@@ -144,15 +144,21 @@ if (args[0] == "queue")
     long seq = 0;
     var timer = Stopwatch.StartNew();
     int duplicates = 0;
+    var readMs = new List<double>();
+    var ackMs = new List<double>();
+    var incomingMs = new List<double>();
     times.Clear();
     while (true)
     {
         var tick = Stopwatch.GetTimestamp();
         var batch = store.Take();
         if (batch.Count == 0) break;
+        readMs.Add(Stopwatch.GetElapsedTime(tick).TotalMilliseconds);
         var ops = batch.Select(o => new IncomingOp(o.OpId, o.TableName, o.RowUid, o.OpType,
             JsonSerializer.Deserialize<JsonElement>(o.FieldsJson), ++seq)).ToList();
+        var incomingTick = Stopwatch.GetTimestamp();
         var report = peer.ApplyIncoming(ops);
+        incomingMs.Add(Stopwatch.GetElapsedTime(incomingTick).TotalMilliseconds);
         Check(report.Applied == ops.Count && report.Failed == 0, "failed apply " + report.LastWhy);
         if (times.Count % 100 == 0)
         {
@@ -161,7 +167,10 @@ if (args[0] == "queue")
             var again = peer.ApplyIncoming(ops);
             Check(again.Failed == 0, "failed duplicate"); duplicates += batch.Count;
         }
-        store.MarkResults(batch.ToDictionary(x => x.OpId, x => "applied"));
+        var results = batch.ToDictionary(x => x.OpId, x => "applied");
+        var ackTick = Stopwatch.GetTimestamp();
+        store.MarkResults(results);
+        ackMs.Add(Stopwatch.GetElapsedTime(ackTick).TotalMilliseconds);
         times.Add(Stopwatch.GetElapsedTime(tick).TotalMilliseconds);
         if (times.Count % 100 == 0) Log(new { seq, batches = times.Count });
     }
@@ -181,7 +190,8 @@ if (args[0] == "queue")
         decimal.Parse(a, System.Globalization.CultureInfo.InvariantCulture) == decimal.Parse(b, System.Globalization.CultureInfo.InvariantCulture));
     cmp.CommandText = "SELECT COUNT(*) FROM RetailRows s LEFT JOIN peer.RetailRows r ON r.SyncUid=s.SyncUid WHERE r.Id IS NULL OR s.Name<>r.Name OR s.DateKey<>r.DateKey OR s.Fuel<>r.Fuel OR NOT same_decimal(s.Liters,r.Liters) OR NOT same_decimal(s.PricePerLiter,r.PricePerLiter)";
     Check(Convert.ToInt64(cmp.ExecuteScalar()) == 0, "row mismatch");
-    Log(new { done = seq, unique, duplicates, liters, money, batchApplyMs = Stats(times), syncSec = timer.Elapsed.TotalSeconds });
+    Log(new { done = seq, unique, duplicates, liters, money, batchApplyMs = Stats(times),
+        readMs = Stats(readMs), incomingMs = Stats(incomingMs), ackMs = Stats(ackMs), syncSec = timer.Elapsed.TotalSeconds });
 }
 if (args[0] == "restore")
 {
