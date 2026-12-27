@@ -342,7 +342,7 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
 
     private DebtorService.Cursor? _next;
     private readonly List<DebtorService.Cursor?> _pages = new() { null };
-    private CancellationTokenSource? _reading, _indexing;
+    private CancellationTokenSource? _reading, _indexing, _jump;
     private string? _directoryPath;
     private bool _large;
     [ObservableProperty] private bool _canGoBack;
@@ -374,6 +374,7 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
 
     private async Task ReadCardsAsync(bool changed)
     {
+        _jump?.Cancel();
         var request = ++_refreshRequest;
         var ledger = _host.DbPath;
         if (_directoryPath != ledger)
@@ -426,7 +427,7 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
             _all = cards;
             for (var i = 0; i < _all.Count; i++)
             {
-                _all[i].Index = i + 1;
+                _all[i].Index = (PageNumber - 1) * DebtorService.DirectorySize + i + 1;
                 _all[i].Owner = this;
             }
             ApplyFilter();
@@ -464,6 +465,7 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
     {
         if (!shown)
         {
+            _jump?.Cancel();
             _reading?.Cancel();
             _indexing?.Cancel();
         }
@@ -513,10 +515,33 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
     /// چون از روی فهرستِ <b>نمایش‌داده‌شده</b> شمرده می‌شود، با جست‌وجو هم
     /// خودکار جابه‌جا می‌گردد.
     /// </summary>
-    public Task OpenByNumberAsync(int number)
+    public async Task OpenByNumberAsync(int number)
     {
-        if (number < 1 || number > Cards.Count) return Task.CompletedTask;
-        return OpenAsync(Cards[number - 1]);
+        _jump?.Cancel();
+        if (number < 1 || ReadingCards) return;
+        var index = number - 1 - (PageNumber - 1) * DebtorService.DirectorySize;
+        if ((uint)index < (uint)Cards.Count)
+        {
+            await OpenAsync(Cards[index]);
+            return;
+        }
+        if (!_large || (index >= Cards.Count && !CanGoForward)) return;
+        _opening?.Cancel();
+        var ledger = _host.DbPath;
+        var term = Search.Trim();
+        using var jump = _jump = new CancellationTokenSource();
+        var ct = jump.Token;
+        try
+        {
+            var person = await Task.Run(() => _host.Debtors.AtNumberAsync(_noInvoice, term, number, ct), ct);
+            if (ct.IsCancellationRequested || person is null || ledger != _host.DbPath ||
+                term != Search.Trim() || PersonOpen) return;
+            _jump = null;
+            await OpenAsync(new DebtorCardViewModel(person, Array.Empty<DebtAccount>(), _host.Debt)
+                { Owner = this, Index = number });
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        finally { if (ReferenceEquals(_jump, jump)) _jump = null; }
     }
 
     /// <summary>
@@ -674,6 +699,7 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
     private async Task OpenAsync(DebtorCardViewModel? card)
     {
         if (card is null) return;
+        _jump?.Cancel();
         _opening?.Cancel();
         using var opening = new CancellationTokenSource();
         _opening = opening;

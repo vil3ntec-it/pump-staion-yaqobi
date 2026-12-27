@@ -21,8 +21,20 @@ public sealed partial class DebtorService
         await DebtorSearch.BuildAsync(conn, ct).ConfigureAwait(false);
     }
 
-    public async Task<DirectoryPage> PageAsync(bool noInvoice, string search = "",
-        Cursor? after = null, CancellationToken ct = default)
+    public Task<DirectoryPage> PageAsync(bool noInvoice, string search = "",
+        Cursor? after = null, CancellationToken ct = default) =>
+        ReadDirectoryAsync(noInvoice, search, after, ct, null);
+
+    // Keyboard jumps use the same matching and ordering as the visible cards.
+    // Keep page navigation cursor-based. Only an explicit jump uses an ordinal.
+    public async Task<Debtor?> AtNumberAsync(bool noInvoice, string search, int number, CancellationToken ct)
+    {
+        if (number < 1) return null;
+        return (await ReadDirectoryAsync(noInvoice, search, null, ct, number)).People.SingleOrDefault();
+    }
+
+    private async Task<DirectoryPage> ReadDirectoryAsync(bool noInvoice, string search,
+        Cursor? after, CancellationToken ct, int? number)
     {
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
@@ -51,7 +63,14 @@ public sealed partial class DebtorService
         }
         var order = " ORDER BY d.Name,d.Phone,d.Id";
         var scan = "SELECT d.Id,d.Name,d.Phone FROM Debtors d WHERE " + where + order;
-        var ids = new List<long>(DirectorySize + 1);
+        var skip = number.GetValueOrDefault(1) - 1;
+        if (number.HasValue && term.Length == 0)
+        {
+            scan += " LIMIT 1 OFFSET $skip";
+            cmd.Parameters.AddWithValue("$skip", skip);
+            skip = 0;
+        }
+        var ids = new List<long>(number.HasValue ? 1 : DirectorySize + 1);
         void Read(string sql)
         {
             cmd.CommandText = sql;
@@ -65,8 +84,9 @@ public sealed partial class DebtorService
                     ct.ThrowIfCancellationRequested();
                     if (term.Length != 0 && !reader.GetString(1).Contains(term, StringComparison.OrdinalIgnoreCase)
                         && (reader.IsDBNull(2) || !reader.GetString(2).Contains(term, StringComparison.OrdinalIgnoreCase))) continue;
+                    if (skip > 0) { skip--; continue; }
                     ids.Add(reader.GetInt64(0));
-                    if (ids.Count > DirectorySize) break;
+                    if (number.HasValue || ids.Count > DirectorySize) break;
                 }
             }
             catch (SqliteException) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
@@ -75,7 +95,7 @@ public sealed partial class DebtorService
         // match set if the first block in display order already fills the page.
         if (useIndex)
         {
-            Read(scan + " LIMIT 1024");
+            if (!number.HasValue) Read(scan + " LIMIT 1024");
             if (ids.Count <= DirectorySize)
             {
                 ids.Clear();
@@ -102,7 +122,8 @@ public sealed partial class DebtorService
         var rows = await db.Debtors.AsNoTracking().Where(d => ids.Contains(d.Id))
             .ToDictionaryAsync(d => d.Id, ct);
         var people = ids.Select(id => rows[id]).ToList();
-        var accounts = await SummariesAsync(db, ids, true, ct);
+        var accounts = number.HasValue ? new Dictionary<long, List<DebtAccount>>()
+            : await SummariesAsync(db, ids, true, ct);
         tx.Commit();
         var last = people.LastOrDefault();
         return new(people, accounts, more ? new(last!.Name!, last.Phone, last.Id) : null);
