@@ -159,7 +159,8 @@ async function joinAs(t) {
 
 await page.goto(base);
 await joinAs('A');
-ok(await vis('btnOther'), '⛔ دکمهٔ «پمپِ دیگر» در خودِ برنامه دیده می‌شود (پمپِ بی‌رمز صفحهٔ قفل ندارد)');
+await page.click('#stationMenu summary');
+ok(await page.locator('#btnOther').isVisible(), '⛔ دکمهٔ «پمپِ دیگر» در خودِ برنامه دیده می‌شود (پمپِ بی‌رمز صفحهٔ قفل ندارد)');
 await page.click('#btnOther');
 //  ⇄ از ۱۴۰۵/۰۷/۱۶ پیش از خروج می‌پرسد (‎askLeave‎) — سنجه تا امروز تأییدش نمی‌کرد و همین‌جا می‌ماسید
 await page.waitForSelector('#dlgOk', { state: 'visible', timeout: 5000 }).catch(() => {});
