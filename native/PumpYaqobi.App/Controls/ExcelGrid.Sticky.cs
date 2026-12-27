@@ -122,7 +122,8 @@ public partial class ExcelGrid
     /// می‌نشست و بالای سرستون یک **نوارِ سفید** می‌ماند (عکسِ صاحب ریپو از
     /// تاریخچهٔ مصارف، ۱۴۰۵/۰۷/۱۲).
     /// </summary>
-    private static double Blind(Control bar) => bar.IsVisible ? bar.Bounds.Height : 0;
+    private static double Blind(Control bar) =>
+        bar.IsVisible && !bar.Classes.Contains("rail") ? bar.Bounds.Height : 0;
 
     /// <summary>
     /// سرستون با اسکرول همراهِ دید بماند (مثلِ اکسل)؟ ‎false‎ ⇒ سرستون مثلِ یک
@@ -506,8 +507,8 @@ public partial class ExcelGrid
         if (cell is null) return;
         if (cell.TranslatePoint(new Point(0, 0), page) is not { } at) return;
 
-        // نوارِ بخش‌ها روی صفحه شناور است، پس بالای دید به اندازهٔ او کور است.
-        var blind = NavigationBar()?.Bounds.Height ?? 0;
+        // منوی کناری بالای جدول را نمی‌پوشاند. همان حدِ سرستون ملاک است.
+        var blind = BlindTop();
 
         var top = at.Y;
         var bottom = at.Y + cell.Bounds.Height;

@@ -8,25 +8,7 @@ using Avalonia.VisualTree;
 
 namespace PumpYaqobi.App.Controls;
 
-/// <summary>
-/// ══ نوارِ افقیِ بخش‌ها ═══════════════════════════════════════════════════════
-/// همان ‎&lt;div class="nav"&gt;‎ نسخهٔ وب: یک نوارِ افقی که اگر جا کم بیاورد
-/// می‌لغزد.
-///
-/// سه چیز که ‎ScrollViewer‎ِ خالی نداشت و نبودشان توی چشم می‌زد:
-///
-///  ۱) <b>نوارِ لغزشِ افقی، دکمه‌ها را می‌بُرید.</b> ارتفاعِ نوار به اندازهٔ
-///     دکمه‌ها بود و نوارِ لغزش از پایین همان را می‌خورد، پس زیرِ نوشتهٔ هر
-///     دکمه بریده می‌شد. حالا نوارِ لغزش پنهان است و ارتفاع ثابت.
-///  ۲) <b>چرخِ ماوس هیچ کاری نمی‌کرد.</b> در نواری که فقط افقی می‌لغزد،
-///     ‎ScrollViewer‎ چرخ را نادیده می‌گیرد. این‌جا چرخ به لغزشِ افقی ترجمه
-///     می‌شود — همان کاری که مرورگر روی ‎overflow-x:auto‎ می‌کند.
-///  ۳) <b>معلوم نبود بخشِ دیگری هم هست.</b> دو دکمهٔ «‹» و «›» فقط وقتی
-///     پیدا می‌شوند که واقعاً چیزی بیرونِ قاب مانده باشد.
-///
-/// ⚠️ بخشِ فعال باید همیشه دیده شود: با عوض شدنِ بخش (چه با ماوس، چه با
-/// ‎Ctrl+Shift+عدد‎) نوار خودش تا همان دکمه می‌لغزد.
-/// </summary>
+/// <summary>فهرست عمودی با لغزش و نمایان کردنِ بخش فعال.</summary>
 public class NavStrip : ContentControl
 {
     private ScrollViewer? _sv;
@@ -34,7 +16,7 @@ public class NavStrip : ContentControl
     private Button? _next;
 
     /// <summary>یک «صفحه» لغزش برای هر بار زدنِ دکمه یا چرخاندنِ چرخ.</summary>
-    private const double Step = 220;
+    private const double Step = 132;
 
     protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
     {
@@ -52,12 +34,9 @@ public class NavStrip : ContentControl
             // رخ دهد. آن‌وقت فلش‌ها روی حسابِ پهنای کهنه می‌ماندند و روی
             // آخرین بخش هم «باز هم هست» نشان می‌دادند.
             _sv.LayoutUpdated += (_, _) => UpdateArrows();
-            // چرخِ ماوس → لغزشِ افقی
             _sv.AddHandler(PointerWheelChangedEvent, OnWheel, RoutingStrategies.Tunnel);
         }
 
-        // در راست‌به‌چپ «قبلی» سمتِ راست است، ولی جهتِ لغزش را خودِ Avalonia
-        // برعکس می‌کند؛ پس هر دکمه همان کاری را می‌کند که نامش می‌گوید.
         if (_prev is not null) _prev.Click += (_, _) => By(-Step);
         if (_next is not null) _next.Click += (_, _) => By(Step);
 
@@ -92,17 +71,17 @@ public class NavStrip : ContentControl
     private void By(double delta)
     {
         if (_sv is null) return;
-        var max = Math.Max(0, _sv.Extent.Width - _sv.Viewport.Width);
-        var x = Math.Clamp(_sv.Offset.X + delta, 0, max);
-        _sv.Offset = _sv.Offset.WithX(x);
+        var max = Math.Max(0, _sv.Extent.Height - _sv.Viewport.Height);
+        var y = Math.Clamp(_sv.Offset.Y + delta, 0, max);
+        _sv.Offset = _sv.Offset.WithY(y);
     }
 
     private void UpdateArrows()
     {
         if (_sv is null) return;
-        var max = Math.Max(0, _sv.Extent.Width - _sv.Viewport.Width);
-        if (_prev is not null) _prev.IsVisible = _sv.Offset.X > 1;
-        if (_next is not null) _next.IsVisible = _sv.Offset.X < max - 1;
+        var max = Math.Max(0, _sv.Extent.Height - _sv.Viewport.Height);
+        if (_prev is not null) _prev.IsVisible = _sv.Offset.Y > 1;
+        if (_next is not null) _next.IsVisible = _sv.Offset.Y < max - 1;
     }
 
     /// <summary>
@@ -124,9 +103,9 @@ public class NavStrip : ContentControl
             // «باز هم هست» بی‌خود روشن می‌ماند در حالی که چیزی جز فاصله نمانده
             // بود. اگر تا لبه فقط همان فاصله‌ها مانده، تا ته می‌لغزیم.
             const double edge = 24;
-            var max = Math.Max(0, _sv.Extent.Width - _sv.Viewport.Width);
-            if (_sv.Offset.X > max - edge) _sv.Offset = _sv.Offset.WithX(max);
-            else if (_sv.Offset.X < edge) _sv.Offset = _sv.Offset.WithX(0);
+            var max = Math.Max(0, _sv.Extent.Height - _sv.Viewport.Height);
+            if (_sv.Offset.Y > max - edge) _sv.Offset = _sv.Offset.WithY(max);
+            else if (_sv.Offset.Y < edge) _sv.Offset = _sv.Offset.WithY(0);
 
             UpdateArrows();
         }, DispatcherPriority.Background);

@@ -141,45 +141,27 @@
   </Window.Styles>
 
   <Panel>
-  <!-- ══ یک اسکرولِ واحد برای کلِ صفحه ═════════════════════════════════════
-       دقیقاً مدلِ سایت، اندازه‌گیری‌شده: کلِ صفحه می‌لغزد، ‎.header‎ و
-       ‎.top-banner‎ هر دو ‎position:static‎‌اند و با اسکرول بالا می‌روند، و
-       تنها ‎.nav‎ چسبان است (‎position:sticky; top:0‎).
-
-       پیش از این هر سه‌تا ردیفِ ثابتِ یک ‎Grid‎ بودند و فقط بدنهٔ بخش
-       می‌لغزید — صاحب ریپو گفت باید «تمام برنامه با همه چیز» برود بالا و
-       فقط نوارِ بخش‌ها قفل بماند.
-
-       نوار بیرونِ اسکرول است و با ‎TranslateTransform‎ (در کدِ پشتِ پنجره)
-       تا وقتی سربرگ دیده می‌شود پایین می‌ایستد و بعد سرِ صفر قفل می‌شود؛
-       آوالونیا ‎position:sticky‎ ندارد و این نزدیک‌ترین معادلش است. -->
+  <!-- یک اسکرول برای محتوای صفحه و یک ریل مستقل برای بخش‌ها -->
   <!-- ⚠️ پوستهٔ برنامه فقط در حالتِ ‎Ready‎ ساخته و دیده می‌شود — یعنی فقط
        **پس از رمزِ درست**. نه حینِ لودینگ، نه روی صفحهٔ قفل. گرم کردن قابِ
        جدای خودش را دارد (‎WarmHost‎، همین پایین) و هیچ‌وقت از این پوسته
        استفاده نمی‌کند. -->
-  <Grid IsVisible="{Binding IsShellVisible}">
-   <ScrollViewer Name="PageScroll" VerticalScrollBarVisibility="Auto"
+  <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding IsShellVisible}">
+   <ScrollViewer Grid.Column="1" Name="PageScroll" VerticalScrollBarVisibility="Auto"
                  HorizontalScrollBarVisibility="Disabled">
     <StackPanel>
-
-    <!-- ══ سربرگ ══════════════════════════════════════════════════════════
-         اندازه‌ها اندازه‌گیری‌شده‌اند، نه حدس: در همان پنجرهٔ ۱۴۴۰ پیکسلی،
-         خودِ ‎index.html‎ این عددها را می‌دهد —
-           ‎.header‎ ۷۵ پیکسل بلند با ‎padding:12px 20px‎
-           عنوان ۲۱٫۱ پیکسل وزنِ ۹۰۰ · تاریخ ۱۵٫۷ وزنِ ۷۰۰
-           ‎#lockBtn‎ ۶۵×۴۰ ، ‎.role-badge‎ ۶۳×۳۰ ، هر دو کپسولی (‎r:999‎)
-         پیش از این سربرگِ نیتیو ۵۵ پیکسل بود و نه قفل داشت نه نشانِ نقش. -->
+    <!-- سربرگ -->
     <Border Name="HeaderBlock" IsVisible="{Binding IsHeaderVisible}" Background="{DynamicResource Pump.HeaderBg}"
-            BorderBrush="{DynamicResource Pump.ChromeBorder}" BorderThickness="0,0,0,1" Padding="20,12">
-      <Grid ColumnDefinitions="Auto,*,Auto">
-        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            BorderBrush="{DynamicResource Pump.ChromeBorder}" BorderThickness="0,0,0,1" Padding="16,10">
+      <Grid ColumnDefinitions="*,Auto,Auto">
+        <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
           <!-- ⛔ لوگوی برنامه (۱۴۰۵/۰۷/۱۵، خواستهٔ صاحب ریپو: «این لوگو یا آیکونِ
                برنامه باشد، قبلی را بردار»). در این اندازه فقط «V» — نوشتهٔ VILL3N
                در ۳۰ پیکسل خوانا نیست؛ نشانِ کامل در پردهٔ لودینگ و آیکونِ بزرگ است. -->
           <Border Width="30" Height="30" CornerRadius="8" ClipToBounds="True" VerticalAlignment="Center">
             <Path Data="{StaticResource Icon.pump}" Stroke="{DynamicResource Pump.HeaderTitle}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" Stretch="Uniform" Margin="3" />
           </Border>
-          <TextBlock Text="{Binding BrandName}" FontSize="21" FontWeight="Black" MaxWidth="260" TextTrimming="CharacterEllipsis"
+          <TextBlock Text="{Binding BrandName}" FontSize="18" Margin="6,0" FontWeight="Black" MaxWidth="188" TextTrimming="CharacterEllipsis"
                      Foreground="{DynamicResource Pump.HeaderTitle}" VerticalAlignment="Center" />
           <!-- ● چراغِ سرور — خواستهٔ صاحب ریپو: «بغلِ اسمِ پمپ یعقوبی یک نقطه
                که سبز یا سرخ شود و دلیلش را بگوید؛ نام و نشانیِ سرور نوشته
@@ -247,17 +229,17 @@
                   Margin="6,0,0,0" VerticalAlignment="Center"
                   Background="{DynamicResource Pump.Panel}" BorderBrush="{DynamicResource Pump.ChromeBorder}" BorderThickness="1"
                   ToolTip.Tip="کارِ پس‌زمینهٔ خودِ برنامه — داده‌ای پاک نمی‌شود؛ تمام که شد این نشان می‌رود">
-            <TextBlock Text="{Binding BackgroundWorkText}" FontSize="12" FontWeight="SemiBold" MaxWidth="320"
+            <TextBlock Text="{Binding BackgroundWorkText}" FontSize="12" FontWeight="Normal" MaxWidth="138"
                        TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Pump.Ink.Info}" />
           </Border>
-        </StackPanel>
+        </WrapPanel>
 
         <TextBlock Grid.Column="1" Text="{Binding Current.Title}"
-                   FontSize="17" FontWeight="Bold"
+                   Margin="10,0" MaxWidth="135" TextTrimming="CharacterEllipsis" FontSize="16" FontWeight="Bold"
                    HorizontalAlignment="Center" VerticalAlignment="Center"
                    Foreground="{DynamicResource Pump.HeaderTitle}" Opacity="0.85" />
 
-        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
           <!-- تاریخ و ساعت یک‌خطه. دوخطه بود و روی همین پنجرهٔ ۱۴۴۰ تاریخ
                می‌شکست و سربرگ شلوغ می‌شد. -->
           <!-- ⛔ کلیک ⇐ پنجرهٔ «🕘 تاریخ و ساعت»ِ خودِ برنامه. تاریخ و ساعتِ این‌جا
@@ -373,7 +355,7 @@
          قلم <b>دو خطه</b> — برچسب ۱۶ پیکسل وزنِ ۸۰۰ بالا، عدد ۱۶٫۸ وزنِ ۸۰۰
          پایین. تا امروز این‌جا یک خطه و ۱۲ پیکسلی بود، برای همین نوار ۳۰
          پیکسل می‌شد و کنارِ نسخهٔ وب «ریز» دیده می‌شد. -->
-    <Border Name="BannerBlock" IsVisible="{Binding IsBannerVisible}" Background="{DynamicResource Pump.BannerBg}"
+    <Border Name="BannerBlock" IsVisible="False" Background="{DynamicResource Pump.BannerBg}"
             BorderBrush="{DynamicResource Pump.ChromeBorder}" BorderThickness="0,0,0,1" Padding="20,8">
       <ItemsControl ItemsSource="{Binding Banner}" HorizontalAlignment="Center">
         <ItemsControl.ItemsPanel>
@@ -391,14 +373,6 @@
         </ItemsControl.ItemTemplate>
       </ItemsControl>
     </Border>
-
-    <!-- ══ نوارِ بخش‌ها ══════════════════════════════════════════════════
-         افقی و بالای صفحه، مثلِ ‎<div class="nav">‎ در نسخهٔ وب — نه ستونِ
-         کناری. چون ردیفِ جداگانهٔ همین Grid است، محتوا زیرش اسکرول می‌شود و
-         خودِ نوار سرِ جایش می‌ماند (خواستهٔ صریحِ صاحب ریپو). -->
-    <!-- جای خالیِ نوار: نوار خودش بیرونِ اسکرول شناور است، پس این‌جا به
-         همان بلندی جا باز می‌شود تا محتوا زیرش پنهان نشود. -->
-    <Panel Name="NavGap" Height="46" IsVisible="{Binding IsChromeVisible}" />
 
     <!-- ══ نوارِ «‹ برگشت» ═══════════════════════════════════════════════
          فقط وقتی زیربخشی باز است — «قرض‌های کهنه»، «تخلیهٔ تانکر»،
@@ -444,9 +418,7 @@
       </ItemsControl.ItemTemplate>
     </ItemsControl>
 
-    <!-- جای خالیِ نوارِ پایین: نوار خودش بیرونِ اسکرول شناور است، پس
-         این‌جا به همان بلندی جا باز می‌شود تا تهِ محتوا زیرش پنهان نشود —
-         همان کاری که ‎NavGap‎ برای نوارِ بالا می‌کند. -->
+    <!-- فضای اعلانِ پایین -->
     <Panel Name="StatusGap" Height="30">
       <Panel.IsVisible>
         <MultiBinding Converter="{x:Static BoolConverters.And}">
@@ -458,25 +430,37 @@
     </StackPanel>
    </ScrollViewer>
 
-    <!-- ══ نوارِ بخش‌ها — چسبانِ بالا ═══════════════════════════════════════ -->
-    <Border Name="NavBar" VerticalAlignment="Top"
-            IsVisible="{Binding IsChromeVisible}"
-            Background="{DynamicResource Pump.NavBg}"
-            BorderBrush="{DynamicResource Pump.ChromeBorder}" BorderThickness="0,0,0,1">
-      <c:NavStrip Name="Nav">
+    <Border Name="NavBar" Classes="rail" IsVisible="{Binding IsChromeVisible}">
+      <Border.Background>
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+          <GradientStop Offset="0" Color="#102849" />
+          <GradientStop Offset="1" Color="#0C1931" />
+        </LinearGradientBrush>
+      </Border.Background>
+      <Grid RowDefinitions="Auto,*">
+        <Button Classes="rail-toggle" Name="MenuToggle" Click="ToggleRail"
+                Focusable="False" ToolTip.Tip="باز و بسته کردن فهرست بخش‌ها"
+                AutomationProperties.Name="فهرست بخش‌ها">
+          <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+            <Path Width="20" Height="15" Stretch="Fill" Stroke="#E5EFFF" StrokeThickness="2"
+                  StrokeLineCap="Round" Data="M2 4H22 M2 12H22 M2 20H22" />
+            <TextBlock Classes="rail-label" Text="بخش‌ها" FontWeight="Bold" FontSize="16" />
+          </StackPanel>
+        </Button>
+      <c:NavStrip Grid.Row="1" Name="Nav">
         <ItemsControl Name="NavItems" ItemsSource="{Binding NavSections}">
           <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+            <ItemsPanelTemplate><StackPanel Orientation="Vertical" /></ItemsPanelTemplate>
           </ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:SectionViewModel">
               <!-- ⛔ جابه‌جا کردن با کشیدن و رها کردن (۱۴۰۵/۰۷/۱۶ — «با کشیدنشان،
                    نه کلیکِ راست یا چپ»): ‎Controls.NavDrag‎. فقط ترتیبِ دیدن؛ شرح
                    بالای ‎NavOrder‎. راست‌کلیک فقط «ترتیبِ پیش‌فرض» را دارد. -->
-              <Button Classes="nav" Margin="3,0"
+              <Button Classes="nav" Margin="0,2"
                       Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).GoCommand}"
                       CommandParameter="{Binding}"
-                      ToolTip.Tip="برای جابه‌جا کردن، بکشید و جای دیگرِ نوار رها کنید">
+                      AutomationProperties.Name="{Binding Title}" ToolTip.Tip="{Binding Title}">
                 <Button.ContextMenu>
                   <ContextMenu>
                     <MenuItem Header="↺ ترتیبِ پیش‌فرضِ همهٔ بخش‌ها" Tag="reset" Click="OnNavMove" />
@@ -489,15 +473,16 @@
                   <Border Classes="icon-badge">
                     <Path Classes="section-icon" Data="{Binding IconKey, Converter={StaticResource IconLookup}}"
                           StrokeThickness="1.75" StrokeLineCap="Round" StrokeJoin="Round"
-                          Width="17" Height="17" Stretch="Uniform" />
+                          Width="19" Height="19" Stretch="Uniform" />
                   </Border>
-                  <TextBlock Text="{Binding Title}" VerticalAlignment="Center" FontSize="16" />
+                  <TextBlock Classes="rail-label" Text="{Binding Title}" TextTrimming="CharacterEllipsis" MaxWidth="150" VerticalAlignment="Center" FontSize="14.5" />
                 </StackPanel>
               </Button>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
       </c:NavStrip>
+      </Grid>
     </Border>
 
     <!-- ══ نوارِ وضعیت — چسبانِ پایین ══════════════════════════════════════
@@ -506,7 +491,7 @@
          ⚠️ بیرونِ اسکرول و ‎VerticalAlignment="Bottom"‎ — همان الگوی نوارِ
          بخش‌ها، که بالای صفحه می‌ایستد. آوالونیا ‎position:sticky‎ ندارد.
          ⛔ هیچ نام و نشانیِ سروری در آن نیست؛ دلیل فقط در ‎ToolTip‎. -->
-    <Border Name="StatusBar" VerticalAlignment="Bottom"
+    <Border Grid.Column="1" Name="StatusBar" VerticalAlignment="Bottom"
             Background="{DynamicResource Pump.NavBg}"
             BorderBrush="{DynamicResource Pump.ChromeBorder}" BorderThickness="0,1,0,0"
             Padding="14,4">

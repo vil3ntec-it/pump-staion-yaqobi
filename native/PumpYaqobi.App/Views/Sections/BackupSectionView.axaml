@@ -10,7 +10,7 @@
   <c:SectionPage Header="بک‌اپ و به‌روزرسانی‌ها"
                  SubHeader="{Binding DataHomeText}">
 
-    <StackPanel Spacing="14" MaxWidth="900">
+    <StackPanel Spacing="12" MaxWidth="850">
 
       <!-- ══ تازه‌ترین بکاپ — یکی، که صفحه شلوغ نشود ═══════════════════ -->
       <Border Classes="panel" Padding="0">
@@ -41,30 +41,37 @@
               </WrapPanel.Styles>
               <!-- ⛔ بکاپ و «فایلِ کامل» یکی شدند (۱۴۰۵/۰۷/۱۶): فایلِ بکاپ همان
                    ‎.pumpyaqobi‎ است — دفتر + تم و تنظیمات، سنجیده، برای فلش. -->
-              <Button Classes="accent" Content="💾 ذخیرهٔ فایلِ بکاپ"
+              <Button Classes="accent" Content="ذخیرهٔ فایلِ بکاپ"
                       Command="{Binding ExportFullCommand}" IsEnabled="{Binding !Busy}" />
-              <Button Classes="ghost" Content="📸 بکاپِ همین حالا"
+              <Button Classes="ghost" Content="بکاپِ همین حالا"
                       Command="{Binding SnapshotNowCommand}" IsEnabled="{Binding !Busy}" />
-              <Button Classes="accent" Content="📤 فرستادن به سرور"
+              <Button Classes="ghost" Content="فرستادن به سرور"
                       Command="{Binding SendToServerCommand}" IsEnabled="{Binding !SendingToServer}" />
-              <Button Classes="ghost" Content="📂 پوشهٔ بکاپ‌ها"
-                      Command="{Binding OpenBackupFolderCommand}" />
-              <!-- ⛔ شورا، بندِ ۱: عددِ ناخوانای روی دیسک دیده شود، نه بی‌صدا صفر -->
-              <Button Classes="ghost" Content="🩺 سلامتِ دفتر"
-                      Command="{Binding CheckHealthCommand}" IsEnabled="{Binding !Busy}" />
-              <!-- ⛔ (۱۴۰۵/۰۷/۱۸) مشاهده جدا از بازیابی: فقط دیدن، هیچ چیزی عوض نمی‌شود -->
-              <Button Classes="ghost info" Content="👁 مشاهدهٔ همین بکاپ"
-                      Command="{Binding ViewBackupCommand}" CommandParameter="{Binding Newest}"
-                      IsVisible="{Binding !NoBackups}" IsEnabled="{Binding !Busy}" />
-              <Button Classes="ghost info" Content="👁 مشاهدهٔ بکاپ از فایل"
-                      Command="{Binding ViewFromFileCommand}" IsEnabled="{Binding !Busy}" />
-              <Button Classes="ghost danger" Content="↩ بازگرداندنِ همین بکاپ"
-                      Command="{Binding RestoreNewestCommand}"
-                      IsVisible="{Binding CanRestore}" IsEnabled="{Binding !Busy}" />
-              <Button Classes="ghost danger" Content="↩ بازگردانی از فایل"
-                      Command="{Binding RestoreFromFileCommand}"
-                      IsVisible="{Binding CanRestore}" IsEnabled="{Binding !Busy}" />
             </WrapPanel>
+            <Expander Header="بررسی، مشاهده و بازیابی بکاپ" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+              <WrapPanel>
+                <WrapPanel.Styles>
+                  <Style Selector="WrapPanel > Button"><Setter Property="Margin" Value="0,3,8,3" /></Style>
+                </WrapPanel.Styles>
+                <Button Classes="ghost" Content="پوشهٔ بکاپ‌ها"
+                        Command="{Binding OpenBackupFolderCommand}" />
+                <!-- ⛔ شورا، بندِ ۱: عددِ ناخوانای روی دیسک دیده شود، نه بی‌صدا صفر -->
+                <Button Classes="ghost" Content="سلامتِ دفتر"
+                        Command="{Binding CheckHealthCommand}" IsEnabled="{Binding !Busy}" />
+                <!-- ⛔ (۱۴۰۵/۰۷/۱۸) مشاهده جدا از بازیابی: فقط دیدن، هیچ چیزی عوض نمی‌شود -->
+                <Button Classes="ghost info" Content="مشاهدهٔ همین بکاپ"
+                        Command="{Binding ViewBackupCommand}" CommandParameter="{Binding Newest}"
+                        IsVisible="{Binding !NoBackups}" IsEnabled="{Binding !Busy}" />
+                <Button Classes="ghost info" Content="مشاهدهٔ بکاپ از فایل"
+                        Command="{Binding ViewFromFileCommand}" IsEnabled="{Binding !Busy}" />
+                <Button Classes="ghost danger" Content="بازگرداندنِ همین بکاپ"
+                        Command="{Binding RestoreNewestCommand}"
+                        IsVisible="{Binding CanRestore}" IsEnabled="{Binding !Busy}" />
+                <Button Classes="ghost danger" Content="بازگردانی از فایل"
+                        Command="{Binding RestoreFromFileCommand}"
+                        IsVisible="{Binding CanRestore}" IsEnabled="{Binding !Busy}" />
+              </WrapPanel>
+            </Expander>
 
             <!-- ══ «👁 مشاهدهٔ بکاپ» (۱۴۰۵/۰۷/۱۸) — فقط خواندن؛ «♻ بازیابی» از همان راهِ همیشگی ══ -->
             <Border x:Name="BackupViewer" Classes="card calm" Padding="12" IsVisible="{Binding IsViewing}">
@@ -101,9 +108,8 @@
             </Border>
 
             <!-- ⛔ بکاپ‌های روی سرورِ حساب — دیدن و برگرداندن (۱۴۰۵/۰۷/۲۰): تا امروز فقط فرستاده می‌شد -->
-            <Border Classes="card calm" Padding="12">
+            <Expander Header="بکاپ‌های روی سرورِ حساب" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
               <StackPanel Spacing="8">
-                <TextBlock Text="☁️ بکاپ‌های روی سرورِ حساب" FontWeight="Bold" />
                 <TextBlock Classes="muted" TextWrapping="Wrap"
                            Text="روی کامپیوترِ تازه یا پس از نصبِ دوباره، با همان حساب وارد شوید و بکاپِ دلخواه را برگردانید. پیش از جایگزینی، شمارِ رکوردها گفته می‌شود و از حالِ فعلی یک بکاپِ ایمنی گرفته می‌شود." />
                 <WrapPanel>
@@ -129,7 +135,7 @@
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
               </StackPanel>
-            </Border>
+            </Expander>
 
             <!-- ⛔ شورا ب۵: بکاپی که فقط روی همین دیسک است، با یک دیسکِ سوخته می‌رود -->
             <Border Classes="card calm" Padding="12" IsVisible="{Binding OnlyLocal}">
@@ -138,12 +144,6 @@
                            Foreground="{DynamicResource Pump.Ink.Warn}" />
                 <TextBlock Classes="muted" TextWrapping="Wrap"
                            Text="اگر این دیسک خراب شود یا کامپیوتر برود، بکاپ‌ها هم با آن می‌روند. یکی از این دو کافی است: فایلِ بکاپ روی فلش (ماهی یک بار)، یا فرستادن به سرور (هر هفته خودکار)." />
-                <WrapPanel>
-                  <Button Classes="accent" Content="💾 فایلِ بکاپ روی فلش" Margin="0,0,8,0"
-                          Command="{Binding ExportFullCommand}" IsEnabled="{Binding !Busy}" />
-                  <Button Classes="accent" Content="📤 فرستادن به سرور"
-                          Command="{Binding SendToServerCommand}" IsEnabled="{Binding !SendingToServer}" />
-                </WrapPanel>
               </StackPanel>
             </Border>
 
@@ -258,12 +258,8 @@
 
       <!-- ══ خروجیِ یک حساب یا بخش — فایلِ خودِ برنامه (‎.pumphesab‎)، ۱۴۰۵/۰۷/۱۹ ══════════════════════
            ⛔ همان راهِ همگام‌سازی: هیچ پاک کردنی، و پاک‌شده‌ای زنده نمی‌شود. -->
-      <Border Classes="panel" Padding="0">
+      <Expander Header="خروجی و ورود فایل یک حساب یا بخش" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
         <StackPanel>
-          <Border Classes="card-head">
-            <TextBlock Text="📤 خروجیِ یک حساب یا بخش" FontWeight="Bold"
-                       Foreground="{DynamicResource Pump.Ink.Accent}" />
-          </Border>
           <StackPanel Margin="14" Spacing="10">
             <WrapPanel Orientation="Horizontal">
               <WrapPanel.Styles>
@@ -299,11 +295,11 @@
                        IsVisible="{Binding PortableStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <TextBlock Classes="muted" TextWrapping="Wrap"
                        Text="یک نفر، یک شرکت یا یک بخش؛ فقط «از ماه» = همان یک ماه، هر دو خالی = همه. همین فایل دوباره همین‌جا می‌آید: ردیف‌ها می‌نشینند یا به‌روز می‌شوند، هیچ ردیفی پاک نمی‌شود." />
-            <CheckBox Content="پیش از بستنِ برنامه، اگر چیزی نوشته شده و بکاپ نگرفته‌ام، بپرسد"
-                      IsChecked="{Binding AskBackupOnExit, Mode=TwoWay}" />
           </StackPanel>
         </StackPanel>
-      </Border>
+      </Expander>
+            <CheckBox Content="پیش از بستنِ برنامه، اگر چیزی نوشته شده و بکاپ نگرفته‌ام، بپرسد"
+                      IsChecked="{Binding AskBackupOnExit, Mode=TwoWay}" />
 
       <!-- ══ به‌روزرسانیِ برنامه ══════════════════════════════════════════
            ⚠️ عمداً هیچ نشانی یا نامِ منبعی نوشته نمی‌شود — فقط نسخه و دکمه. -->
@@ -316,8 +312,10 @@
           <StackPanel Margin="14" Spacing="10">
             <TextBlock Text="{Binding CurrentVersion, StringFormat=نسخهٔ فعلی: {0}}" FontWeight="Bold" />
 
-            <TextBlock Text="{Binding InstallDir, StringFormat=پوشهٔ برنامه: {0}}" Classes="muted"
+            <Expander Header="مسیر نصب برنامه" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                          <TextBlock Text="{Binding InstallDir, StringFormat=پوشهٔ برنامه: {0}}" Classes="muted"
                        TextWrapping="Wrap" />
+            </Expander>
             <TextBlock Text="{Binding InstallNote}" Classes="muted" TextWrapping="Wrap"
                        IsVisible="{Binding InstallNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                        Foreground="{DynamicResource Pump.Ink.Warn}" />
@@ -340,30 +338,34 @@
             <ProgressBar Value="{Binding DownloadPercent}" Maximum="100" Height="7"
                          IsVisible="{Binding Downloading}" />
 
-            <StackPanel Orientation="Horizontal" Spacing="8">
+            <WrapPanel>
               <!-- ⛔ کارِ اصلیِ این کارت است، پس تاکیدی می‌ماند: کاربر باید
                    بی گشتن پیدایش کند (۱۴۰۵/۰۷/۰۶).
                    ⛔ و **هیچ‌وقت خاکستری نمی‌شود**: بررسیِ خودکارِ سرِ باز شدنِ
                    صفحه ‎Checking‎ را روشن می‌کرد و با شبکهٔ کند این دکمه تا
                    ۷۵ ثانیه مرده بود — کاربر می‌زد و هیچ اتفاقی نمی‌افتاد.
                    کلیک، بررسیِ در جریان را لغو می‌کند و از نو می‌پرسد. -->
-              <Button Classes="accent" Content="🔄 بررسیِ به‌روزرسانی"
+              <Button Margin="0,0,8,4" Classes="accent" Content="بررسیِ به‌روزرسانی"
                       Command="{Binding CheckUpdateCommand}" />
-              <Button Classes="accent" Content="گرفتنِ نسخهٔ تازه"
+              <Button Margin="0,0,8,4" Classes="accent" Content="گرفتنِ نسخهٔ تازه"
                       Command="{Binding DownloadUpdateCommand}"
                       IsVisible="{Binding UpdateAvailable}" IsEnabled="{Binding !Downloading}" />
-              <Button Classes="accent" Content="نصب و راه‌اندازیِ دوباره"
+              <Button Margin="0,0,8,4" Classes="accent" Content="نصب و راه‌اندازیِ دوباره"
                       Command="{Binding InstallUpdateCommand}"
                       IsVisible="{Binding ReadyToInstall}" />
-            </StackPanel>
+            </WrapPanel>
 
             <!-- بی اینترنت: فایلِ نصبِ تازه از فلش (۱۴۰۵/۰۷/۱۵) — کهنه‌تر رد می‌شود -->
+            <Expander Header="نصب آفلاین از فایل" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+              <StackPanel Spacing="6">
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Classes="ghost" Content="💿 نصبِ نسخهٔ تازه از فایل (بی اینترنت)"
+              <Button Classes="ghost" Content="نصبِ نسخهٔ تازه از فایل (بی اینترنت)"
                       Command="{Binding InstallFromFileCommand}" />
             </StackPanel>
             <TextBlock Classes="muted" TextWrapping="Wrap"
                        Text="فایلِ PumpYaqobi-Setup.exe را از فلش بدهید؛ فقط نسخهٔ تازه‌تر پذیرفته می‌شود." />
+              </StackPanel>
+            </Expander>
             <TextBlock Text="{Binding OfflineStatus}" TextWrapping="Wrap" FontWeight="Bold"
                        Foreground="{Binding OfflineStatusBrushKey, Converter={x:Static th:ResourceKeyToBrushConverter.Instance}, ConverterParameter=ink}"
                        IsVisible="{Binding OfflineStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />

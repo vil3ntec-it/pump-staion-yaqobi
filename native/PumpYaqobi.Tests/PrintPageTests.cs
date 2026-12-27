@@ -256,12 +256,12 @@ public class PrintPageTests
 
     /// <summary>اندازه‌ها و رنگ‌ها از خودِ سایت‌اند، نه حدسی.</summary>
     [Theory]
-    [InlineData("#217346")]           // ‎.xt‎ و ‎.xh2‎ و ‎.xpdf‎ — سبزِ اکسل
+    [InlineData("#195DE2")]           // ‎.xt‎ و ‎.xh2‎ و ‎.xpdf‎ — سبزِ اکسل
     [InlineData("Height=\"44\"")]     // ‎.xt{height:44px}‎
     [InlineData("Width=\"352\"")]     // ‎.xs{flex:0 0 352px}‎
-    [InlineData("#f3f2f1")]           // ‎.xp{background:#f3f2f1}‎
-    [InlineData("#faf9f8")]           // ‎.xb{background:#faf9f8}‎
-    [InlineData("#d2d0ce")]           // لبهٔ کارت‌ها
+    [InlineData("#F1F5FB")]           // ‎.xp{background:#f3f2f1}‎
+    [InlineData("#F7FAFF")]           // ‎.xb{background:#faf9f8}‎
+    [InlineData("#D8E2EF")]           // لبهٔ کارت‌ها
     [InlineData("#0f6cbd")]           // ‎.xlink‎
     [InlineData("22,14,22,30")]       // ‎.xs{padding:14px 22px 30px}‎
     public void TheMeasurementsComeFromTheSite(string piece)

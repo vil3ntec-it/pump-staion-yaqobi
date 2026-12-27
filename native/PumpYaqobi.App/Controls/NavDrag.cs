@@ -75,7 +75,7 @@ public sealed class NavDrag
             e.Pointer.Capture(_items);
             _source.Classes.Add("dragging");
         }
-        Mark(Target(p.X));
+        Mark(Target(p.Y));
         e.Handled = true;
     }
 
@@ -83,7 +83,7 @@ public sealed class NavDrag
     {
         if (_source is null) return;
         if (!_dragging) { _source = null; return; }
-        var index = Target(e.GetPosition(_items).X);
+        var index = Target(e.GetPosition(_items).Y);
         var item = _source.DataContext;
         End();
         e.Pointer.Capture(null);
@@ -111,23 +111,14 @@ public sealed class NavDrag
         {
             var b = c as Button ?? (c as Visual)?.GetVisualDescendants().OfType<Button>().FirstOrDefault();
             if (b is null) continue;
-            var pt = b.TranslatePoint(new Point(b.Bounds.Width / 2, 0), _items);
-            if (pt is { } q) list.Add((b, q.X));
+            var pt = b.TranslatePoint(new Point(0, b.Bounds.Height / 2), _items);
+            if (pt is { } q) list.Add((b, q.Y));
         }
         return list;
     }
 
-    /// <summary>
-    /// خانه‌ای که بخش پیش از آن می‌نشیند: شمارِ خانه‌هایی که «پیش از» ماوس‌اند —
-    /// در راست‌به‌چپ یعنی سمتِ راستِ ماوس.
-    /// </summary>
-    public int Target(double x)
-    {
-        var slots = Slots();
-        if (slots.Count == 0) return 0;
-        var rtl = slots.Count > 1 && slots[0].Center > slots[^1].Center;
-        return slots.Count(s => rtl ? s.Center > x : s.Center < x);
-    }
+    /// <summary>محل درج در فهرست عمودی، بدون وابستگی به جهت نوشتار.</summary>
+    public int Target(double y) => Slots().Count(s => s.Center < y);
 
     private void Mark(int index)
     {

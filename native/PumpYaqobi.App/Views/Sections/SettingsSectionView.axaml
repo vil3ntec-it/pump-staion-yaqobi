@@ -12,15 +12,18 @@
        تنظیمات بزار.» پس این صفحه هیچ کادرِ تنظیمی ندارد — فقط چهار کارت.
        چیزی به این‌جا اضافه نکنید؛ فهرستِ آنچه برداشته شد و کجا رفت، بالای
        SettingsSectionViewModel نوشته است. -->
-  <c:SectionPage Header="تنظیمات" SubHeader="چهار بخش — هر کدام صفحهٔ خودش">
+  <c:SectionPage Header="تنظیمات" SubHeader="هر بخش در صفحهٔ خودش باز می‌شود">
 
-    <StackPanel Spacing="14" MaxWidth="900" HorizontalAlignment="Stretch">
+    <StackPanel Spacing="10" MaxWidth="720" HorizontalAlignment="Stretch">
 
       <Button Classes="card-shell" Command="{Binding ShowSubCommand}"
               CommandParameter="{Binding KeysPage}">
         <Border Classes="card" Padding="18">
           <Grid ColumnDefinitions="Auto,14,*,Auto">
-            <TextBlock Grid.Column="0" Text="🔑" FontSize="30" VerticalAlignment="Center" />
+            <Border Width="42" Height="42" CornerRadius="12" Background="{DynamicResource Pump.IconBadge}" VerticalAlignment="Center">
+              <Path Data="M13 3H5Q3 3 3 5V19Q3 21 5 21H19Q21 21 21 19V11 M16 2A4 4 0 1 0 16.1 2 M13 9L7 15V18H10V16H12V14L16 10" Width="21" Height="22" Stretch="Uniform"
+                    Stroke="{DynamicResource Pump.IconFg}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" />
+            </Border>
             <StackPanel Grid.Column="2" Spacing="4">
               <TextBlock Text="رمزها و کد" Classes="card-title" />
               <TextBlock Classes="muted" TextWrapping="Wrap"
@@ -35,7 +38,10 @@
               CommandParameter="{Binding BackupsPage}">
         <Border Classes="card" Padding="18">
           <Grid ColumnDefinitions="Auto,14,*,Auto">
-            <TextBlock Grid.Column="0" Text="💾" FontSize="30" VerticalAlignment="Center" />
+            <Border Width="42" Height="42" CornerRadius="12" Background="{DynamicResource Pump.IconBadge}" VerticalAlignment="Center">
+              <Path Data="M4 7V4Q4 2 6 2H18Q20 2 20 4V7 M12 5V15 M8 11L12 15L16 11 M3 14V20Q3 22 5 22H19Q21 22 21 20V14" Width="21" Height="22" Stretch="Uniform"
+                    Stroke="{DynamicResource Pump.IconFg}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" />
+            </Border>
             <StackPanel Grid.Column="2" Spacing="4">
               <TextBlock Text="بک‌اپ و به‌روزرسانی‌ها" Classes="card-title" />
               <TextBlock Classes="muted" TextWrapping="Wrap"
@@ -50,7 +56,10 @@
               CommandParameter="{Binding TrashPage}">
         <Border Classes="card" Padding="18">
           <Grid ColumnDefinitions="Auto,14,*,Auto">
-            <TextBlock Grid.Column="0" Text="🗑️" FontSize="30" VerticalAlignment="Center" />
+            <Border Width="42" Height="42" CornerRadius="12" Background="{DynamicResource Pump.IconBadge}" VerticalAlignment="Center">
+              <Path Data="M3 6H21 M9 6V3H15V6 M6 6L7 21H17L18 6 M10 10V17 M14 10V17" Width="21" Height="22" Stretch="Uniform"
+                    Stroke="{DynamicResource Pump.IconFg}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" />
+            </Border>
             <StackPanel Grid.Column="2" Spacing="4">
               <TextBlock Text="سطل زباله" Classes="card-title" />
               <TextBlock Classes="muted" TextWrapping="Wrap"
@@ -65,7 +74,10 @@
               CommandParameter="{Binding AppsPage}">
         <Border Classes="card" Padding="18">
           <Grid ColumnDefinitions="Auto,14,*,Auto">
-            <TextBlock Grid.Column="0" Text="📲" FontSize="30" VerticalAlignment="Center" />
+            <Border Width="42" Height="42" CornerRadius="12" Background="{DynamicResource Pump.IconBadge}" VerticalAlignment="Center">
+              <Path Data="M7 2H17Q19 2 19 4V20Q19 22 17 22H7Q5 22 5 20V4Q5 2 7 2 M9 5H15 M11 19H13" Width="21" Height="22" Stretch="Uniform"
+                    Stroke="{DynamicResource Pump.IconFg}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" />
+            </Border>
             <StackPanel Grid.Column="2" Spacing="4">
               <TextBlock Text="اپِ گوشی — لینک و کد" Classes="card-title" />
               <TextBlock Classes="muted" TextWrapping="Wrap"
@@ -80,7 +92,10 @@
               CommandParameter="{Binding SyncPage}">
         <Border Classes="card" Padding="18">
           <Grid ColumnDefinitions="Auto,14,*,Auto">
-            <TextBlock Grid.Column="0" Text="🔄" FontSize="30" VerticalAlignment="Center" />
+            <Border Width="42" Height="42" CornerRadius="12" Background="{DynamicResource Pump.IconBadge}" VerticalAlignment="Center">
+              <Path Data="M3 11A9 9 0 0 1 19 6L21 9 M21 4V9H16 M21 13A9 9 0 0 1 5 18L3 15 M3 20V15H8" Width="21" Height="22" Stretch="Uniform"
+                    Stroke="{DynamicResource Pump.IconFg}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" />
+            </Border>
             <StackPanel Grid.Column="2" Spacing="4">
               <TextBlock Text="همگام‌سازی" Classes="card-title" />
               <TextBlock Classes="muted" TextWrapping="Wrap"

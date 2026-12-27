@@ -66,14 +66,16 @@ public class SiteMetricsTests
     public void Nav_button_matches_the_site()
     {
         var c = Controls();
-        Assert.Equal("16,8", Setter(c, "Button.nav", "Padding"));
-        Assert.Equal("11", Setter(c, "Button.nav", "CornerRadius"));
-        Assert.Equal("ExtraBold", Setter(c, "Button.nav", "FontWeight"));
+        const string rail = "Button.nav, Button.rail-toggle";
+        Assert.Equal("8,5", Setter(c, rail, "Padding"));
+        Assert.Equal("10", Setter(c, rail, "CornerRadius"));
+        Assert.Equal("37", Setter(c, rail, "MinHeight"));
+        Assert.Equal("14,5", Setter(c, "Border.rail.expanded Button.nav, Border.rail.expanded Button.rail-toggle", "Padding"));
     }
 
     [Fact]
-    public void Nav_button_font_is_sixteen()
-        => Assert.Contains("FontSize=\"16\"", MainWindow());
+    public void Rail_label_font_is_compact()
+        => Assert.Matches("Classes=\"rail-label\"[^>]*FontSize=\"14[.]5\"", MainWindow());
 
     // ══ کادرِ عددِ خلاصه ══
     [Fact]
@@ -123,8 +125,8 @@ public class SiteMetricsTests
     public void Header_padding_and_title_match_the_site()
     {
         var w = MainWindow();
-        Assert.Contains("Padding=\"20,12\"", w);      // ‎.header‎ → ۷۵ پیکسل بلند
-        Assert.Contains("FontSize=\"21\"", w);        // عنوان
+        Assert.Contains("Padding=\"16,10\"", w);
+        Assert.Contains("FontSize=\"18\"", w);        // عنوان
         Assert.Contains("FontWeight=\"Black\"", w);   // وزنِ ۹۰۰
     }
 
