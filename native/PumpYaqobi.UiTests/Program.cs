@@ -65,6 +65,23 @@ internal static class Program
         //
         // ⚠️ سنجهٔ خودِ همگام‌سازی (`syncui`) صفحه را می‌سنجد، نه حلقه را؛
         // حلقه در `PumpYaqobi.Tests` سنجیده می‌شود، بی پنجره و بی شبکه.
+        // Only the explicit LAN probe uses real discovery. All other test
+        // processes either have a loopback panel fixture or have no discovery.
+        if (!outDir.Equals("lanreach", StringComparison.OrdinalIgnoreCase))
+        {
+            var panelPort = 0;
+            if (args.Length > 1 && File.Exists(args[1]) &&
+                outDir.ToLowerInvariant() is "livestack" or "oldacct" or "linkstates" or "signuptrial" or "plantiers" or "livesync")
+            {
+                using var live = System.Text.Json.JsonDocument.Parse(File.ReadAllText(args[1]));
+                if (live.RootElement.TryGetProperty("panel", out var value) &&
+                    Uri.TryCreate(value.GetString(), UriKind.Absolute, out var panel) && panel.Host == "127.0.0.1")
+                    panelPort = panel.Port;
+            }
+            var udp = int.TryParse(Environment.GetEnvironmentVariable("HLP_DISCOVERY_PORT"), out var port)
+                ? port : PumpYaqobi.App.Services.ServerFinder.Port;
+            PumpYaqobi.App.Services.ServerFinder.RestrictDiscoveryForTests(udp, panelPort);
+        }
         PumpYaqobi.App.Services.SyncEngine.Disabled = true;
         PumpYaqobi.App.ViewModels.MainViewModel.RestoreDrillDisabled = true;   // شورا ب۵: فقط در ‎RestoreDrillTests‎
         PumpYaqobi.App.Services.ExitBackup.Disabled = true;    // پرسشِ پیش از بستن هیچ سنجه‌ای را نگه نمی‌دارد

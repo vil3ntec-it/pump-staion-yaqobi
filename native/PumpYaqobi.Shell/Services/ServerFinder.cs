@@ -41,6 +41,17 @@ public static class ServerFinder
     /// <summary>همان پورتی که سرور رویش گوش می‌دهد (‎HLP_DISCOVERY_PORT‎).</summary>
     public const int Port = 4702;
 
+    // The UI harness must never register synthetic stations with a nearby panel.
+    // Production does not install this restriction. A missing fixture blocks
+    // discovery entirely, including the broadcast fallback.
+    private static (int Udp, int Panel)? _fixture;
+    public static void RestrictDiscoveryForTests(int udpPort, int panelPort)
+    {
+        if (udpPort is < 0 or > 65535 || panelPort is < 0 or > 65535)
+            throw new ArgumentOutOfRangeException();
+        _fixture = (udpPort, panelPort);
+    }
+
     private const string Probe = "PUMP-SERVER-DISCOVER?";
     private const string Reply = "PUMP-SERVER-HERE";
 
@@ -54,14 +65,16 @@ public static class ServerFinder
         TimeSpan? wait = null, CancellationToken ct = default)
     {
         var found = new List<FoundServer>();
+        var fixture = _fixture;
+        if (fixture is { Udp: 0 } or { Panel: 0 }) return found;
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         UdpClient? udp = null;
         try
         {
             udp = new UdpClient(AddressFamily.InterNetwork);
-            udp.EnableBroadcast = true;
-            udp.Client.Bind(new IPEndPoint(IPAddress.Any, 0));
+            udp.EnableBroadcast = fixture == null;
+            udp.Client.Bind(new IPEndPoint(fixture == null ? IPAddress.Any : IPAddress.Loopback, 0));
         }
         catch
         {
@@ -72,7 +85,10 @@ public static class ServerFinder
         using (udp)
         {
             var probe = Encoding.UTF8.GetBytes(Probe);
-            foreach (var target in Targets())
+            var targets = fixture is { } local
+                ? new[] { new IPEndPoint(IPAddress.Loopback, local.Udp) }
+                : Targets();
+            foreach (var target in targets)
             {
                 try { await udp.SendAsync(probe, probe.Length, target); }
                 catch { /* این کارت شبکه نشد — بقیه را امتحان کن */ }
@@ -93,6 +109,12 @@ public static class ServerFinder
 
                 var card = Parse(Encoding.UTF8.GetString(got.Buffer), got.RemoteEndPoint.Address);
                 if (card is null) continue;
+                if (fixture is { } isolated)
+                {
+                    if (!IPAddress.IsLoopback(got.RemoteEndPoint.Address) ||
+                        card.Url.TrimEnd('/') != $"http://127.0.0.1:{isolated.Panel}") continue;
+                    card = card with { LanUrl = card.Url };
+                }
                 if (seen.Add(card.Url)) found.Add(card);
             }
         }

@@ -29,7 +29,9 @@ if [ -z "${LICENSE_PRIVATE_KEY:-}" ]; then
 fi
 
 for p in "${PROBES[@]}"; do
-  port=$((port + 20)); live="$OUT/$p.json"; rm -f "$live"
+  port=$((port + 20))
+  export HLP_DISCOVERY_PORT=$((port + 4))
+  live="$OUT/$p.json"; rm -f "$live"
   echo "══ $p (پورتِ $port)"
   if [ "$p" = pumpmirror ]; then
     TEST_PORT=$port setsid node "$SRV/test/pump-mirror-stack.mjs" "$live" >"$OUT/$p-stack.log" 2>&1 &
