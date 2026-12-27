@@ -219,10 +219,10 @@ public static class ThemeManager
         Br("ChartLine", t.IsDark ? PumpTheme.C("#ffd700") : PumpTheme.C("#3b82f6"));
         Br("ChartPoint", t.IsDark ? PumpTheme.C("#fff3c4") : PumpTheme.C("#60a5fa"));
         Br("ChartBarSel", t.IsDark ? PumpTheme.C("#fff3c4") : PumpTheme.C("#1e3a8a"));
-        Br("ChartBarFill", Mix(t.Card, t.Accent, 0.45));
+        Br("ChartBarFill", Mix(t.Card, t.Accent, 0.73));
         Br("ChartBarSelFill", t.Accent);
         Br("ChartTrack", Mix(t.Card, t.Accent, 0.07));
-        Br("IconFg", t.IsDark ? PumpTheme.C("#ffd700") : PumpTheme.C("#3b82f6"));
+        Br("IconFg", t.Accent);
         Br("IconBadge", t.IsDark ? Color.FromArgb(0x2e, 0xff, 0xd7, 0x00) : PumpTheme.C("#e0f2fe"));
         Br("Border", t.Border);
         Br("Text", t.Text);
@@ -245,6 +245,8 @@ public static class ThemeManager
         // در خودِ تم نشسته و این‌جا فقط ثبت می‌شود، نه محاسبه.
         Br("HeadBand", t.HeadBand);
         Br("OnHeadBand", t.OnHeadBand);
+        Br("ColumnBand", PumpTheme.C(t.IsDark ? "#203753" : "#132D51"));
+        Br("ColumnInk", Colors.White);
         // نوشتهٔ کم‌رنگِ روی همان نوار (برچسبِ بالای هر عددِ «جمله»)
         // ⚠️ در تیره برچسبِ ریزِ نوارِ «جمله» از ‎Text‎ (سفید) می‌آید نه از زرد: زردِ
         //  کم‌رنگ‌شده روی نوارِ تیره خوانده نمی‌شد (گزارشِ ۱۴۰۵/۰۷/۱۴).
@@ -252,7 +254,7 @@ public static class ThemeManager
 
         // سطح‌های مشتق‌شده — همان چیزی که در CSS با color-mix ساخته می‌شد
         Br("Hover", Mix(t.Card, t.Accent, t.IsDark ? 0.14 : 0.10));
-        Br("Selected", Mix(t.Card, t.Accent, t.IsDark ? 0.26 : 0.18));
+        Br("Selected", Mix(t.Card, t.Accent, t.IsDark ? 0.14 : 0.11));
         //  ⛔ (۱۴۰۵/۰۷/۲۰) رنگِ «انتخابِ متن» در کادرهای تایپ — نارنجیِ روشن با نوشتهٔ تیره.
         //  صاحب ریپو: «رنگِ انتخابِ متن را از آبی به نارنجی تغییر بده تا روی پس‌زمینهٔ آبی
         //  دیده شود.» ‎Selected‎ِ بالا (آبیِ کم‌رنگ) برای ردیف‌ها می‌ماند؛ این فقط مالِ متن است.
@@ -260,7 +262,7 @@ public static class ThemeManager
         Br("TextSelection", PumpTheme.C("#ffa94d"));
         Br("OnTextSelection", PumpTheme.C("#1b1200"));
         Br("GridLine", Mix(t.Card, t.Border, 0.75));
-        Br("RowAlt", Mix(t.Card, t.IsDark ? Colors.White : Colors.Black, 0.035));
+        Br("RowAlt", PumpTheme.C(t.IsDark ? "#182C46" : "#F6F9FE"));
         Br("Shadow", WithAlpha(Colors.Black, t.IsDark ? 0.55 : 0.16));
         var ok = t.IsDark ? PumpTheme.C("#4ade80") : PumpTheme.C("#15803d");
         var warn = t.IsDark ? PumpTheme.C("#fbbf24") : PumpTheme.C("#b45309");

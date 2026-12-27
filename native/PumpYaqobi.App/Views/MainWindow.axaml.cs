@@ -154,7 +154,10 @@ public partial class MainWindow : Window
         vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(MainViewModel.Current))
+            {
+                SetRailDefault(vm);
                 this.FindControl<Controls.NavStrip>("Nav")?.BringActiveIntoView();
+            }
             //  پرسشِ تمام‌پنجره فوکوس را می‌گیرد — تایپ به خانهٔ جدولِ پشتش نرسد
             else if (e.PropertyName == nameof(MainViewModel.IsAskingBlocking) && vm.IsAskingBlocking)
                 Dispatcher.UIThread.Post(() => this.FindControl<Avalonia.Controls.Button>("AskOkButton")?.Focus(),
@@ -184,56 +187,19 @@ public partial class MainWindow : Window
             _ = vm.WarmUpAsync(UpdateLayout);
         }, DispatcherPriority.Background);
 
-        StickNavToTop();
+        SetRailDefault(vm);
     }
 
-    /// <summary>
-    /// ══ نوارِ بخش‌ها را چسبانِ بالا نگه می‌دارد ═══════════════════════════════
-    ///
-    /// در نسخهٔ وب این یک خط ‎CSS‎ است: ‎.nav{position:sticky;top:0}‎ — نوار با
-    /// صفحه بالا می‌رود تا به سقف برسد، بعد همان‌جا می‌ماند و محتوا زیرش
-    /// می‌لغزد؛ و با برگشتنِ اسکرول به بالا، دوباره سرِ جای خودش پایین
-    /// می‌نشیند.
-    ///
-    /// آوالونیا ‎position:sticky‎ ندارد. نزدیک‌ترین معادلش همین است: نوار
-    /// بیرونِ اسکرول‌ویور و روی آن شناور است، و جابه‌جاییِ عمودی‌اش برابرِ
-    /// «چقدر از سربرگ و نوارِ آمار هنوز دیده می‌شود» گذاشته می‌شود.
-    ///
-    /// ⚠️ ‎LayoutUpdated‎ هم لازم است، نه فقط ‎ScrollChanged‎: بلندیِ سربرگ با
-    /// عوض شدنِ بخش یا اندازهٔ پنجره فرق می‌کند و بی آن، نوار سرِ جای قدیمی
-    /// می‌ماند. یک ‎TranslateTransform‎ ساخته می‌شود و بعد فقط ‎Y‎ی همان
-    /// عوض می‌شود — نه یک شیء تازه در هر رویداد.
-    /// </summary>
-    private void StickNavToTop()
+    // The rail only changes the width of the shell. Keep the page, editor and focus intact.
+    private void SetRailDefault(MainViewModel vm)
     {
-        var scroll = this.FindControl<ScrollViewer>("PageScroll");
-        var nav = this.FindControl<Border>("NavBar");
-        var header = this.FindControl<Border>("HeaderBlock");
-        var banner = this.FindControl<Border>("BannerBlock");
-        var gap = this.FindControl<Panel>("NavGap");
-        if (scroll is null || nav is null) return;
+        bool open = vm.Current?.Id is "dashboard" or "settings" or "history";
+        this.FindControl<Border>("NavBar")?.Classes.Set("expanded", open && Width >= 1200);
+    }
 
-        var slide = new TranslateTransform();
-        nav.RenderTransform = slide;
-
-        void Place()
-        {
-            // جای خالیِ نوار دقیقاً هم‌بلندیِ خودِ نوار بماند — وگرنه اولین
-            // چیزِ هر بخش زیرِ نوار پنهان می‌شود.
-            if (gap is not null && Math.Abs(gap.Height - nav.Bounds.Height) > 0.5
-                && nav.Bounds.Height > 0)
-                gap.Height = nav.Bounds.Height;
-
-            //  ⚠️ کنترلِ پنهان ‎Bounds‎ِ آخرش را نگه می‌دارد (همان تلهٔ ‎BlindTop‎)؛
-            //  نوارِ خاموش (‎BannerPref‎) صفر است، وگرنه نوارِ بخش‌ها پایین می‌ماند
-            var chrome = (header is { IsVisible: true } ? header.Bounds.Height : 0)
-                       + (banner is { IsVisible: true } ? banner.Bounds.Height : 0);
-            var y = Math.Max(0, chrome - scroll.Offset.Y);
-            if (Math.Abs(slide.Y - y) > 0.5) slide.Y = y;
-        }
-
-        scroll.ScrollChanged += (_, _) => Place();
-        scroll.LayoutUpdated += (_, _) => Place();
-        Place();
+    private void ToggleRail(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (this.FindControl<Border>("NavBar") is { } rail)
+            rail.Classes.Set("expanded", !rail.Classes.Contains("expanded"));
     }
 }

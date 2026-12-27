@@ -22,14 +22,14 @@
        ⛔ هیچ کادرِ نشانی و رمزی این‌جا نیست و نباید بیاید. -->
   <UserControl.Resources>
     <LinearGradientBrush x:Key="Login.Sky" StartPoint="0%,0%" EndPoint="100%,100%">
-      <GradientStop Offset="0" Color="#070b1e" />
-      <GradientStop Offset="0.52" Color="#14225c" />
-      <GradientStop Offset="1" Color="#2d1b69" />
+      <GradientStop Offset="0" Color="#16365B" />
+      <GradientStop Offset="0.52" Color="#102849" />
+      <GradientStop Offset="1" Color="#0C1931" />
     </LinearGradientBrush>
     <LinearGradientBrush x:Key="Login.Grad" StartPoint="0%,0%" EndPoint="100%,0%">
-      <GradientStop Offset="0" Color="#3f8cff" />
-      <GradientStop Offset="0.5" Color="#6c5ce7" />
-      <GradientStop Offset="1" Color="#a855f7" />
+      <GradientStop Offset="0" Color="#3178EB" />
+      <GradientStop Offset="0.5" Color="#195DE2" />
+      <GradientStop Offset="1" Color="#144DBF" />
     </LinearGradientBrush>
   </UserControl.Resources>
 
@@ -80,22 +80,22 @@
          ⚠️ ترتیبِ سبک‌ها مهم است: در آوالونیا سبکِ **بعدی** برنده است، نه
             خاص‌تر — پس اول نوشتهٔ عمومی و بعد کلاس‌ها. -->
     <Style Selector="Border.loginpage TextBlock">
-      <Setter Property="Foreground" Value="#5a6a8c" />
+      <Setter Property="Foreground" Value="#586E8C" />
     </Style>
     <Style Selector="Border.loginpage TextBlock.dim">
-      <Setter Property="Foreground" Value="#8d9ab5" />
+      <Setter Property="Foreground" Value="#586E8C" />
     </Style>
     <!-- ⚠️ برچسبِ **بالای** هر کادر سرِ جایش ماند: کاربر تا داخلِ کادر
          نمی‌زد نمی‌دانست چه می‌خواهد، و با پر شدنِ کادر نوشتهٔ راهنما هم
          می‌رفت. این یکی از ریمیکِ قبلی درست بود و برنگشت. -->
     <Style Selector="Border.loginpage TextBlock.lbl">
-      <Setter Property="Foreground" Value="#101935" />
+      <Setter Property="Foreground" Value="#0E2141" />
       <Setter Property="FontSize" Value="12" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Margin" Value="2,0,0,5" />
     </Style>
     <Style Selector="Border.loginpage TextBlock.h1">
-      <Setter Property="Foreground" Value="#101935" />
+      <Setter Property="Foreground" Value="#0E2141" />
       <Setter Property="FontSize" Value="26" />
       <Setter Property="FontWeight" Value="Black" />
     </Style>
@@ -111,12 +111,12 @@
       <Setter Property="MinHeight" Value="46" />
       <Setter Property="Padding" Value="13,9" />
       <Setter Property="FontSize" Value="14" />
-      <Setter Property="Foreground" Value="#101935" />
-      <Setter Property="CaretBrush" Value="#6c5ce7" />
+      <Setter Property="Foreground" Value="#0E2141" />
+      <Setter Property="CaretBrush" Value="#195DE2" />
     </Style>
     <Style Selector="Border.loginpage TextBox /template/ Border#PART_BorderElement">
       <Setter Property="Background" Value="#f0f5ff" />
-      <Setter Property="BorderBrush" Value="#dbe5f7" />
+      <Setter Property="BorderBrush" Value="#D8E2EF" />
       <Setter Property="BorderThickness" Value="1.2" />
       <Setter Property="CornerRadius" Value="14" />
     </Style>
@@ -126,11 +126,11 @@
     </Style>
     <Style Selector="Border.loginpage TextBox:focus /template/ Border#PART_BorderElement">
       <Setter Property="Background" Value="#ffffff" />
-      <Setter Property="BorderBrush" Value="#6c5ce7" />
+      <Setter Property="BorderBrush" Value="#195DE2" />
       <Setter Property="BorderThickness" Value="1.7" />
     </Style>
     <Style Selector="Border.loginpage TextBox /template/ TextBlock#PART_Watermark">
-      <Setter Property="Foreground" Value="#8d9ab5" />
+      <Setter Property="Foreground" Value="#586E8C" />
     </Style>
 
     <!-- ══ دکمه‌ها ══════════════════════════════════════════════════════ -->
@@ -144,8 +144,8 @@
       <Setter Property="CornerRadius" Value="6" />
     </Style>
     <Style Selector="Border.loginpage CheckBox:checked /template/ Border#NormalRectangle">
-      <Setter Property="Background" Value="#6c5ce7" />
-      <Setter Property="BorderBrush" Value="#6c5ce7" />
+      <Setter Property="Background" Value="#195DE2" />
+      <Setter Property="BorderBrush" Value="#195DE2" />
     </Style>
     <Style Selector="Border.loginpage CheckBox /template/ Path#CheckGlyph">
       <Setter Property="Stroke" Value="#ffffff" />
@@ -165,12 +165,16 @@
       <Setter Property="Background" Value="{StaticResource Login.Grad}" />
       <Setter Property="CornerRadius" Value="24" />
     </Style>
+    <Style Selector="Border.loginpage Button.go:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#DFE9FA" />
+      <Setter Property="Foreground" Value="#405B7F" />
+    </Style>
     <Style Selector="Border.loginpage Button.go:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#6c5ce7" />
+      <Setter Property="Background" Value="#195DE2" />
       <Setter Property="TextBlock.Foreground" Value="#ffffff" />
     </Style>
     <Style Selector="Border.loginpage Button.link">
-      <Setter Property="Foreground" Value="#6c5ce7" />
+      <Setter Property="Foreground" Value="#195DE2" />
       <Setter Property="FontWeight" Value="Bold" />
       <Setter Property="FontSize" Value="12.5" />
       <Setter Property="MinHeight" Value="26" />
@@ -182,12 +186,12 @@
     </Style>
     <Style Selector="Border.loginpage Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
-      <Setter Property="TextBlock.Foreground" Value="#3f8cff" />
+      <Setter Property="TextBlock.Foreground" Value="#3178EB" />
     </Style>
     <!-- «راه‌های دیگر ▾» (شورا، ث۳) — همان رنگِ `Button.link`؛ باز و بسته
          شدنش فقط دیدن است و از خودِ همین کنترل خوانده می‌شود، نه ویومدل. -->
     <Style Selector="Border.loginpage ToggleButton.ways">
-      <Setter Property="Foreground" Value="#6c5ce7" />
+      <Setter Property="Foreground" Value="#195DE2" />
       <Setter Property="FontWeight" Value="Bold" />
       <Setter Property="FontSize" Value="12.5" />
       <Setter Property="MinHeight" Value="26" />
@@ -197,11 +201,11 @@
     </Style>
     <Style Selector="Border.loginpage ToggleButton.ways /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
-      <Setter Property="TextBlock.Foreground" Value="#6c5ce7" />
+      <Setter Property="TextBlock.Foreground" Value="#195DE2" />
     </Style>
     <Style Selector="Border.loginpage ToggleButton.ways:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
-      <Setter Property="TextBlock.Foreground" Value="#463cb0" />
+      <Setter Property="TextBlock.Foreground" Value="#1243A6" />
     </Style>
     <!-- لینک‌های روی آسمان — روشن، نه بنفشِ تیره روی تیره -->
     <Style Selector="Border.loginpage Button.linkw">
@@ -215,6 +219,9 @@
     <Style Selector="Border.loginpage Button.linkw /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
     </Style>
+    <Style Selector="Border.loginpage Button.linkw:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Foreground" Value="#B2C6E3" />
+    </Style>
     <Style Selector="Border.loginpage Button.linkw:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="TextBlock.Foreground" Value="#ffffff" />
@@ -222,7 +229,7 @@
 
     <!-- کپسولِ «حساب می‌سازم / حساب دارم / کدِ ایمیلی» -->
     <Style Selector="Border.loginpage Button.mode">
-      <Setter Property="Foreground" Value="#5a6a8c" />
+      <Setter Property="Foreground" Value="#586E8C" />
       <Setter Property="CornerRadius" Value="999" />
       <Setter Property="MinHeight" Value="34" />
       <Setter Property="FontSize" Value="12.5" />
@@ -279,13 +286,13 @@
                         HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center">
             <StackPanel MaxWidth="432" HorizontalAlignment="Stretch" VerticalAlignment="Center">
               <StackPanel Spacing="7" Margin="0,0,0,16">
-                <Path Name="LoginMark" Data="{StaticResource Icon.pump}" Stroke="{StaticResource Login.Grad}"
+                <Path Name="LoginMark" Data="{StaticResource Icon.pump}" Stroke="#8FCBFF"
                       StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
                       Width="32" Height="32" Stretch="Uniform" HorizontalAlignment="Center" />
                 <TextBlock Text="{Binding PumpName}" Foreground="#dbe7ff" FontSize="15" FontWeight="SemiBold"
                            TextAlignment="Center" TextWrapping="Wrap" />
               </StackPanel>
-              <Border Name="LoginCard" Background="#F7FBFFFF" BorderBrush="#dbe5f7" BorderThickness="1" CornerRadius="18" Padding="24,22">
+              <Border Name="LoginCard" Background="#FFFFFF" BorderBrush="#D8E2EF" BorderThickness="1" CornerRadius="15" Padding="24,22">
                 <StackPanel>
                   <!-- ══════════ گامِ ۱: حساب ══════════ -->
                   <StackPanel Spacing="0" IsVisible="{Binding StepAccount}">
@@ -402,13 +409,13 @@
                               `ShowTerms` نشان می‌دهد حالا یک صفحه است. -->
                       <Panel IsVisible="{Binding !IsCodeLogin}">
                         <Border IsVisible="{Binding IsSignUp}" Margin="0,10,0,0"
-                                Background="#f0f5ff" BorderBrush="#dbe5f7" BorderThickness="1"
+                                Background="#f0f5ff" BorderBrush="#D8E2EF" BorderThickness="1"
                                 CornerRadius="14" Padding="14,11">
                           <StackPanel Orientation="Horizontal" Spacing="2">
                             <CheckBox IsChecked="{Binding AcceptTerms}" VerticalAlignment="Center" />
                             <Button Classes="link" Content="شرایط و ضوابط" VerticalAlignment="Center"
                                     Command="{Binding LoadTermsCommand}" />
-                            <TextBlock Text="را خوانده‌ام و می‌پذیرم" FontSize="12.5" Foreground="#5a6a8c"
+                            <TextBlock Text="را خوانده‌ام و می‌پذیرم" FontSize="12.5" Foreground="#586E8C"
                                        VerticalAlignment="Center" />
                           </StackPanel>
                         </Border>
@@ -617,15 +624,15 @@
                        می‌کند یا گیر کرده. نوار نامعین است چون نمی‌دانیم
                        سرور چقدر طول می‌دهد. -->
                   <ProgressBar IsIndeterminate="True" Height="3" Margin="0,16,0,0"
-                               Foreground="#6c5ce7" Background="Transparent"
+                               Foreground="#195DE2" Background="Transparent"
                                IsVisible="{Binding Busy}" />
 
                   <!-- حالِ کار — پیامِ خودِ سرور، در یک کادرِ دیدنی -->
-                  <Border Background="#f0f5ff" BorderBrush="#dbe5f7" BorderThickness="1"
+                  <Border Background="#f0f5ff" BorderBrush="#D8E2EF" BorderThickness="1"
                           CornerRadius="14" Padding="13,11" Margin="0,13,0,0"
                           IsVisible="{Binding LoginStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                     <TextBlock Text="{Binding LoginStatus}" TextWrapping="Wrap" FontSize="12.5"
-                               FontWeight="Bold" Foreground="#101935" />
+                               FontWeight="Bold" Foreground="#0E2141" />
                   </Border>
                 </StackPanel>
               </Border>
@@ -654,8 +661,8 @@
                ⚠️ تیکِ پذیرش این‌جا هم هست و همان `AcceptTerms` است: کسی
                   که تا ته متن آمده نباید برای زدنِ تیک برگردد. -->
           <Border IsVisible="{Binding ShowTerms}" Background="{StaticResource Login.Sky}">
-            <Border Background="#F7FBFFFF" CornerRadius="30" Margin="26"
-                    MaxWidth="820" BorderBrush="#dbe5f7" BorderThickness="1">
+            <Border Background="#FFFFFF" CornerRadius="30" Margin="26"
+                    MaxWidth="820" BorderBrush="#D8E2EF" BorderThickness="1">
               <Grid RowDefinitions="Auto,*,Auto" Margin="30,26">
                 <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,16">
                   <TextBlock Text="شرایط و ضوابط" Classes="h1" />
@@ -663,11 +670,11 @@
                              Text="همانی که سرور می‌خواهد بپذیرید — پیش از ساختنِ حساب." />
                 </StackPanel>
 
-                <Border Grid.Row="1" Background="#f0f5ff" BorderBrush="#dbe5f7" BorderThickness="1"
+                <Border Grid.Row="1" Background="#f0f5ff" BorderBrush="#D8E2EF" BorderThickness="1"
                         CornerRadius="16" Padding="18,16">
                   <ScrollViewer>
                     <SelectableTextBlock Text="{Binding TermsText}" FontSize="12.5"
-                                         Foreground="#5a6a8c" TextWrapping="Wrap" LineHeight="22" />
+                                         Foreground="#586E8C" TextWrapping="Wrap" LineHeight="22" />
                   </ScrollViewer>
                 </Border>
 

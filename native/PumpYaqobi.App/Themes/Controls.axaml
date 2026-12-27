@@ -319,21 +319,46 @@
   </Style>
 
   <!-- دکمه‌های ناوبری -->
-  <!-- نوارِ بخش‌ها افقی است، پس دکمه‌ها به اندازهٔ نوشتهٔ خودشان‌اند و کشیده نمی‌شوند -->
-  <Style Selector="Button.nav">
+  <Style Selector="Border.rail">
+    <Setter Property="Width" Value="72" />
+  </Style>
+  <Style Selector="Border.rail.expanded">
+    <Setter Property="Width" Value="222" />
+  </Style>
+  <Style Selector="TextBlock.rail-label">
+    <Setter Property="Foreground" Value="#E4EDFC" />
+    <Setter Property="IsVisible" Value="False" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.rail.expanded TextBlock.rail-label">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+  <Style Selector="Button.nav, Button.rail-toggle">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="CornerRadius" Value="11" />
-    <Setter Property="Padding" Value="16,8" />
-    <Setter Property="FontWeight" Value="ExtraBold" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Padding" Value="8,5" />
+    <Setter Property="MinHeight" Value="37" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
-    <Setter Property="Foreground" Value="{DynamicResource Pump.Label}" />
+    <Setter Property="Foreground" Value="#E4EDFC" />
+  </Style>
+  <Style Selector="Border.rail.expanded Button.nav, Border.rail.expanded Button.rail-toggle">
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="Padding" Value="14,5" />
+  </Style>
+  <Style Selector="Button.rail-toggle">
+    <Setter Property="Height" Value="46" />
+    <Setter Property="Margin" Value="11,8" />
+  </Style>
+  <Style Selector="Button.rail-toggle:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#253E61" />
   </Style>
   <Style Selector="Button.nav /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="Transparent" />
   </Style>
   <Style Selector="Button.nav:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource Pump.Hover}" />
+    <Setter Property="Background" Value="#253E61" />
   </Style>
   <Style Selector="Button.nav.active">
     <Setter Property="Foreground" Value="{DynamicResource Pump.NavActiveFg}" />
@@ -380,7 +405,7 @@
   <Style Selector="Button.nav.drop /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="BorderBrush" Value="{DynamicResource Pump.Accent}" />
     <Setter Property="BorderThickness" Value="2" />
-    <Setter Property="Background" Value="{DynamicResource Pump.Hover}" />
+    <Setter Property="Background" Value="#253E61" />
   </Style>
   <Style Selector="Button.nav.drop-end /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="BorderBrush" Value="{DynamicResource Pump.Accent}" />
@@ -395,6 +420,9 @@
     <Setter Property="Stroke" Value="{DynamicResource Pump.IconFg}" />
     <Setter Property="HorizontalAlignment" Value="Center" />
     <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.nav Path.section-icon">
+    <Setter Property="Stroke" Value="#C9DCF8" />
   </Style>
   <Style Selector="Button.nav.active Path.section-icon">
     <Setter Property="Stroke" Value="{DynamicResource Pump.NavActiveFg}" />
@@ -491,28 +519,17 @@
     <Setter Property="Foreground" Value="White" />
   </Style>
   <Style Selector="Button.pill-btn">
-    <Setter Property="CornerRadius" Value="999" />
-    <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="Background" Value="{DynamicResource Pump.Danger}" />
-    <Setter Property="Foreground" Value="White" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pump.Border}" />
+    <Setter Property="Foreground" Value="{DynamicResource Pump.Label}" />
   </Style>
   <Style Selector="Button.pill-btn /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource Pump.Danger}" />
-    <Setter Property="TextBlock.Foreground" Value="White" />
+    <Setter Property="Background" Value="{DynamicResource Pump.Card}" />
+    <Setter Property="TextBlock.Foreground" Value="{DynamicResource Pump.Label}" />
   </Style>
-  <!-- ══ دکمه‌های گردِ سربرگ (۱۴۰۵/۰۷/۲۲) — خواستهٔ صاحب ریپو: «همه را دایره‌ای کن و آیکون
-       بساز، دقیق که دیده شود.» نام هر کدام در ‎ToolTip‎ است؛ رنگ‌ها همان کپسول‌های پیشین. -->
-  <Style Selector="Button.pill-btn.support">
-    <Setter Property="Background" Value="{DynamicResource Pump.Accent}" />
-  </Style>
-  <Style Selector="Button.pill-btn.support /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource Pump.Accent}" />
-  </Style>
-  <Style Selector="Button.pill-btn.profile">
-    <Setter Property="Background" Value="{DynamicResource Pump.Info}" />
-  </Style>
-  <Style Selector="Button.pill-btn.profile /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource Pump.Info}" />
+  <Style Selector="Button.pill-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Pump.Hover}" />
   </Style>
   <Style Selector="Button.round">
     <Setter Property="Width" Value="40" />
@@ -533,7 +550,7 @@
     <Setter Property="Width" Value="22" />
     <Setter Property="Height" Value="22" />
     <Setter Property="Stretch" Value="Uniform" />
-    <Setter Property="Stroke" Value="White" />
+    <Setter Property="Stroke" Value="{DynamicResource Pump.Label}" />
     <Setter Property="StrokeThickness" Value="1.75" />
     <Setter Property="StrokeLineCap" Value="Round" />
     <Setter Property="StrokeJoin" Value="Round" />
@@ -698,8 +715,8 @@
   <Style Selector="DataGridColumnHeader">
     <Setter Property="Cursor" Value="{DynamicResource Pump.CellCursor}" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
-    <Setter Property="Background" Value="{DynamicResource Pump.HeadBand}" />
-    <Setter Property="Foreground" Value="{DynamicResource Pump.OnHeadBand}" />
+    <Setter Property="Background" Value="{DynamicResource Pump.ColumnBand}" />
+    <Setter Property="Foreground" Value="{DynamicResource Pump.ColumnInk}" />
     <Setter Property="FontWeight" Value="ExtraBold" />
     <Setter Property="FontSize" Value="17" />
     <Setter Property="Padding" Value="8,9" />
@@ -820,10 +837,12 @@
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style Selector="DataGridColumnHeader /template/ TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource Pump.ColumnInk}" />
     <Setter Property="TextAlignment" Value="Center" />
     <Setter Property="HorizontalAlignment" Value="Center" />
   </Style>
   <Style Selector="DataGridColumnHeader TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource Pump.ColumnInk}" />
     <Setter Property="TextAlignment" Value="Center" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <!-- ⛔ سرستونی که با عدد تمام می‌شود («جمله 2») هم وسط بماند — ‎RtlTrim.CenterFix‎ -->
@@ -1046,7 +1065,7 @@
   <Style Selector="DataGridCell /template/ Rectangle#CurrencyVisual">
     <Setter Property="IsVisible" Value="True" />
     <Setter Property="Fill" Value="Transparent" />
-    <Setter Property="Stroke" Value="{DynamicResource Pump.Accent}" />
+    <Setter Property="Stroke" Value="#FB9219" />
     <Setter Property="StrokeThickness" Value="2" />
     <Setter Property="RadiusX" Value="0" />
     <Setter Property="RadiusY" Value="0" />
@@ -1160,6 +1179,10 @@
        ‎Shift+فلش‎ ساخته می‌شود، از ‎ExcelGrid.PaintRange‎ این کلاس را می‌گیرد. -->
   <Style Selector="DataGridCell.rangesel">
     <Setter Property="Background" Value="{DynamicResource Pump.Selected}" />
+  </Style>
+  <Style Selector="DataGridRow:nth-child(even) /template/ Rectangle#BackgroundRectangle">
+    <Setter Property="Fill" Value="{DynamicResource Pump.RowAlt}" />
+    <Setter Property="Opacity" Value="1" />
   </Style>
   <Style Selector="DataGridRow:pointerover /template/ Rectangle#BackgroundRectangle">
     <Setter Property="Fill" Value="{DynamicResource Pump.Hover}" />
@@ -1815,53 +1838,36 @@
     <Setter Property="Margin" Value="11,3,11,0" />
   </Style>
 
-  <!-- ══ نوارِ بخش‌ها ═══════════════════════════════════════════════════════
-       ارتفاع ثابت است و نوارِ لغزش پنهان — وگرنه نوارِ لغزشِ افقی از پایین
-       ارتفاع را می‌خورد و زیرِ نوشتهٔ دکمه‌ها بریده می‌شد. دو دکمهٔ «‹ ›» فقط
-       وقتی پیدا می‌شوند که واقعاً بخشی بیرونِ قاب مانده باشد. -->
   <Style Selector="c|NavStrip">
-    <Setter Property="Height" Value="52" />
     <Setter Property="Template">
       <ControlTemplate>
-        <!-- فلش‌ها بیرونِ ناحیهٔ لغزش‌اند، نه رویش. اگر رویش باشند، بخشِ فعالی
-             که تازه به لبه آمده زیرشان نیمه‌پنهان می‌ماند. ستونِ Auto با پنهان
-             شدنِ دکمه خودش صفر می‌شود، پس وقتی لغزشی در کار نیست هیچ جایی
-             هدر نمی‌رود. -->
-        <Grid ColumnDefinitions="Auto,*,Auto">
-          <Button Grid.Column="0" Name="PART_Prev" Classes="nav-edge" Content="›" IsVisible="False" />
-
-          <ScrollViewer Grid.Column="1" Name="PART_Scroll"
-                        HorizontalScrollBarVisibility="Hidden"
-                        VerticalScrollBarVisibility="Disabled">
-            <!-- ⚠️ فاصلهٔ دو سرِ نوار «حاشیهٔ محتوا» است نه ‎Padding‎ِ خودِ
-                 ScrollViewer: بالشتکِ ScrollViewer بیرونِ اندازهٔ محتوا می‌ماند،
-                 پس دکمهٔ آخر — که همیشه بخشِ «تاریخچه‌ها» بود — ده پیکسل بیرونِ
-                 دامنهٔ لغزش می‌افتاد و نصفه بریده می‌شد. -->
-            <ContentPresenter Content="{TemplateBinding Content}" VerticalAlignment="Center"
-                              Margin="10,0" />
+        <Grid RowDefinitions="Auto,*,Auto">
+          <Button Name="PART_Prev" Classes="nav-edge" Content="⌃" ToolTip.Tip="بخش‌های بالاتر" IsVisible="False" />
+          <ScrollViewer Grid.Row="1" Name="PART_Scroll"
+                        HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Hidden">
+            <ContentPresenter Content="{TemplateBinding Content}" HorizontalContentAlignment="Stretch" Margin="11,4" />
           </ScrollViewer>
-
-          <Button Grid.Column="2" Name="PART_Next" Classes="nav-edge" Content="‹" IsVisible="False" />
+          <Button Grid.Row="2" Name="PART_Next" Classes="nav-edge" Content="⌄" ToolTip.Tip="سایر بخش‌ها" IsVisible="False" />
         </Grid>
       </ControlTemplate>
     </Setter>
   </Style>
 
   <Style Selector="Button.nav-edge">
-    <Setter Property="Width" Value="26" />
-    <Setter Property="VerticalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="MinHeight" Value="25" />
     <Setter Property="Padding" Value="0" />
-    <Setter Property="FontSize" Value="17" />
-    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="FontSize" Value="18" />
     <Setter Property="CornerRadius" Value="0" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="Foreground" Value="{DynamicResource Pump.Label}" />
+    <Setter Property="Foreground" Value="White" />
   </Style>
   <Style Selector="Button.nav-edge /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource Pump.NavBg}" />
+    <Setter Property="Background" Value="#1B3355" />
+    <Setter Property="TextBlock.Foreground" Value="White" />
   </Style>
   <Style Selector="Button.nav-edge:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource Pump.Hover}" />
+    <Setter Property="Background" Value="#305079" />
   </Style>
 
   <!-- ‎.dash-seg‎ — دکمه‌های کوچکِ «همه/پطرول/دیزل» و «روزانه/هفتگی/…» -->

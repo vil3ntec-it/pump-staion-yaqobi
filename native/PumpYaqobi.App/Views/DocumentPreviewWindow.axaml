@@ -17,14 +17,14 @@
        ⚠️ اندازه‌ها و رنگ‌ها حدسی نیستند؛ از خودِ ‎index.html‎ برداشته شده‌اند:
 
            #xlpr{direction:ltr}                     ← خطِ ۲۵۶۴۹
-           #xlpr .xt{height:44px;background:#217346}
+           #xlpr .xt{height:44px;background:#195DE2}
            #xlpr .xs{flex:0 0 352px;padding:14px 22px 30px;direction:rtl}
-           #xlpr .xp{background:#f3f2f1;border-left:1px solid #e1dfdd}
-           #xlpr .xh1{font-size:2.6rem;font-weight:300;color:#323130}
-           #xlpr .xh2{font-size:1.45rem;font-weight:400;color:#217346}
+           #xlpr .xp{background:#F1F5FB;border-left:1px solid #e1dfdd}
+           #xlpr .xh1{font-size:2.6rem;font-weight:300;color:#0E2141}
+           #xlpr .xh2{font-size:1.45rem;font-weight:400;color:#195DE2}
            #xlpr .xprint{width:118px;height:104px}
-           #xlpr .xcard{min-height:52px;border:1px solid #d2d0ce;border-radius:2px}
-           #xlpr .xb{height:38px;background:#faf9f8}
+           #xlpr .xcard{min-height:52px;border:1px solid #D8E2EF;border-radius:2px}
+           #xlpr .xb{height:38px;background:#F7FAFF}
 
        ⚠️ کلِ پنجره **چپ‌به‌راست** است و فقط ستونِ تنظیمات داخلش راست‌به‌چپ —
        دقیقاً همان دو خطِ بالا. برای همین ستون سمتِ **چپ** می‌نشیند، مثلِ
@@ -34,7 +34,7 @@
   <Grid RowDefinitions="Auto,*">
 
     <!-- ══ نوارِ بالا ══ -->
-    <Border Grid.Row="0" Background="#217346" Height="44" Padding="12,0">
+    <Border Grid.Row="0" Background="#102849" Height="44" Padding="12,0">
       <Grid ColumnDefinitions="Auto,*,Auto">
         <TextBlock Grid.Column="0" VerticalAlignment="Center" Foreground="White"
                    FontWeight="Bold" FontSize="15"
@@ -59,7 +59,7 @@
           <StackPanel Spacing="10">
 
             <!-- ‎.xh1{font-size:2.6rem;font-weight:300;color:#323130}‎ -->
-            <TextBlock Text="چاپ" FontSize="42" FontWeight="Light" Foreground="#323130"
+            <TextBlock Text="چاپ" FontSize="42" FontWeight="Light" Foreground="#0E2141"
                        Margin="0,2,0,18" />
 
             <!-- ── دکمهٔ چاپ + تعدادِ نسخه ── -->
@@ -194,11 +194,11 @@
       </Border>
 
       <!-- ══════════════════════════════════════════════════════════════════
-           پیش‌نمایشِ ورق — ‎.xp{background:#f3f2f1;border-left:1px solid #e1dfdd}‎
+           پیش‌نمایشِ ورق — ‎.xp{background:#F1F5FB;border-left:1px solid #e1dfdd}‎
            چپ‌به‌راست می‌ماند (از خودِ پنجره ارث می‌برد): تصویرِ ورق نباید آینه
            شود و خط‌چینِ حاشیه هم باید چپ و راستش همان چپ و راستِ ورق باشد.
            ══════════════════════════════════════════════════════════════════ -->
-      <Grid Grid.Column="1" RowDefinitions="*,Auto" Background="#f3f2f1">
+      <Grid Grid.Column="1" RowDefinitions="*,Auto" Background="#F1F5FB">
 
         <Panel Grid.Row="0">
           <ScrollViewer Padding="24" HorizontalScrollBarVisibility="Auto" Name="PreviewScroll">
@@ -225,7 +225,7 @@
         </Panel>
 
         <!-- ══ نوارِ پایین — ‎◀ [۱] از ۲ ▶‎ یک طرف، دو دکمهٔ گوشه طرفِ دیگر ══ -->
-        <Border Grid.Row="1" Background="#faf9f8" BorderBrush="#e1dfdd"
+        <Border Grid.Row="1" Background="#F7FAFF" BorderBrush="#e1dfdd"
                 BorderThickness="0,1,0,0" Height="38" Padding="10,0">
           <Grid ColumnDefinitions="Auto,*,Auto">
 
@@ -233,7 +233,7 @@
               <Button Classes="page-btn" Content="◀" Command="{Binding PrevCommand}"
                       ToolTip.Tip="ورق قبل" />
               <TextBox Text="{Binding PageNumberText}" Width="58" Classes="spinbox" />
-              <TextBlock VerticalAlignment="Center" Foreground="#5b6472"
+              <TextBlock VerticalAlignment="Center" Foreground="#586E8C"
                          Text="{Binding PageCount, StringFormat='از {0}'}" />
               <Button Classes="page-btn" Content="▶" Command="{Binding NextCommand}"
                       ToolTip.Tip="ورق بعد" />
@@ -262,26 +262,26 @@
 
   <Window.Styles>
     <Style Selector="Button.doc-btn, ToggleButton.doc-btn">
-      <Setter Property="Background" Value="#2f8f5f" />
+      <Setter Property="Background" Value="#244576" />
       <Setter Property="Foreground" Value="White" />
-      <Setter Property="BorderBrush" Value="#57ab7f" />
+      <Setter Property="BorderBrush" Value="#476899" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="8" />
       <Setter Property="Padding" Value="14,6" />
       <Setter Property="FontWeight" Value="Bold" />
     </Style>
     <Style Selector="ToggleButton.doc-btn:checked /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#15603b" />
+      <Setter Property="Background" Value="#195DE2" />
     </Style>
 
     <!-- دکمهٔ بزرگِ «چاپ» — همان ‎.xprint‎ی سایت -->
     <!-- ‎.xprint{width:118px;height:104px;border:1px solid #d2d0ce;border-radius:2px}‎ -->
     <Style Selector="Button.big-print">
       <Setter Property="Background" Value="White" />
-      <Setter Property="Foreground" Value="#323130" />
-      <Setter Property="BorderBrush" Value="#d2d0ce" />
+      <Setter Property="Foreground" Value="#0E2141" />
+      <Setter Property="BorderBrush" Value="#D8E2EF" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="2" />
+      <Setter Property="CornerRadius" Value="8" />
       <Setter Property="Width" Value="118" />
       <Setter Property="Height" Value="104" />
     </Style>
@@ -292,10 +292,10 @@
     <!-- ‎.xpdf{color:#217346;border:1.5px solid #217346;border-radius:2px;padding:10px}‎ -->
     <Style Selector="Button.pdf">
       <Setter Property="Background" Value="White" />
-      <Setter Property="Foreground" Value="#217346" />
-      <Setter Property="BorderBrush" Value="#217346" />
+      <Setter Property="Foreground" Value="#195DE2" />
+      <Setter Property="BorderBrush" Value="#195DE2" />
       <Setter Property="BorderThickness" Value="1.5" />
-      <Setter Property="CornerRadius" Value="2" />
+      <Setter Property="CornerRadius" Value="8" />
       <Setter Property="Padding" Value="10" />
       <Setter Property="Margin" Value="0,10,0,2" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
@@ -306,12 +306,12 @@
     <Style Selector="TextBlock.ph">
       <Setter Property="FontWeight" Value="Normal" />
       <Setter Property="FontSize" Value="23" />
-      <Setter Property="Foreground" Value="#217346" />
+      <Setter Property="Foreground" Value="#195DE2" />
       <Setter Property="Margin" Value="0,20,0,8" />
     </Style>
     <Style Selector="TextBlock.pl">
       <Setter Property="FontSize" Value="12" />
-      <Setter Property="Foreground" Value="#5b6472" />
+      <Setter Property="Foreground" Value="#586E8C" />
     </Style>
     <Style Selector="TextBlock.pn">
       <Setter Property="FontSize" Value="11.5" />
@@ -322,18 +322,18 @@
     <!-- ‎.xprn{border:1px solid #d2d0ce;border-radius:2px;padding:9px}‎ -->
     <Style Selector="ComboBox.prn">
       <Setter Property="Background" Value="White" />
-      <Setter Property="BorderBrush" Value="#d2d0ce" />
+      <Setter Property="BorderBrush" Value="#D8E2EF" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="2" />
+      <Setter Property="CornerRadius" Value="8" />
       <Setter Property="Padding" Value="9" />
-      <Setter Property="Foreground" Value="#323130" />
+      <Setter Property="Foreground" Value="#0E2141" />
     </Style>
 
     <Style Selector="Border.prn">
       <Setter Property="Background" Value="White" />
-      <Setter Property="BorderBrush" Value="#d2d0ce" />
+      <Setter Property="BorderBrush" Value="#D8E2EF" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="2" />
+      <Setter Property="CornerRadius" Value="8" />
       <Setter Property="Padding" Value="9" />
     </Style>
 
@@ -383,10 +383,10 @@
       <Setter Property="HorizontalAlignment" Value="Stretch" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
       <Setter Property="Background" Value="White" />
-      <Setter Property="Foreground" Value="#323130" />
-      <Setter Property="BorderBrush" Value="#d2d0ce" />
+      <Setter Property="Foreground" Value="#0E2141" />
+      <Setter Property="BorderBrush" Value="#D8E2EF" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="2" />
+      <Setter Property="CornerRadius" Value="8" />
       <Setter Property="Padding" Value="9,7" />
       <Setter Property="MinHeight" Value="52" />
       <Setter Property="Margin" Value="0,0,0,5" />
