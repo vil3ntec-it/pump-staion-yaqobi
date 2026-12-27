@@ -49,8 +49,23 @@
                ⚠️ بلندیِ صریح (۴۴) و قلمِ صریح (۱۴٫۵) هر دو برداشته شدند: هر
                دو از دکمهٔ بی‌کلاسِ کنارشان بلندتر و درشت‌تر بودند و ردیف را
                ناهموار می‌کردند. حالا هر سه از سبکِ پایه بلندی می‌گیرند. -->
-          <TextBox Text="{Binding Search}" Watermark="🔍 نام یا شماره" Width="150"
-                   VerticalContentAlignment="Center" />
+          <StackPanel Orientation="Horizontal" Spacing="3" IsVisible="{Binding ShowPager}"
+                      IsEnabled="{Binding !ReadingCards}">
+            <Button Classes="ghost" Content="→" Command="{Binding TurnPageCommand}" CommandParameter="-"
+                    IsEnabled="{Binding CanGoBack}" ToolTip.Tip="صفحهٔ قبل" MinWidth="36" Padding="6,0"/>
+            <TextBlock Text="{Binding PageNumber}" VerticalAlignment="Center" Margin="4,0"/>
+            <Button Classes="ghost" Content="←" Command="{Binding TurnPageCommand}" CommandParameter="+"
+                    IsEnabled="{Binding CanGoForward}" ToolTip.Tip="صفحهٔ بعد" MinWidth="36" Padding="6,0"/>
+          </StackPanel>
+          <Grid Width="174">
+            <TextBox Text="{Binding Search}" Watermark="نام یا شماره" VerticalContentAlignment="Center"
+                     AutomationProperties.Name="نام یا شماره" Padding="30,0,10,0" />
+            <PathIcon Data="M10 2a8 8 0 1 0 0 16a8 8 0 1 0 0 -16 M10 4a6 6 0 1 1 0 12a6 6 0 1 1 0 -12 M15 16.4L20.6 22 22 20.6 16.4 15Z"
+                      Width="16" Height="16" Margin="10,0" HorizontalAlignment="Left" IsHitTestVisible="False"
+                      Foreground="{DynamicResource Pump.Label}" />
+            <ProgressBar VerticalAlignment="Bottom" Height="2" Margin="10,0,10,2" IsHitTestVisible="False"
+                         IsIndeterminate="{Binding ReadingCards}" IsVisible="{Binding ReadingCards}" />
+          </Grid>
           <!-- 🎤 جست‌وجوی صوتی — همه روی خودِ دستگاه، بی اینترنت و بی سرور. -->
           <Button Padding="10,0" Content="🎤" ToolTip.Tip="نام را بگویید — حسابش باز می‌شود"
                   Command="{Binding VoiceSearchCommand}"
@@ -114,10 +129,10 @@
                                Foreground="{Binding MeterBrushKey, Converter={x:Static th:ResourceKeyToBrushConverter.Instance}}" />
 
                   <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" Margin="10,9,10,0">
-                    <Button Grid.Column="0" Classes="card-x" Content="⋯" ToolTip.Tip="مدیریت قرض‌دار"
+                    <Button Grid.Column="0" Classes="ghost" Content="⋯" Width="38" Height="36" Padding="0" FontSize="18" ToolTip.Tip="مدیریت قرض‌دار"
                             AutomationProperties.Name="مدیریت قرض‌دار" Foreground="{DynamicResource Pump.Label}">
                       <Button.Flyout>
-                        <MenuFlyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight">
                           <MenuItem Header="حذف قرض‌دار" Foreground="{DynamicResource Pump.Ink.Danger}"
                                     Command="{Binding Owner.DeleteDebtorCommand}" CommandParameter="{Binding}" />
                         </MenuFlyout>

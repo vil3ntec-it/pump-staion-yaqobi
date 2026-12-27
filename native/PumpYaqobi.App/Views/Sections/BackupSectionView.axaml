@@ -45,8 +45,12 @@
                       Command="{Binding ExportFullCommand}" IsEnabled="{Binding !Busy}" />
               <Button Classes="ghost" Content="بکاپِ همین حالا"
                       Command="{Binding SnapshotNowCommand}" IsEnabled="{Binding !Busy}" />
-              <Button Classes="ghost" Content="فرستادن به سرور"
-                      Command="{Binding SendToServerCommand}" IsEnabled="{Binding !SendingToServer}" />
+              <Grid Margin="0,0,8,8">
+                <Button Classes="ghost" Content="فرستادن به سرور" HorizontalAlignment="Stretch"
+                        Command="{Binding SendToServerCommand}" IsEnabled="{Binding !SendingToServer}" />
+                <ProgressBar Height="2" VerticalAlignment="Bottom" Margin="10,0,10,2" IsHitTestVisible="False"
+                             IsIndeterminate="{Binding SendingToServer}" IsVisible="{Binding SendingToServer}" />
+              </Grid>
             </WrapPanel>
             <Expander Header="بررسی، مشاهده و بازیابی بکاپ" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
               <WrapPanel>

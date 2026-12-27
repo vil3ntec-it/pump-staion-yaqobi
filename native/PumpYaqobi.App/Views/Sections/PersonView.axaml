@@ -24,13 +24,19 @@
         <Button IsVisible="False" Content="قبلی" Command="{Binding PrevPersonCommand}" />
         <Button IsVisible="False" Content="بعدی ←" Command="{Binding NextPersonCommand}" />
         <!-- یک جای ثابت، عنوان دفترِ باز و مقصدِ حرکت بعدی. -->
-        <Button Classes="accent unit" Name="UnitSwitch" Classes.money="{Binding Current.IsMoney}"
+        <Button Classes="accent unit" Name="UnitSwitch" RenderTransformOrigin="50%,50%" Classes.money="{Binding Current.IsMoney}"
                 Command="{Binding Current.SetUnitCommand}" MinWidth="124">
+          <Button.Transitions>
+            <Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.075" /></Transitions>
+          </Button.Transitions>
           <Button.Styles>
             <Style Selector="Button.unit">
               <Setter Property="Content" Value="واحد تیل  ⇄" />
               <Setter Property="CommandParameter" Value="money" />
               <Setter Property="ToolTip.Tip" Value="تغییر به واحد پول" />
+            </Style>
+            <Style Selector="Button.unit:pressed">
+              <Setter Property="RenderTransform" Value="scale(0.975)" />
             </Style>
             <Style Selector="Button.unit.money">
               <Setter Property="Content" Value="واحد پول  ⇄" />
@@ -53,7 +59,7 @@
                 Command="{Binding RenamePersonCommand}" />
         <Button Classes="ghost" Name="AccountActions" Content="مدیریت حساب  ⋯">
           <Button.Flyout>
-            <MenuFlyout>
+            <MenuFlyout Placement="BottomEdgeAlignedRight">
               <MenuItem Header="حذفِ این حساب" Foreground="{DynamicResource Pump.Ink.Danger}"
                         Command="{Binding DeleteSubAccountCommand}" CommandParameter="{Binding Current}" />
             </MenuFlyout>

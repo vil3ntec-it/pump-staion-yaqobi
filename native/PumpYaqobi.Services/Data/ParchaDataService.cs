@@ -53,11 +53,10 @@ public sealed class ParchaDataService
     public async Task<ParchaReport?> CurrentAsync(FuelType fuel, CancellationToken ct = default)
     {
         await using var db = _dbf.Create();
-        var list = await db.Reports.AsNoTracking()
-                           .Include(r => r.DayShift).Include(r => r.NightShift)
-                           .Where(r => r.Fuel == fuel)
-                           .OrderBy(r => r.Id).ToListAsync(ct);
-        return list.LastOrDefault();
+        return await db.Reports.AsNoTracking()
+            .Include(r => r.DayShift).Include(r => r.NightShift)
+            .Where(r => r.Fuel == fuel)
+            .OrderByDescending(r => r.Id).FirstOrDefaultAsync(ct);
     }
 
     /// <summary>شورا ث۱/ج۵: «هیچ پارچه‌ای ثبت شده؟» — برای چک‌لیستِ شروعِ سریع (فقط یک EXISTS).</summary>

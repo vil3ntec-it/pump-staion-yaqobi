@@ -246,16 +246,19 @@ public sealed partial class MainViewModel : ObservableObject
         // فهرست‌های نام‌دارِ پیشنهادِ خودکار — همان ‎datalist‎های سایت
         var host0 = AppHost.Current;
         Controls.Suggest.Provide("staff", async () => (await host0.Attendance.StaffAsync()).Select(x => x.Name ?? ""));
-        Controls.Suggest.Provide("debtor", async () => (await host0.Debtors.ListAsync()).Select(x => x.Name));
+        Controls.Suggest.Provide("debtor", () => host0.Debtors.CompletionNamesAsync(false));
         //  «/هارون» در نامِ ورق: نامِ هر حساب و هر فرعی («هارون دکان») — فقط نام‌ها (۱۴۰۵/۰۷/۱۷)
-        Controls.Suggest.Provide("debtor-acct", async () => (await host0.Debtors.AccountUnitsAsync())
-            .Select(a => a.IsMain ? a.PersonName : (a.PersonName + " " + a.AccountName).Trim())
-            .Append(PumpYaqobi.Application.Services.PostingService.RetailWord));   // «/چکنه» ⇒ دفترِ چکنه
+        Controls.Suggest.Provide("debtor-acct", () => host0.Debtors.CompletionNamesAsync(true));
+        Controls.Suggest.Lookup = (prefix, slash, ct) =>
+        {
+            var path = host0.DbPath;
+            var suggestion = host0.Debtors.Complete(prefix, slash, ct);
+            return path == host0.DbPath ? suggestion : null;
+        };
         //  نام‌های حساب‌های چکنه — کادرِ نامِ «رسید قرض‌داران / چکنه» وقتی «چکنه» برگزیده شده
         Controls.Suggest.Provide("chakana", async () => await host0.DebtReceipts.RetailNamesAsync());
-        // ⚠️ و همین حالا یک بار خوانده شوند: کَشِ سرد یعنی نخستین تایپِ
-        // کاربر هیچ پیشنهادی نمی‌گیرد. شرحش بالای ‎Suggest.Warm‎.
-        Controls.Suggest.Warm("staff", "debtor", "debtor-acct");
+        // Account hints are requested by the focused editor, never at startup.
+        Controls.Suggest.Warm("staff");
         Themes = new ObservableCollection<PumpTheme>(PumpTheme.All);
         _selectedTheme = PumpTheme.ById(_settings.ThemeId);
 
@@ -298,7 +301,12 @@ public sealed partial class MainViewModel : ObservableObject
     // Prepare only the shell. No protected view or ledger is needed before sign in.
     public async Task WarmUpAsync(Action layout)
     {
-        try { await Warm.RunAsync(layout, p => WarmProgress = p); }
+        try
+        {
+            if (_settings.LastSection == "dashboard" && Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+                Avalonia.Application.Current?.DataTemplates.OfType<ViewLocator>().FirstOrDefault()?.PrepareLanding();
+            await Warm.RunAsync(layout, p => WarmProgress = p);
+        }
         finally { await LockOrOpenAsync(); }
     }
 

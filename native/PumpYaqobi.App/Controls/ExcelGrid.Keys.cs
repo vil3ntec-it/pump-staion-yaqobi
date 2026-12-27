@@ -258,7 +258,9 @@ public partial class ExcelGrid
                 var learned = NumericColumn(e.Column) ? (IReadOnlyList<string>)Array.Empty<string>() : PeerColumnValues(e.Column);
                 //  «/هارون» — نامِ حساب پس از خط‌کج (ستونِ نامِ ورق)
                 var slash = Suggest.Of(Suggest.GetSlashKey(e.Column));
-                if (named.Count + learned.Count + slash.Count > 0) Suggest.Attach(tb, named, learned, slash);
+                var accountSlash = Suggest.GetSlashKey(e.Column) == "debtor-acct";
+                if (named.Count + learned.Count + slash.Count > 0 || accountSlash)
+                    Suggest.Attach(tb, named, learned, slash, accountSlash);
                 //  شورا، ث۲: راهنمای کم‌رنگ و «می‌دانستید؟»ِ نخستین بار
                 if (Suggest.GetHint(e.Column) is { Length: > 0 } hk)
                 {

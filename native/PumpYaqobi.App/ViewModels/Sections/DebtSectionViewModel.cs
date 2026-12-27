@@ -304,7 +304,7 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
         if (Person?.Current is { } cur) await cur.LoadArchiveCountAsync();
     }
 
-    partial void OnSearchChanged(string v) => ApplyFilter();
+
 
     protected override async Task LoadAsync() => await RefreshAsync();
 
@@ -340,33 +340,142 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
         await AfterUndoAsync();
     }
 
-    public async Task RefreshAsync()
+    private DebtorService.Cursor? _next;
+    private readonly List<DebtorService.Cursor?> _pages = new() { null };
+    private CancellationTokenSource? _reading, _indexing;
+    private string? _directoryPath;
+    private bool _large;
+    [ObservableProperty] private bool _canGoBack;
+    [ObservableProperty] private bool _canGoForward;
+    [ObservableProperty] private bool _readingCards;
+    [ObservableProperty] private int _pageNumber = 1;
+    public bool ShowPager => CanGoBack || CanGoForward;
+
+    partial void OnSearchChanged(string v)
+    {
+        if (!_large) { ApplyFilter(); return; }
+        _pages.Clear();
+        _pages.Add(null);
+        Cards.ResetTo(Array.Empty<DebtorCardViewModel>());
+        _ = CrashGuard.RunAsync("جست‌وجو", () => ReadCardsAsync(true));
+    }
+
+    [RelayCommand]
+    private async Task TurnPageAsync(string direction)
+    {
+        if (ReadingCards) return;
+        if (direction == "+" && _next != null) _pages.Add(_next);
+        else if (direction == "-" && _pages.Count > 1) _pages.RemoveAt(_pages.Count - 1);
+        else return;
+        await RefreshAsync();
+    }
+
+    public Task RefreshAsync() => ReadCardsAsync(false);
+
+    private async Task ReadCardsAsync(bool changed)
     {
         var request = ++_refreshRequest;
         var ledger = _host.DbPath;
-        // SQLite materialization and the per-card summaries run before binding to the UI.
-        var (cards, accounts) = await Task.Run(async () =>
+        if (_directoryPath != ledger)
         {
-            var people = await _host.Debtors.ListAsync(_noInvoice);
-            var summaries = await _host.Debtors.CardAccountsAsync(_noInvoice);
-            var result = new List<DebtorCardViewModel>(people.Count);
-            foreach (var debtor in people)
-            {
-                summaries.TryGetValue(debtor.Id, out var rows);
-                result.Add(new DebtorCardViewModel(debtor, (IReadOnlyList<DebtAccount>?)rows
-                    ?? Array.Empty<DebtAccount>(), _host.Debt));
-            }
-            return (result, summaries);
-        });
-        if (request != _refreshRequest || ledger != _host.DbPath) return;
-        _all = cards;
-        for (var i = 0; i < _all.Count; i++)
-        {
-            _all[i].Index = i + 1;
-            _all[i].Owner = this;
+            _indexing?.Cancel();
+            _directoryPath = ledger;
+            _pages.Clear();
+            _pages.Add(null);
+            _large = false;
         }
-        ApplyFilter();
-        await LoadHawalaDotsAsync(_all, accounts);
+        _reading?.Cancel();
+        using var read = _reading = new CancellationTokenSource();
+        var ct = read.Token;
+        var query = _large ? Search.Trim() : "";
+        var cursor = _pages[^1];
+        ReadingCards = true;
+        try
+        {
+            if (changed) await Task.Delay(45, ct);
+            var (cards, page) = await Task.Run(async () =>
+            {
+                var slice = await _host.Debtors.PageAsync(_noInvoice, query, cursor, ct);
+                var result = new List<DebtorCardViewModel>(slice.People.Count);
+                foreach (var debtor in slice.People)
+                {
+                    slice.Accounts.TryGetValue(debtor.Id, out var rows);
+                    result.Add(new DebtorCardViewModel(debtor, (IReadOnlyList<DebtAccount>?)rows
+                        ?? Array.Empty<DebtAccount>(), _host.Debt));
+                }
+                return (result, slice);
+            }, ct);
+            if (ct.IsCancellationRequested || request != _refreshRequest || ledger != _host.DbPath) return;
+            if (cards.Count == 0 && _pages.Count > 1)
+            {
+                _pages.Clear();
+                _pages.Add(null);
+                await RefreshAsync();
+                return;
+            }
+            _large |= page.Next != null;
+            if (_large && _indexing == null) _ = PrepareAsync();
+            if (_large && Search.Trim() != query) { await RefreshAsync(); return; }
+            _next = page.Next;
+            PageNumber = _pages.Count;
+            CanGoBack = PageNumber > 1;
+            CanGoForward = _next != null;
+            OnPropertyChanged(nameof(ShowPager));
+            _all = cards;
+            for (var i = 0; i < _all.Count; i++)
+            {
+                _all[i].Index = i + 1;
+                _all[i].Owner = this;
+            }
+            ApplyFilter();
+            ReadingCards = false;
+            await LoadHawalaDotsAsync(cards, page.Accounts);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        finally
+        {
+            if (ReferenceEquals(_reading, read))
+            {
+                _reading = null;
+                ReadingCards = false;
+            }
+        }
+    }
+
+    private async Task PrepareAsync()
+    {
+        using var build = _indexing = new CancellationTokenSource();
+        try
+        {
+            await Task.Run(() => _host.Debtors.PrepareSearchAsync(build.Token), build.Token);
+        }
+        catch (OperationCanceledException) when (build.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            // A locked database or a SQLite build without FTS still supports direct search.
+            System.Diagnostics.Trace.TraceWarning("Search index unavailable ({0})", ex.GetType().Name);
+        }
+        finally { if (ReferenceEquals(_indexing, build)) _indexing = null; }
+    }
+
+    protected override void OnVisibilityChanged(bool shown)
+    {
+        if (!shown)
+        {
+            _reading?.Cancel();
+            _indexing?.Cancel();
+        }
+    }
+
+    private async Task<DebtorCardViewModel?> LookupAsync(long id, bool filter)
+    {
+        var ledger = _host.DbPath;
+        var person = await Task.Run(() => _host.Debtors.FindPersonAsync(_noInvoice, id));
+        if (ledger != _host.DbPath || person is null) return null;
+        var card = new DebtorCardViewModel(person, Array.Empty<DebtAccount>(), _host.Debt) { Owner = this };
+        if (filter && !card.Name.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase)
+            && !card.Phone.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase)) return null;
+        return card;
     }
 
     /// <summary>
@@ -381,7 +490,8 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
             var byId = new Dictionary<long, DebtAccount>();
             foreach (var a in accounts.Values.SelectMany(l => l)) byId[a.Id] = a;
             var hit = await Task.Run(() => _host.Hawalas.AlertAccountsAsync(id =>
-                byId.TryGetValue(id, out var a) ? HawalaCalc.ForMode(_host.Debt.Status(new[] { a }), a.Mode) : null));
+                byId.TryGetValue(id, out var a) ? HawalaCalc.ForMode(_host.Debt.Status(new[] { a }), a.Mode) : null,
+                visible: byId.Keys.ToArray()));
             foreach (var c in cards) c.HawalaAlert = !c.Muted && c.Accounts.Any(a => hit.Contains(a.Id));
         }
         catch { /* نقطهٔ سرخ نباید فهرست را بشکند */ }
@@ -487,6 +597,7 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
             await RefreshAsync();
             card = Cards.FirstOrDefault(c => c.Entity.Id == id);
         }
+        if (card is null && _large) card = await LookupAsync(id, false);
         if (card is not null) await OpenAsync(card);
     }
 
@@ -511,6 +622,7 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
         }
 
         var card = Cards.FirstOrDefault(c => c.Entity.Id == link.Value.PersonId);
+        if (card is null && _large) card = await LookupAsync(link.Value.PersonId, true);
         if (card is null)
         {
             // ممکن است جست‌وجو فهرست را باریک کرده باشد، یا حساب مالِ همین
@@ -613,6 +725,7 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
         if (parsed is null) return false;
 
         var card = _all.FirstOrDefault(c => c.Entity.Id == parsed.Value.Debtor);
+        if (card is null && _large) card = await LookupAsync(parsed.Value.Debtor, false);
         if (card is null) return false;
 
         await OpenAsync(card);
@@ -667,8 +780,19 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
                 foreach (var a in c.Accounts)
                     if (a.MainOfDebtorId is null) alive.Add(VoiceKeys.Of(c.Entity.Id, a.Id));
             }
-            var matches = (await _host.Voice.MatchAsync(feat))
-                          .Where(m => alive.Contains(m.Key)).ToList();
+            var candidates = await _host.Voice.MatchAsync(feat);
+            if (_large)
+            {
+                var ledger = _host.DbPath;
+                foreach (var m in candidates)
+                {
+                    if (alive.Contains(m.Key) || VoiceKeys.Parse(m.Key) is not { } key) continue;
+                    if (await Task.Run(() => _host.Debtors.LiveKeyAsync(_noInvoice, key.Debtor, key.Account)))
+                        alive.Add(m.Key);
+                    if (ledger != _host.DbPath) return;
+                }
+            }
+            var matches = candidates.Where(m => alive.Contains(m.Key)).ToList();
 
             if (matches.Count == 0)
             {
@@ -728,6 +852,13 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
         var norm = CompanyDataService.NormalizeName(name);
         // ⛔ از ‎_all‎ (همهٔ قرض‌داران)، نه ‎Cards‎ که پس از جست‌وجو فقط بخشی را دارد.
         var twin = _all.FirstOrDefault(c => CompanyDataService.NormalizeName(c.Name) == norm);
+        if (_large)
+        {
+            var ledger = _host.DbPath;
+            var existing = await Task.Run(() => _host.Debtors.FindDuplicate(_noInvoice, norm));
+            if (ledger != _host.DbPath) return;
+            if (existing != null) twin = new(existing, Array.Empty<DebtAccount>(), _host.Debt) { Owner = this };
+        }
         if (twin is not null)
         {
             NewName = ""; NewPhone = "";
