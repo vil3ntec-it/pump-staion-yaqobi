@@ -231,16 +231,20 @@ internal static class YearsAudit
                 if (debt.Search != "بزرگ") throw new InvalidOperationException("Search input lost");
                 debt.Search = ""; Settle(win);
             }
+            // The comparator also builds this fixture against releases where
+            // filtering is synchronous and ReadingCards doesn't exist.
+            var reading = debt.GetType().GetProperty("ReadingCards");
+            bool IsReading() => reading?.GetValue(debt) is true;
             void FinishSearch()
             {
                 var sw = Stopwatch.StartNew();
-                while (debt.ReadingCards && sw.ElapsedMilliseconds < 30_000)
+                while (IsReading() && sw.ElapsedMilliseconds < 30_000)
                 {
                     Pump(win);
                     Thread.Sleep(1);
                 }
                 Pump(win);
-                if (debt.ReadingCards) throw new TimeoutException("Debtor search did not settle");
+                if (IsReading()) throw new TimeoutException("Debtor search did not settle");
             }
             long largeId = 0;
             Mark("جست‌وجوی نام در فهرستِ کارت‌ها", () =>
@@ -275,6 +279,7 @@ internal static class YearsAudit
                 if (!debt.PersonOpen || debt.Person?.Entity.Id != expectedId)
                     throw new InvalidOperationException("Card 300 did not open on the expected person");
             });
+            Console.WriteLine($"VERIFIED_HEAVY_AND_ORDINAL rows={RowsPerPerson * 5} ordinal=300");
             debt.PersonOpen = false; Pump(win);
         }
 

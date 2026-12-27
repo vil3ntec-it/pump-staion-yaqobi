@@ -618,6 +618,13 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
     public async Task OpenPersonAsync(long id)
     {
         var card = Cards.FirstOrDefault(c => c.Entity.Id == id);
+        if (card is null && _large && Search.Length == 0 && _directoryPath == _host.DbPath)
+        {
+            // A linked account can be anywhere in the ledger. Reloading the
+            // visible page cannot resolve an ID outside it.
+            await OpenIdAsync(id);
+            return;
+        }
         if (card is null)
         {
             Search = "";
@@ -696,9 +703,11 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
     /// پایانِ یک اجرا ‎CanExecute‎ را ‎false‎ می‌کند و کلیکِ بعدی بلعیده می‌شود —
     /// همان «کلیکِ اول هیچ کاری نمی‌کند».
     [RelayCommand(AllowConcurrentExecutions = true)]
-    private async Task OpenAsync(DebtorCardViewModel? card)
+    private Task OpenAsync(DebtorCardViewModel? card) =>
+        card is null ? Task.CompletedTask : OpenIdAsync(card.Entity.Id);
+
+    private async Task OpenIdAsync(long id)
     {
-        if (card is null) return;
         _jump?.Cancel();
         _opening?.Cancel();
         using var opening = new CancellationTokenSource();
@@ -708,14 +717,15 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
         try
         {
             // SQLite reads synchronously even through its async provider.
-            full = await Task.Run(() => _host.Debtors.LoadFullAsync(card.Entity.Id, opening.Token), opening.Token);
+            full = await Task.Run(() => _host.Debtors.LoadFullAsync(id, opening.Token), opening.Token);
         }
         catch (OperationCanceledException) when (opening.IsCancellationRequested) { return; }
         finally
         {
             if (ReferenceEquals(_opening, opening)) _opening = null;
         }
-        if (full is null || opening.IsCancellationRequested || ledger != _host.DbPath) return;
+        if (full is null || full.IsNoInvoice != _noInvoice || full.DeletedAt != null
+            || opening.IsCancellationRequested || ledger != _host.DbPath) return;
         // همان صفحه، دادهٔ تازه — چرایی‌اش بالای ‎PersonOpen‎
         if (Person is null) Person = new PersonViewModel(_host, full, this);
         else Person.Load(full);
@@ -734,7 +744,7 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
         var teach = _pendingTeach;
         _pendingTeach = null;
         if (teach is not null)
-            await _host.Voice.EnrollAsync(AccountKey(card.Entity.Id), card.Name, teach);
+            await _host.Voice.EnrollAsync(AccountKey(full.Id), full.Name ?? "", teach);
     }
 
     /// <summary>کلیدِ صدا برای حسابِ اصلیِ یک شخص — همان ‎p&lt;id&gt;‎ی نسخهٔ وب.</summary>

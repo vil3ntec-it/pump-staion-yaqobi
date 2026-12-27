@@ -117,8 +117,14 @@ public class DebtorDirectoryTests
         Assert.Equal(last.Id, Assert.Single(section.Cards).Entity.Id);
         section.Search = "";
         await section.RefreshAsync();
+        var other = await host.Debtors.AddDebtorAsync("Different directory", "", true);
+        await section.OpenPersonAsync(other.Id);
+        Assert.False(section.PersonOpen);
+        var firstVisible = section.Cards[0];
         await section.OpenPersonAsync(last.Id);
+        Assert.Same(firstVisible, section.Cards[0]);
         Assert.Equal(last.Id, section.Person?.Entity.Id);
+        Assert.True(section.PersonOpen);
         section.IsShown = true;
         section.IsShown = false;
     }
