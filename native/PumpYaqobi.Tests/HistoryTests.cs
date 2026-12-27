@@ -265,4 +265,38 @@ public class HistoryTests : IDisposable
 
         Assert.Empty(await h.FeedAsync("safe"));
     }
+
+    [Fact]
+    public async Task LargeLedgerCardsPreserveMoneyPrecisionVisibilityAndDate()
+    {
+        var (h, factory) = Host();
+        await using (var db = factory.Create())
+        {
+            db.RetailRows.AddRange(
+                new RetailRow { Liters = 0.0000000000000000000000000001m },
+                new RetailRow { Rasid = -0.000000001m },
+                new RetailRow { Bardagi = 5m },
+                new RetailRow { ByMoney = true, Bardagi = 3.51m },
+                new RetailRow { Name = "فروش", DateKey = 14050101, DateShamsi = "1405/01/01" },
+                new RetailRow { DateKey = 14050201, Name = "\t\u00a0 " },
+                new RetailRow { DateKey = 14050301, Liters = 50m, DeletedAt = DateTime.UtcNow });
+            db.DebtRows.AddRange(
+                new DebtRow { Name = "خالی", DateKey = 14050102 },
+                new DebtRow { Liters = 1m },
+                new DebtRow { Rasid = 0.01m },
+                new DebtRow { DateKey = 14050101, DateShamsi = "1405/01/01", ByMoney = true, Bardagi = 9m },
+                new DebtRow { DateKey = 14050103, Rasid = 1m, DeletedAt = DateTime.UtcNow });
+            await db.SaveChangesAsync();
+        }
+        var cards = await h.CardsAsync();
+        foreach (var (key, count) in new[] { ("chakana", 4), ("debt", 3) })
+        {
+            var card = cards.Single(x => x.Key == key);
+            var feed = await h.FeedAsync(key);
+            Assert.Equal(count, card.Count);
+            Assert.Equal(feed.Count, card.Count);
+            Assert.Equal("1405/01/01", card.LatestDate);
+            Assert.Equal(feed[0].DateShamsi, card.LatestDate);
+        }
+    }
 }

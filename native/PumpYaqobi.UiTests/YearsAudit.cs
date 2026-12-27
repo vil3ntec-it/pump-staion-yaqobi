@@ -5,6 +5,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using PumpYaqobi.App.Services;
 using PumpYaqobi.App.ViewModels;
 using PumpYaqobi.App.ViewModels.Sections;
@@ -59,9 +60,13 @@ internal static class YearsAudit
     private static bool _outOfTime;
 
     private static int ParityBad;
+    private static int Sales;
 
     public static int Run()
     {
+        if (Environment.GetEnvironmentVariable("PUMP_SCALE_ROWS") is { Length: > 0 } scale &&
+            (!int.TryParse(scale, out Sales) || Sales is not (100000 or 200000 or 1000000)))
+            throw new ArgumentException("PUMP_SCALE_ROWS must be 100000, 200000 or 1000000.");
         var dir = Path.Combine(Path.GetTempPath(), "pump-years-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         var file = Path.Combine(dir, "pump.db");
@@ -89,7 +94,9 @@ internal static class YearsAudit
 
         Mark("خواندنِ فهرستِ قرض‌داران (بی صفحه)", () => host.Debtors.ListAsync(false).GetAwaiter().GetResult());
         Mark("جمع‌های همهٔ حساب‌ها (بی صفحه)", () => host.Debtors.CardAccountsAsync(false).GetAwaiter().GetResult());
-        Mark("عکسِ زندهٔ ایستگاه (StationSnapshot)", () => StationSnapshot.BuildAsync(host).GetAwaiter().GetResult());
+        if (Sales < 1000000)
+            Mark("عکسِ زندهٔ ایستگاه (StationSnapshot)", () => StationSnapshot.BuildAsync(host).GetAwaiter().GetResult());
+        else Console.WriteLine("NOT TESTED StationSnapshot: unbounded retail ledger");
         //  ⛔ شورا، الف۳: سنجهٔ برابری روی همین دادهٔ چندساله باید صفر ناجور بدهد
         var parity = new List<PumpYaqobi.Services.Data.ParityMismatch>();
         Mark("سنجهٔ برابری (همهٔ حساب‌ها، فقط خواندن)", () => parity = host.Parity.CheckAsync(fix: false).GetAwaiter().GetResult());
@@ -128,7 +135,7 @@ internal static class YearsAudit
                 var peek = DateTime.UtcNow.AddSeconds(3);
                 while (!t.IsCompleted && DateTime.UtcNow < peek) { Pump(win); Thread.Sleep(20); }
                 Console.WriteLine($"   نشانِ کارِ پس‌زمینه وسطِ کار: «{vm.BackgroundWorkText}»");
-                Wait(win, t);
+                Wait(win, t, Sales > 0 ? 180_000 : 30_000);
                 Pump(win);
                 Console.WriteLine($"   و پس از پایان: «{vm.BackgroundWorkText}»");
             }
@@ -149,12 +156,14 @@ internal static class YearsAudit
             if (only.Length > 0 && !only.Contains(sec.Id)) continue;
             Mark("بخشِ " + sec.Id + " — رفتن (داده + اولین چیدمان)", () => Wait(win, vm.GoAsync(sec)));
             Mark("  " + sec.Id + ": ته‌نشین شدنِ چیدمان", () => Settle(win));
+            if (Sales > 0) MeasurePage(win, sec.Id);
             Console.WriteLine($"     ({LastPasses} پاس · {GridDiag(win)})");
             foreach (var sub in sec.SubSections.ToList())
             {
                 // ⚠️ مثلِ خودِ کاربر: فقط باز کردن، و انتظار برای همان باری که
                 // ‎MainViewModel‎ می‌کند — نه یک ‎OnActivatedAsync‎ی اضافه از این‌جا.
                 Mark("  زیربخشِ " + sub.Id, () => { sec.ShowSub(sub); Wait(win, vm.LastSubOpen ?? Task.CompletedTask); Settle(win); });
+                if (Sales > 0) MeasurePage(win, sec.Id + "/" + sub.Id);
                 Console.WriteLine($"     ({LastPasses} پاس · {GridDiag(win)})");
                 sec.CloseSub();
                 Settle(win);
@@ -212,10 +221,28 @@ internal static class YearsAudit
         if (vm.Sections.FirstOrDefault(s => s.Id == "debt") is DebtSectionViewModel debt)
         {
             Wait(win, vm.GoAsync(debt)); Settle(win);
+            if (Sales > 0)
+            {
+                var box = win.GetVisualDescendants().OfType<TextBox>().Single(x =>
+                    x.IsEffectivelyVisible && x.DataContext == debt && x.Watermark?.Contains("نام یا شماره") == true);
+                box.Focus();
+                foreach (var ch in "بزرگ")
+                    Mark("TYPE " + ch, () => { win.KeyTextInput(ch.ToString()); Settle(win); });
+                if (debt.Search != "بزرگ") throw new InvalidOperationException("Search input lost");
+                debt.Search = ""; Settle(win);
+            }
             Mark("جست‌وجوی نام در فهرستِ کارت‌ها", () => { debt.Search = "بزرگ"; Pump(win); debt.Search = ""; Pump(win); });
-            Mark($"باز کردنِ حسابی با {RowsPerPerson * 5:N0} ردیفِ {Years}ساله", () => { Wait(win, debt.OpenByNumberAsync(1)); SettleLong(win); });
+            Mark($"باز کردنِ حسابی با {RowsPerPerson * 5:N0} ردیفِ {Years}ساله", () =>
+            {
+                var open = Sales == 0 ? debt.OpenByNumberAsync(1)
+                    : debt.OpenPersonAsync(debt.Cards.Single(c => c.Name == "قرض‌دارِ بزرگ").Entity.Id);
+                Wait(win, open); SettleLong(win);
+                if (Sales > 0 && (debt.Person?.Current?.Rows.Count ?? 0) < RowsPerPerson * 5)
+                    throw new InvalidOperationException("Large ledger did not load");
+            });
             if (debt.Person?.Current is { } acct && acct.Rows.Count > 0)
             {
+                if (Sales > 0) MeasurePage(win, "debt/person");
                 Mark($"ویرایشِ یک خانه در جدولِ {acct.Rows.Count:N0} ردیفی", () => { acct.Rows[0].LitersText = "7"; Pump(win); });
                 Mark("رسیدِ سربرگ در حسابِ بزرگ", () => { acct.RasidFuelPetrolText = "500"; SettleLong(win); });
             }
@@ -235,6 +262,7 @@ internal static class YearsAudit
                 Mark("ورق: باز کردنِ ورقِ امروز", () => { wq.OpenCommand.Execute(wq.Sheets.First()); SettleLong(win); });
                 if (wq.Page is { Txns.Count: > 0 } page)
                 {
+                    if (Sales > 0) MeasurePage(win, "waraq/sheet");
                     var row = page.Txns[0];
                     Mark("ورق: ویرایشِ یک خانه (ثبت در حساب‌ها)", () =>
                     { row.Name = "قرض‌دارِ 5"; row.AmountText = "500"; Wait(win, row.FlushAsync()); });
@@ -244,7 +272,7 @@ internal static class YearsAudit
         }
 
         // ══ شرکت‌ها و امانت: باز کردنِ یک حساب ════════════════════════════
-        if (vm.Sections.FirstOrDefault(s => s.Id == "companies") is CompanySectionViewModel co)
+        if (vm.Sections.OfType<CompanySectionViewModel>().FirstOrDefault() is { } co)
         {
             Wait(win, vm.GoAsync(co)); Settle(win);
             if (co.Cards.Count > 0 && co.GetType().GetProperty("OpenCommand")?.GetValue(co) is System.Windows.Input.ICommand oc)
@@ -263,11 +291,17 @@ internal static class YearsAudit
             Wait(win, vm.GoAsync(hs)); Settle(win);
             foreach (var (k, l) in PumpYaqobi.Services.Data.HistoryService.Kinds)
             {
+                if (Sales >= 1000000 && k == "chakana")
+                {
+                    Console.WriteLine("NOT TESTED history/chakana: unbounded retail ledger");
+                    continue;
+                }
                 //  جدا کردنِ «خواندنِ داده» از «ساختنِ صفحه» — تا کندی سرِ جای درستش گفته شود
                 var n = 0;
                 Mark("  تاریخچه (فقط داده): " + l, () => n = host.History.FeedAsync(k).GetAwaiter().GetResult().Count);
                 Console.WriteLine($"     ({n:N0} ردیف)");
                 Mark("تاریخچه: " + l, () => { Wait(win, hs.OpenAsync(k)); Settle(win); });
+                if (Sales > 0) MeasurePage(win, "history/" + k);
             }
         }
 
@@ -297,12 +331,81 @@ internal static class YearsAudit
             Console.WriteLine($"🎯 {slow.Count} کار از هدفِ {Slow:N0} ms ردند:");
             foreach (var (what, ms) in slow) Console.WriteLine($"   {what,-46}{ms,6:N0} ms");
         }
+        if (Sales > 0)
+        {
+            CheckSales(file);
+            using var process = Process.GetCurrentProcess();
+            Console.WriteLine($"FINISH sales={Sales} peakMiB={process.PeakWorkingSet64 / 1048576} cpuSec={process.TotalProcessorTime.TotalSeconds:F2}");
+            if (_outOfTime) return 1;
+        }
         var bad = Marks.Where(m => m.Ms > Broken).ToList();
         Console.WriteLine();
         if (ParityBad > 0) { Console.WriteLine($"❌ سنجهٔ برابری: {ParityBad} عددِ مشتقِ ناجور"); return 1; }
         if (bad.Count == 0) { Console.WriteLine($"✅ با {Years} سال داده هیچ کاری از {Broken:N0} ms نگذشت"); return 0; }
         foreach (var (what, ms) in bad) Console.WriteLine($"❌ {what}: {ms:N0} ms");
         return 1;
+    }
+
+    private static void CheckSales(string file)
+    {
+        var days = Days().Count;
+        long liters = 0, receipts = 0;
+        for (int d = 0; d < days; d++)
+        {
+            int n = Sales / days + (d < Sales % days ? 1 : 0);
+            int r = n % 6;
+            liters += n * 10L + n / 6 * 15 + r * (r - 1) / 2;
+            receipts += (n + 1) / 2 * 400L;
+        }
+        using var db = new PumpYaqobi.Services.Data.PumpDbFactory(file).Create();
+        db.Database.OpenConnection();
+        using var cmd = db.Database.GetDbConnection().CreateCommand();
+        cmd.CommandText = """
+            SELECT count(*), count(DISTINCT SyncUid), sum(CAST(Liters AS INTEGER)),
+                   sum(CAST(Liters AS INTEGER)*CAST(PricePerLiter AS INTEGER)), sum(CAST(Rasid AS INTEGER))
+            FROM RetailRows WHERE DeletedAt IS NULL AND SyncUid GLOB 'scale-*'
+            """;
+        using var result = cmd.ExecuteReader();
+        if (!result.Read() || result.GetInt64(0) != Sales || result.GetInt64(1) != Sales ||
+            result.GetInt64(2) != liters || result.GetInt64(3) != liters * 62 || result.GetInt64(4) != receipts)
+            throw new InvalidOperationException("Synthetic retail count, IDs or totals changed");
+        Console.WriteLine($"CHECK rows={Sales} liters={liters} gross={liters * 62} received={receipts}");
+    }
+
+    // Layout and headless Skia capture are separate costs. Do not time a stationary scrollbar.
+    private static void MeasurePage(Window win, string id)
+    {
+        using var first = win.CaptureRenderedFrame() ?? throw new InvalidOperationException(id);
+        var page = win.GetVisualDescendants().OfType<ScrollViewer>()
+            .FirstOrDefault(v => v.Name == "PageScroll" && v.IsEffectivelyVisible);
+        if (page is null || page.Extent.Height <= page.Viewport.Height + 1)
+        {
+            Console.WriteLine($"STATIC {id}");
+            return;
+        }
+        var start = page.Offset;
+        var layout = new List<double>();
+        var frame = new List<double>();
+        for (var i = 1; i <= 24; i++)
+        {
+            var max = page.Extent.Height - page.Viewport.Height;
+            var before = page.Offset.Y;
+            var pos = i <= 12 ? i : 24 - i;
+            var sw = Stopwatch.StartNew();
+            page.Offset = new Vector(start.X, pos * Math.Min(max / 12, 108));
+            Settle(win);
+            var ms = sw.Elapsed.TotalMilliseconds;
+            using var shot = win.CaptureRenderedFrame() ?? throw new InvalidOperationException(id);
+            if (Math.Abs(before - page.Offset.Y) < 0.01) continue;
+            layout.Add(ms);
+            frame.Add(sw.Elapsed.TotalMilliseconds);
+        }
+        page.Offset = start;
+        Settle(win);
+        if (frame.Count == 0) throw new InvalidOperationException("No movement: " + id);
+        layout.Sort(); frame.Sort();
+        int p95 = (int)Math.Ceiling(frame.Count * .95) - 1;
+        Console.WriteLine(FormattableString.Invariant($"SCROLL {id} n={frame.Count} layout95={layout[p95]:F2} frame95={frame[p95]:F2} max={frame[^1]:F2}"));
     }
 
     private static void Mark(string what, Action run)
@@ -457,9 +560,11 @@ internal static class YearsAudit
                 exch.Set("Rate", 70 + dayNo % 5); exch.Set("Bardagi", i == 0 ? 300 : 0);
                 exch.Run(); ledger++;
             }
-            for (var i = 0; i < 6; i++)
+            int nSales = Sales == 0 ? 6 : Sales / days.Count + (dayNo <= Sales % days.Count ? 1 : 0);
+            for (var i = 0; i < nSales; i++)
             {
-                Base(retail, d, i, "چکنهٔ " + i); retail.Set("Fuel", i % 3 == 0 ? 2 : 1); retail.Set("Liters", 10 + i);
+                Base(retail, d, i, "چکنهٔ " + i); retail.Set("Fuel", i % 3 == 0 ? 2 : 1); retail.Set("Liters", 10 + i % 6);
+                if (Sales > 0) retail.Set("SyncUid", $"scale-{dayNo}-{i}");
                 retail.Set("PricePerLiter", 62); retail.Set("Rasid", i % 2 == 0 ? 400 : 0); retail.Set("Bardagi", 0); retail.Set("ByMoney", 0);
                 retail.Run(); ledger++;
             }
@@ -588,6 +693,7 @@ internal static class YearsAudit
         stats.Add(("آرشیوِ جدول", 160));
 
         tx.Commit();
+        if (Sales > 0) PerfAudit.Exec(conn, "PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;");
         PerfAudit.Exec(conn, "ANALYZE;");
         conn.Close();
 
@@ -605,6 +711,7 @@ internal static class YearsAudit
             PerfAudit.Exec(c2, "ANALYZE;");
             c2.Close();
         }
+        if (Sales > 0) CheckSales(file);
         return stats;
     }
 
@@ -686,11 +793,20 @@ internal static class YearsAudit
         Settle(w);
     }
 
-    private static void Wait(Window w, Task t)
+    private static void Wait(Window w, Task t, int limitMs = 30_000)
     {
         var sw = Stopwatch.StartNew();
-        while (!t.IsCompleted && sw.ElapsedMilliseconds < 30_000) Pump(w);
+        while (!t.IsCompleted && sw.ElapsedMilliseconds < limitMs)
+        {
+            Pump(w);
+            if (Sales > 0) Thread.Sleep(1);
+        }
         Pump(w);
+        if (Sales > 0)
+        {
+            if (!t.IsCompleted) throw new TimeoutException($"UI operation exceeded {limitMs} ms");
+            t.GetAwaiter().GetResult();
+        }
         if (!t.IsCompleted) Console.WriteLine("        ⚠️ سی ثانیه گذشت و هنوز تمام نشده");
     }
 }
