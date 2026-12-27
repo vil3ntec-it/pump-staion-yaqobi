@@ -38,6 +38,12 @@
                     c:PickerWidth.Stable="True" ItemTemplate="{StaticResource Pump.MonthDotItem}" MinWidth="140" />
           <Ellipse Classes="monthdot badge" IsVisible="{Binding Picker.HasMonthDot}" />
         </Panel>
+        <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding IsPaged}" IsEnabled="{Binding !ReadingPage}">
+          <Button Classes="ghost" Content="اول" Command="{Binding FirstPageCommand}" IsEnabled="{Binding HasPreviousPage}" />
+          <Button Classes="ghost" Content="قبلی" Command="{Binding PreviousPageCommand}" IsEnabled="{Binding HasPreviousPage}" />
+          <Button Classes="ghost" Content="بعدی" Command="{Binding NextPageCommand}" IsEnabled="{Binding HasNextPage}" />
+          <Button Classes="ghost" Content="آخر" Command="{Binding LastPageCommand}" IsEnabled="{Binding HasNextPage}" />
+        </StackPanel>
       </StackPanel>
     </c:SectionPage.Filters>
 
@@ -54,6 +60,9 @@
          بداند مثبت یعنی طلب و منفی یعنی بدهی.
          ⚠️ ‎BaqiSentence‎ دست نخورد و در ویومدل سرِ جایش است. -->
     <c:SectionPage.Summary>
+      <Panel>
+        <TextBlock Text="{Binding TotalsStatus}" IsVisible="{Binding !TotalsReady}" VerticalAlignment="Center" />
+        <Panel IsVisible="{Binding TotalsReady}">
       <!-- ⚠️ هر سه از بالا (‎Top‎): کارتِ سوم زیرنویس دارد و بلندتر است؛ با وسط‌چین
            عنوان و عددِ دو کارتِ دیگر پایین‌تر از او می‌نشستند (عکسِ ۱۴۰۵/۰۷/۱۴). -->
       <Grid ColumnDefinitions="*,12,*,12,*">
@@ -81,11 +90,13 @@
           </StackPanel>
         </Border>
       </Grid>
+        </Panel>
+      </Panel>
     </c:SectionPage.Summary>
 
     <!-- جدول + ردیفِ «جمله»ی ته آن — همتای ‎<tfoot class="xls-foot">‎ی سایت -->
     <Grid RowDefinitions="*,Auto">
-    <c:ExcelGrid Grid.Row="0" ItemsSource="{Binding Rows}" GrowsOnEnter="True" x:CompileBindings="False"
+    <c:ExcelGrid Grid.Row="0" IsEnabled="{Binding !ReadingPage}" ItemsSource="{Binding Rows}" GrowsOnEnter="True" x:CompileBindings="False"
                 RowDeleteCommand="{Binding $parent[UserControl].DataContext.DeleteRowCommand}">
       <DataGrid.Columns>
         <DataGridTextColumn Header="تاریخ" Binding="{Binding DateShamsi}" Width="Auto" />

@@ -186,6 +186,12 @@ public sealed partial class SafeSectionViewModel : LedgerSectionViewModel<SafeRo
         new() { DateShamsi = Shamsi.Today(), Kind = SafeEntryKind.Mandagi };
 
     /// <summary>جمع‌ها از همان سرویسِ آزمودهٔ لایهٔ Application می‌آیند.</summary>
+    protected override Action CalculateFull(IEnumerable<SafeEntry> source)
+    {
+        var result = _calc.Summarize(source);
+        return () => Summary = result;
+    }
+
     protected override void Recalc() => Summary = _calc.Summarize(Rows.Select(r => r.Entity));
 
     /// <summary>
@@ -224,14 +230,14 @@ public sealed partial class SafeSectionViewModel : LedgerSectionViewModel<SafeRo
 
     /// <summary>‎printSafe(monthKey)‎ — ورقِ همین ماه، همان‌طور که روی صفحه است.</summary>
     [RelayCommand]
-    private Task PdfAsync()
+    private async Task PdfAsync()
     {
         // ⚠️ عکسِ ردیف‌ها همین‌جا — روی نخِ رابط — گرفته می‌شود، نه داخلِ
         // سازندهٔ سند: ‎Rows‎ یک ‎ObservableCollection‎ است و خواندنش از نخِ
         // پس‌زمینه، وقتی کاربر هم‌زمان ردیفی می‌افزاید، می‌ترکد.
-        var rows = Rows.Select(r => r.Entity).ToList();
+        var rows = await ReportRowsAsync();
         var input = new SafeReportInput(Shamsi.MonthLabel(Month), rows, DocDates.Line());
-        return Documents.ShowAsync(() => new SafeReport(input, _calc),
+        await Documents.ShowAsync(() => new SafeReport(input, _calc),
                                    "گاوصندوق " + Shamsi.MonthLabel(Month));
     }
 }

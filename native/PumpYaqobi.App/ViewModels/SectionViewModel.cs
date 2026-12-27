@@ -250,6 +250,21 @@ public abstract partial class SectionViewModel : ObservableObject
     /// </summary>
     [ObservableProperty] private bool _isShown;
 
+    // Keep the placeholder in the shell. Create and retain the view only after
+    // the first navigation, so focus and column state survive a return visit.
+    public SectionViewModel? PresentedPage { get; private set; }
+    partial void OnIsShownChanged(bool value)
+    {
+        if (value && PresentedPage is null)
+        {
+            PresentedPage = this;
+            OnPropertyChanged(nameof(PresentedPage));
+        }
+        OnVisibilityChanged(value);
+    }
+
+    protected virtual void OnVisibilityChanged(bool shown) { }
+
     [ObservableProperty] private bool _isActive;
     [ObservableProperty] private bool _isLoaded;
     [ObservableProperty] private bool _isBusy;

@@ -56,22 +56,16 @@ internal static class StartupAudit
         vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(MainViewModel.Phase) && vm.Phase == MainViewModel.AppPhase.Locked && lockAt < 0)
-            { lockAt = sw.ElapsedMilliseconds; warmedAtLock = vm.Warm.Warmed; }
+            { lockAt = sw.ElapsedMilliseconds; warmedAtLock = pages.Count(p => p.PresentedPage != null); }
         };
         var end = DateTime.UtcNow + TimeSpan.FromSeconds(120);
         while (vm.Phase == MainViewModel.AppPhase.Starting && DateTime.UtcNow < end)
         { Dispatcher.UIThread.RunJobs(); win.UpdateLayout(); Thread.Sleep(1); }
-        Console.WriteLine($"{"پرده تا صفحهٔ رمز",-48}{lockAt,6:N0} ms   ({warmedAtLock} صفحه گرم: بخشِ آغازین)");
+        Console.WriteLine($"{"پرده تا صفحهٔ رمز",-48}{lockAt,6:N0} ms   ({warmedAtLock} صفحه پیش از ورود)");
         Marks.Add(("پرده تا صفحهٔ رمز", lockAt));
 
-        Mark("بقیهٔ صفحه‌ها پشتِ صفحهٔ قفل (کاربر رمز می‌زند)", () =>
-        {
-            var t = DateTime.UtcNow + TimeSpan.FromSeconds(120);
-            var target = vm.Warm.PreloadAllPages ? pages.Count : 4;
-            while (DateTime.UtcNow < t && vm.Warm.Warmed < target)
-            { Dispatcher.UIThread.RunJobs(); win.UpdateLayout(); Thread.Sleep(1); }
-            Console.WriteLine($"   ({vm.Warm.Warmed} صفحه گرم)");
-        });
+        if (pages.Any(p => p.PresentedPage != null || p.IsLoaded))
+            throw new Exception("A protected page was prepared before login");
 
         Mark("رمز ⇒ بخشِ آغازین جلوی چشم", () =>
         {

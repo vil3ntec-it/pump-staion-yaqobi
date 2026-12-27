@@ -177,20 +177,15 @@ public class NoPasswordSourceTests
     }
 
     /// <summary>
-    /// ⛔ هر سه راهِ خروجِ <c>WarmUpAsync</c> از یک جا رد می‌شوند
-    /// (<c>LockOrOpenAsync</c>) — وگرنه یکی جا می‌ماند و برنامه گاهی صفحهٔ
-    /// قفلِ بی‌رمز نشان می‌دهد.
+    /// Every exit, even a failed layout pass, must use the same password decision.
     /// </summary>
     [Fact]
-    public void HarSeRahe_WarmUp_AzYekJa_RadMishavand()
+    public void StartupAlwaysUsesLockOrOpen()
     {
         var mv = Read("PumpYaqobi.App", "ViewModels", "MainViewModel.cs");
-        //  ⚠️ **خودِ بدنه** برداشته می‌شود، نه «تا متدِ بعدی»: یک بار مرزِ
-        //  سنجه ‎WarmRestAsync‎ بود و تعریفِ خودِ ‎LockOrOpenAsync‎ بینشان
-        //  نشست، پس سه فراخوان چهار شمرده شد و سنجه سرخِ دروغ داد.
         var warm = Body(mv, "public async Task WarmUpAsync");
-
-        Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(warm, @"LockOrOpenAsync\(\)").Count);
+        Assert.Contains("finally { await LockOrOpenAsync(); }", warm);
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(warm, @"LockOrOpenAsync\(\)").Count);
         Assert.DoesNotContain("Phase = AppPhase.Locked", warm);
 
         Assert.Contains("private async Task LockOrOpenAsync()", mv);

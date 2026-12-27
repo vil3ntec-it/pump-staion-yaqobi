@@ -162,6 +162,12 @@ public sealed partial class RetailSectionViewModel
     protected override RetailRowViewModel Wrap(RetailRow e) => new(e, this);
     protected override long EntityIdOf(RetailRowViewModel r) => r.Entity.Id;
     protected override RetailRow EntityOf(RetailRowViewModel r) => r.Entity;
+    protected override Action CalculateFull(IEnumerable<RetailRow> source)
+    {
+        var result = Calc.Summarize(source);
+        return () => Summary = result;
+    }
+
     protected override void Recalc() => Summary = Calc.Summarize(Rows.Select(r => r.Entity));
 
     /// <summary>ردیفِ «جمله» — همان چهار عددِ بالای صفحه، ته جدول هم.</summary>
@@ -175,11 +181,11 @@ public sealed partial class RetailSectionViewModel
 
     /// <summary>‎pdfChakana(monthKey)‎ — ورقِ چکنهٔ همین ماه.</summary>
     [RelayCommand]
-    private Task PdfAsync()
+    private async Task PdfAsync()
     {
-        var rows = Rows.Select(r => r.Entity).ToList();
+        var rows = await ReportRowsAsync();
         var input = new RetailReportInput(Shamsi.MonthLabel(Month), rows, DocDates.Line());
-        return Documents.ShowAsync(() => new RetailReport(input, Calc),
+        await Documents.ShowAsync(() => new RetailReport(input, Calc),
                                    "چکنه " + Shamsi.MonthLabel(Month));
     }
 }

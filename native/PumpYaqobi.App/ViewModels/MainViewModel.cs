@@ -205,14 +205,7 @@ public sealed partial class MainViewModel : ObservableObject
             Modules.Start("backup-push", AppHost.Current.BackupToServer.Start);
 
             // ══ گذرِ دومِ گرم کردن ═══════════════════════════════════════════
-            // پردهٔ لودینگ **پیش از** این اتفاق افتاده و صفحه‌ها را ساخته و
-            // چیده است (‎WarmUpAsync‎، از سازندهٔ پنجره). آن‌جا اجازه‌ای نبود،
-            // پس مسیرِ داده همین حالا و بی‌صدا یک بار گرم می‌شود.
-            // ⚠️ گذرِ دومِ داده (‎WarmDataAsync‎) دیگر این‌جا صدا زده نمی‌شود:
-            // خواندنِ دادهٔ سی‌ودو بخش پشتِ سرِ هم، درست بعد از رمز، همان «بعد
-            // از رمز هنوز کند است» بود — با پنج سال داده ده ثانیه CPU روی نخِ
-            // رابط. هر بخش سرِ اولین دیدارِ خودش خوانده می‌شود (ده‌ها تا صد
-            // میلی‌ثانیه). خودِ تابع برای سنجش‌ها می‌ماند.
+            // Each section loads only when opened.
         };
 
         Sections = new ObservableCollection<SectionViewModel>(BuildSections(AppHost.Current));
@@ -302,68 +295,13 @@ public sealed partial class MainViewModel : ObservableObject
 
     public Services.WarmUp Warm { get; } = new();
 
-    /// <summary>
-    /// ══ گرم کردنِ پشتِ پرده — بی هیچ ناوبری ═══════════════════════════════
-    ///
-    /// صفحه‌ها در یک قابِ نادیدنیِ پشتِ پرده فقط **چیده** می‌شوند.
-    /// ‎Current‎ و ‎LastSection‎ دست نمی‌خورند و هیچ صفحهٔ محافظت‌شده‌ای پیش از
-    /// احراز هویت جلوی چشم نمی‌آید — چراییِ کامل در <see cref="Services.WarmUp"/>.
-    ///
-    /// ⚠️ پاسِ چیدمان از پنجره می‌آید: ویومدل نباید به درختِ بصری دست بزند،
-    /// ولی بی یک پاسِ واقعی، «گرم شدن» اتفاق نمی‌افتد.
-    /// </summary>
+    // Prepare only the shell. No protected view or ledger is needed before sign in.
     public async Task WarmUpAsync(Action layout)
     {
-        if (Warm.Done) { await LockOrOpenAsync(); return; }
-
-        var all = AllPages;
-        if (Avalonia.Application.Current?.DataTemplates.OfType<ViewLocator>().FirstOrDefault()
-            is not { } locator || all.Count == 0)
-        { await LockOrOpenAsync(); return; }
-
-        // ══ پرده فقط بخشِ آغازین را گرم می‌کند ═════════════════════════════
-        // گزارشِ صاحب ریپو: «برنامه خیلی کند باز می‌شود؛ برنامه‌های دیگر زود
-        // باز می‌شوند.» سنجشِ ‎startup‎: پرده با دیتابیسِ **خالی** چهار ثانیه
-        // بود — بیست‌ونه صفحه پشتِ سرِ هم، پیش از آن‌که کاربر حتی صفحهٔ رمز را
-        // ببیند. حالا زیرِ پرده فقط همان بخشی چیده می‌شود که پس از رمز جلوی
-        // چشم می‌آید؛ بقیه پشتِ صفحهٔ قفل (‎WarmRestAsync‎)، همان چند ثانیه‌ای
-        // که کاربر رمز می‌زند. اگر زودتر وارد شد، هر صفحه سرِ اولین دیدار
-        // خودش ساخته می‌شود — مثلِ هر برنامهٔ دیگری.
-        var first = Sections.FirstOrDefault(x => x.Id == _settings.LastSection) ?? Sections[0];
-        try
-        {
-            await Warm.RunAsync(new[] { first }, locator, layout, p => WarmProgress = p);
-        }
-        finally
-        {
-            // ⚠️ چه گرم شده باشد چه نه، پرده باید برود و نوبتِ رمز برسد.
-            // وگرنه یک خطای گرم کردن، برنامه را روی صفحهٔ لودینگ قفل می‌کرد.
-            await LockOrOpenAsync();
-        }
-
-        // ══ بقیه پشتِ صفحهٔ قفل ═══════════════════════════════════════════
-        // پوسته زیرِ قفل هم «دیده‌شونده» است (‎IsShellVisible‎) ولی صفحهٔ رمز
-        // مات و رویش است. با اولین ‎Ready‎ می‌ایستد.
-        _ = WarmRestAsync(locator, layout);
+        try { await Warm.RunAsync(layout, p => WarmProgress = p); }
+        finally { await LockOrOpenAsync(); }
     }
 
-    /// <summary>
-    /// ══ نصبِ بی‌رمز هیچ صفحهٔ قفلی نمی‌بیند ════════════════════════════════
-    ///
-    /// خواستهٔ صریحِ صاحب ریپو (۱۴۰۵/۰۷/۰۷): «برنامه بدون رمز باشه، چون کسایی
-    /// که تازه به برنامه می‌رسن نباید رمز داشته باشه و خود طرف برای خودش رمز
-    /// خودشو می‌زنه.»
-    ///
-    /// ⛔ <b>این تنها جای تصمیم است.</b> هر سه راهِ خروجِ
-    /// <see cref="WarmUpAsync"/> از همین رد می‌شوند، وگرنه یکی‌شان جا
-    /// می‌ماند و برنامه گاهی صفحهٔ قفلِ بی‌رمز نشان می‌داد.
-    ///
-    /// ⚠️ تصمیم از <see cref="Services.Security.AuthService.HasPassword"/>
-    /// می‌آید، نه از رشتهٔ خالی: هشِ خالی «رمزی نیست» است و
-    /// <c>PasswordHasher.Verify</c> هیچ‌وقت رویش درست نمی‌گوید.
-    /// ⚠️ و پرده تا نشستنِ <c>Phase</c> نمی‌رود: <c>SignedIn</c> خودش
-    /// <c>Ready</c> می‌گذارد، پس صفحهٔ قفل حتی یک فریم هم دیده نمی‌شود.
-    /// </summary>
     private async Task LockOrOpenAsync()
     {
         try
@@ -372,49 +310,6 @@ public sealed partial class MainViewModel : ObservableObject
         }
         catch { /* نشد ⇒ همان صفحهٔ قفل، نه پردهٔ جاویدان */ }
         Phase = AppPhase.Locked;
-    }
-
-    private async Task WarmRestAsync(ViewLocator locator, Action layout)
-    {
-        try
-        {
-            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
-            // These three ledgers have expensive first layouts even with an empty database.
-            // RunAsync skips the first section if it was already prepared under the splash.
-            var pages = Warm.PreloadAllPages ? AllPages : Sections
-                .Where(s => s.Id is "shifts" or "waraq" or "profit").ToList();
-            await Warm.RunAsync(pages, locator, layout, _ => { }, () => Phase == AppPhase.Locked);
-        }
-        catch { /* گرم کردن یک تجمل است */ }
-    }
-
-    /// <summary>
-    /// ══ گذرِ دومِ داده — بی‌صدا، پس از رمز ═══════════════════════════════════
-    ///
-    /// پرده پیش از رمز است، و پیش از ورود هیچ اجازه‌ای نداریم. پس مسیرِ داده
-    /// همان یک بارِ گرانش را این‌جا می‌دهد — بی پرده، چون کاربر همان لحظه
-    /// بخشِ خودش را می‌بیند و این پشتِ سرش می‌گذرد.
-    ///
-    /// ⚠️ و «خوانده‌شده» پس گرفته می‌شود، وگرنه هر بخش تا آخرِ عمرِ برنامه
-    /// روی عکسِ همین لحظه می‌ماند.
-    /// </summary>
-    public async Task WarmDataAsync()
-    {
-        if (Warm.DataDone) return;
-        Warm.MarkDataDone();
-
-        foreach (var sec in AllPages)
-        {
-            if (sec.IsLoaded) continue;                  // بخشِ جلوی چشم، دست نخورد
-            try
-            {
-                await sec.EnsureLoadedAsync();
-                sec.IsLoaded = false;
-            }
-            catch { /* گرم کردن یک تجمل است */ }
-
-            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
-        }
     }
 
     /// <summary>

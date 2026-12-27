@@ -70,7 +70,8 @@ public class StartupWarmTests
     public void WarmingGivesBackTheOneShotLoad()
     {
         var vm = Read("PumpYaqobi.App", "ViewModels", "MainViewModel.cs");
-        Assert.Contains("sec.IsLoaded = false;", vm);
+        Assert.DoesNotContain("sec.EnsureLoadedAsync()", vm);
+        Assert.DoesNotContain("WarmDataAsync()", vm);
         // گذرِ دومِ داده دیگر پس از رمز اجرا نمی‌شود («بعد از رمز هنوز کند است»)
         Assert.DoesNotContain("Dispatcher.UIThread.Post(() => _ = WarmDataAsync()", vm);
     }
@@ -90,12 +91,9 @@ public class StartupWarmTests
                                       .Where(l => !l.TrimStart().StartsWith("//")));
         Assert.DoesNotContain("GoAsync", code);
 
-        // ⚠️ گرم کردن با «دیده‌شو» ی خودِ بخش انجام می‌شود و در جای دائمیِ
-        // نما — نه در قابِ موقت. با قابِ موقت، نما سرِ برداشته شدن از درختِ
-        // بصری جدا می‌شود و ‎DataGrid‎ همهٔ ردیف‌هایش را دور می‌اندازد
-        // (سنجیده شد: ۱٬۴۷۵ ms در برابرِ ۵۳ی دفعه‌های بعد).
-        Assert.Contains("sec.IsShown = true;", code);
-        Assert.Contains("sec.IsShown = false;", code);
+        Assert.DoesNotContain("IsShown =", code);
+        Assert.DoesNotContain("locator.Build(", code);
+        Assert.Contains("Content=\"{Binding PresentedPage}\"", Read("PumpYaqobi.App", "Views", "MainWindow.axaml"));
     }
 
     /// <summary>
@@ -110,14 +108,8 @@ public class StartupWarmTests
         Assert.Contains("enum AppPhase { Starting, Locked, Ready }", vm);
         Assert.Contains("IsStarting => Phase == AppPhase.Starting", vm);
         Assert.Contains("IsLockVisible => Phase == AppPhase.Locked", vm);
-        // ⚠️ پوسته حینِ ‎Starting‎ هم چیده می‌شود — ولی زیرِ پردهٔ **مات**.
-        // نمایی که در درختِ بصری نباشد اصلاً چیده نمی‌شود و گرم کردن فقط
-        // ادایش را درمی‌آورد. روی صفحهٔ قفل اما نیست.
-        // پوسته زیرِ قفل هم هست تا بقیهٔ صفحه‌ها پشتِ صفحهٔ رمز گرم شوند؛
-        // خودِ صفحهٔ رمز مات و روی همه است (WarmAudit).
         Assert.Contains("IsShellVisible => true;", vm);
-        Assert.Contains("WarmRestAsync", vm);
-        Assert.Contains("() => Phase == AppPhase.Locked", vm);
+        Assert.DoesNotContain("WarmRestAsync", vm);
     }
 
     /// <summary>گرم کردن یک بار در عمرِ برنامه — نه با هر ورود و خروج.</summary>
@@ -125,10 +117,8 @@ public class StartupWarmTests
     public void WarmingRunsOnlyOnce()
     {
         var w = Read("PumpYaqobi.App", "Services", "WarmUp.cs");
-        // دو نوبت صدا زده می‌شود (پرده و پشتِ قفل)، پس Done دیگر در را نمی‌بندد؛
-        // صفحهٔ گرم‌شده با _warmed دوباره گرم نمی‌شود.
+        Assert.Contains("if (Done) return;", w);
         Assert.Contains("Done = true;", w);
-        Assert.Contains("if (!_warmed.Add(sec)) continue;", w);
     }
 
     /// <summary>

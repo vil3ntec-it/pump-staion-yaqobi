@@ -255,15 +255,21 @@ public sealed partial class ExchangeSectionViewModel
     protected override long EntityIdOf(ExchangeRowViewModel r) => r.Entity.Id;
     protected override ExchangeRow EntityOf(ExchangeRowViewModel r) => r.Entity;
 
+    protected override Action CalculateFull(IEnumerable<ExchangeRow> source)
+    {
+        var result = Calc.Summarize(source);
+        return () => Summary = result;
+    }
+
     protected override void Recalc() => Summary = Calc.Summarize(Rows.Select(r => r.Entity));
 
     /// <summary>‎printSarrafi()‎ — ورقِ صرافیِ همین ماه.</summary>
     [RelayCommand]
-    private Task PdfAsync()
+    private async Task PdfAsync()
     {
-        var rows = Rows.Select(r => r.Entity).ToList();
+        var rows = await ReportRowsAsync();
         var input = new ExchangeReportInput(Shamsi.MonthLabel(Month), rows, DocDates.Line());
-        return Documents.ShowAsync(() => new ExchangeReport(input, Calc),
+        await Documents.ShowAsync(() => new ExchangeReport(input, Calc),
                                    "صرافی " + Shamsi.MonthLabel(Month));
     }
 }
