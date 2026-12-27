@@ -392,7 +392,9 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
         ReadingCards = true;
         try
         {
-            if (changed) await Task.Delay(45, ct);
+            // One- and two-character terms have no trigram. Coalesce only
+            // those scans, and start a selective lookup without a timer.
+            if (changed && query.Length is 1 or 2) await Task.Delay(45, ct);
             var (cards, page) = await Task.Run(async () =>
             {
                 var slice = await _host.Debtors.PageAsync(_noInvoice, query, cursor, ct);
@@ -414,7 +416,7 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
                 return;
             }
             _large |= page.Next != null;
-            if (_large && _indexing == null) _ = PrepareAsync();
+            if (_large && !changed && cursor == null && _indexing == null) _ = PrepareAsync();
             if (_large && Search.Trim() != query) { await RefreshAsync(); return; }
             _next = page.Next;
             PageNumber = _pages.Count;
