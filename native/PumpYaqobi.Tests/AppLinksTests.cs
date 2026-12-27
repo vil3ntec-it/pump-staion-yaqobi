@@ -458,13 +458,12 @@ public class AppLinksTests
         var xaml = Read("PumpYaqobi.App", "Views", "Sections", "AccountSectionView.axaml");
         var palette = new[]
         {
-            "#070b1e", "#14225c", "#2d1b69", "#3f8cff", "#6c5ce7", "#a855f7",
+            "#16365B", "#102849", "#0C1931", "#3178EB", "#195DE2", "#144DBF",
         };
         foreach (var hex in palette) Assert.Contains(hex, xaml);
         Assert.Contains("<LinearGradientBrush x:Key=\"Login.Grad\"", xaml);
 
-        //  کارتِ شیشه‌ای با گوشهٔ ۳۰ و سایهٔ عمیق
-        Assert.Contains("CornerRadius=\"30\"", xaml);
+        Assert.Matches("Name=\"LoginCard\"[^>]*CornerRadius=\"15\"", xaml);
         Assert.DoesNotContain("0 40 90 0 #66050a24", xaml);
 
         //  ⛔ و هیچ‌کدام در **صفحهٔ پروفایل** نیست: آن‌جا تمِ خودِ برنامه است
@@ -537,7 +536,8 @@ public class AppLinksTests
 
         //  ۳) ⛔ ظاهرِ تازه: آسمانِ شب و کارتِ شیشه‌ای، نه کارتِ سفیدِ دوپنلی
         Assert.Contains("{StaticResource Login.Sky}", login);
-        Assert.Contains("{StaticResource Login.Grad}", login);
+        Assert.Contains("{StaticResource Login.Grad}", xaml);
+        Assert.Contains("Classes=\"go", login);
 
         //  برچسبِ بالای هر کادرِ گامِ حساب — این یکی از ریمیکِ قبلی ماند
         foreach (var label in new[] { "نامِ شما", "ایمیل", "رمز", "تکرارِ رمز" })
