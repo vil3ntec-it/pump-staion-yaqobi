@@ -1,0 +1,53 @@
+name: FuelBase desktop gallery
+on:
+  push:
+    branches: ['codex/temporary-fuelbase-gallery-1228']
+permissions:
+  contents: read
+jobs:
+  gallery:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Capture individual windows with synthetic ledgers
+        working-directory: native
+        shell: pwsh
+        run: |
+          dotnet build PumpYaqobi.UiTests -c Release -p:NuGetAudit=false
+          if ($LASTEXITCODE) { throw 'Build failed' }
+          $ui = "PumpYaqobi.UiTests/bin/Release/net8.0/PumpYaqobi.UiTests.dll"
+          $out = Join-Path $env:RUNNER_TEMP 'FuelBase'
+          $null = New-Item -Path $out -ItemType Directory
+          dotnet $ui $out
+          if ($LASTEXITCODE) { throw 'Desktop check failed' }
+          foreach ($mode in 'invshot','printshot','startshot','cellshot','marketing') {
+            dotnet $ui $mode $out
+            if ($LASTEXITCODE) { throw $mode }
+          }
+          dotnet $ui loginart
+          if ($LASTEXITCODE) { throw 'loginart' }
+          $album = Join-Path $env:RUNNER_TEMP 'photos'
+          $null = New-Item -Path $album -ItemType Directory
+          foreach ($name in 'code','registration') {
+            Copy-Item (Join-Path ([IO.Path]::GetTempPath()) "pump-yaqobi-$name.png") $album
+          }
+          Get-ChildItem $out -File -Filter '*.png' | Where-Object { $_.BaseName -notmatch '^(theme-(blue|gold-4up)|38-priceloss|tank-buy$|tank-buy-p3|start-2-lock)' } | Copy-Item -Destination $album
+          foreach ($name in '01-dashboard','17-settings','archive-open','36-sub-sync','20b-account-profile','33-sub-backups','history-chakana','pump-yaqobi-code') {
+            if (!(Test-Path "$album/$name.png")) { throw $name }
+          }
+          $n = (Get-ChildItem $album -Filter '*.png').Count
+          Write-Host "PNG count $n"
+          if ($n -lt 120) { throw 'Incomplete gallery' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FuelBase-Photos
+          path: ${{ runner.temp }}/photos/*.png
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0

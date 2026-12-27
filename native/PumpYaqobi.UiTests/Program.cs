@@ -420,7 +420,7 @@ internal static class Program
             foreach (var sub in parent.SubSections)
             {
                 Wait(win, vm.GoAsync(parent));
-                parent.OpenSub = sub;
+                parent.ShowSub(sub); Wait(win, vm.LastSubOpen ?? Task.CompletedTask);
                 Pump(win);
                 Dispatcher.UIThread.RunJobs();
                 Pump(win);
@@ -479,7 +479,14 @@ internal static class Program
                 PumpYaqobi.App.Services.Dialogs.ConfirmHook = null;
                 Wait(win, cur.ToggleArchivesCommand.ExecuteAsync(null));
                 Pump(win); Dispatcher.UIThread.RunJobs(); Pump(win);
-                Shot(win, Path.Combine(outDir, "20b-debt-archive.png"));
+                Shot(win, Path.Combine(outDir,"20b-debt-archive.png"));
+                if (debt.Overlay is PumpYaqobi.App.ViewModels.Sections.DebtArchivePageViewModel arch) {
+                    arch.Archives.First().IsOpen = true;
+                    Shot(win, Path.Combine(outDir, "archive-open.png"));
+                }
+                Wait(win,debt.CloseOverlayAsync());
+                Wait(win,cur.OpenHawalasCommand.ExecuteAsync(null));
+                Shot(win,Path.Combine(outDir,"hawala.png"));
                 Wait(win, debt.CloseOverlayAsync());
                 Pump(win);
             }
@@ -572,6 +579,20 @@ internal static class Program
             Shot(win, Path.Combine(outDir, "24-amanat-account.png"));
         }
 
+        if(vm.Sections.OfType<PumpYaqobi.App.ViewModels.Sections.StorageSectionViewModel>().FirstOrDefault() is {} tank) {
+            Wait(win, vm.GoAsync(tank)); Pump(win);
+            tank.OpenBuyCommand.Execute(null); Pump(win);
+            Shot(win,Path.Combine(outDir,"tank-buy.png"));tank.CancelBuyCommand.Execute(null);
+            tank.OpenDipCommand.Execute(null); Pump(win);
+            Shot(win,Path.Combine(outDir,"tank-dip.png"));tank.CloseDipCommand.Execute(null);
+        }
+        if(vm.Sections.OfType<PumpYaqobi.App.ViewModels.Sections.HistorySectionViewModel>().FirstOrDefault() is {} h) {
+            Wait(win, vm.GoAsync(h)); Pump(win);
+            foreach(var (key,title) in PumpYaqobi.Services.Data.HistoryService.Kinds) {
+                Wait(win,h.OpenAsync(key));Pump(win);
+                Shot(win,Path.Combine(outDir,"history-"+key+".png"));Wait(win,h.BackCommand.ExecuteAsync(null));
+            }
+        }
         var failures = CheckShortcuts(win, vm);
 
         if (Environment.GetEnvironmentVariable("PUMP_PROBE") == "1"
@@ -726,9 +747,27 @@ internal static class Program
 
     private static void Shot(Window w, string path)
     {
-        using var frame = w.CaptureRenderedFrame();
+        for (int l=0;l<5;l++){ Pump(w); Thread.Sleep(42); }
+        PumpYaqobi.App.Services.AppHost.Current.Toasts.Visible=false; Pump(w);
+        using(var advance=w.CaptureRenderedFrame()){}
+        Pump(w);Thread.Sleep(35);Pump(w);
+        var page=w.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault(v=>v.Name=="PageScroll" && v.IsEffectivelyVisible);
+        if(page!=null){page.Offset=new Vector(0,0);Pump(w);}
+        using(var repaint=w.CaptureRenderedFrame()){} Pump(w);using var frame = w.CaptureRenderedFrame();
         if (frame is null) { Console.WriteLine("  ✖ عکس گرفته نشد: " + path); return; }
         frame.Save(path);
+        if(page!=null && page.Viewport.Height > 100 && !path.Contains("theme-") && !path.Contains("history-")){
+            var more=page.Extent.Height-page.Viewport.Height;
+            var count=Math.Min(6,(int)Math.Ceiling(more/(page.Viewport.Height*0.9)));
+            if(more>8 && count>0){
+                for(int ix=1;ix<=count;ix++){
+                    page.Offset=new Vector(0,more*ix/count);Pump(w);
+                    using(var repaint=w.CaptureRenderedFrame()){} Pump(w);using var pic=w.CaptureRenderedFrame();
+                    pic?.Save(path.Replace(".png","-p"+(ix+1)+".png"));
+                }
+                page.Offset=new Vector(0,0);Pump(w);
+            }
+        }
         Console.WriteLine("  ✔ " + Path.GetFileName(path));
     }
 
