@@ -593,6 +593,7 @@ internal static class Program
                 Shot(win,Path.Combine(outDir,"history-"+key+".png"));Wait(win,h.BackCommand.ExecuteAsync(null));
             }
         }
+        if (Environment.GetEnvironmentVariable("FUELBASE_GALLERY_ONLY") == "1") return 0;
         var failures = CheckShortcuts(win, vm);
 
         if (Environment.GetEnvironmentVariable("PUMP_PROBE") == "1"

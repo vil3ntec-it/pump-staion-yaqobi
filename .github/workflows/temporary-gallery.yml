@@ -24,6 +24,7 @@ jobs:
           $ui = "PumpYaqobi.UiTests/bin/Release/net8.0/PumpYaqobi.UiTests.dll"
           $out = Join-Path $env:RUNNER_TEMP 'FuelBase'
           $null = New-Item -Path $out -ItemType Directory
+          $env:FUELBASE_GALLERY_ONLY = "1"
           dotnet $ui $out
           if ($LASTEXITCODE) { throw 'Desktop check failed' }
           foreach ($mode in 'invshot','printshot','startshot','cellshot','marketing') {
