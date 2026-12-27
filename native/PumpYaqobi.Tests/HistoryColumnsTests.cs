@@ -162,6 +162,6 @@ public class HistoryColumnsTests : IDisposable
         Assert.Contains("HeaderFollows = false", Read("PumpYaqobi.App", "Views", "Sections", "HistorySectionView.axaml.cs"));
         //  ⛔ نوارِ پنهان جایی را کور نمی‌کند (همان نوارِ سفیدِ بالای سرستون)
         var g = Read("PumpYaqobi.App", "Controls", "ExcelGrid.cs");
-        Assert.Contains("private static double Blind(Control bar) => bar.IsVisible ? bar.Bounds.Height : 0;", g);
+        Assert.Contains("bar.IsVisible && !bar.Classes.Contains(\"rail\") ? bar.Bounds.Height : 0;", g);
     }
 }

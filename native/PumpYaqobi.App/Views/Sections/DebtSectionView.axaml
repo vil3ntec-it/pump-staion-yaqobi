@@ -114,9 +114,15 @@
                                Foreground="{Binding MeterBrushKey, Converter={x:Static th:ResourceKeyToBrushConverter.Instance}}" />
 
                   <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" Margin="10,9,10,0">
-                    <Button Grid.Column="0" Classes="card-x" Content="✕"
-                            Command="{Binding Owner.DeleteDebtorCommand}"
-                            CommandParameter="{Binding}" />
+                    <Button Grid.Column="0" Classes="card-x" Content="⋯" ToolTip.Tip="مدیریت قرض‌دار"
+                            AutomationProperties.Name="مدیریت قرض‌دار" Foreground="{DynamicResource Pump.Label}">
+                      <Button.Flyout>
+                        <MenuFlyout>
+                          <MenuItem Header="حذف قرض‌دار" Foreground="{DynamicResource Pump.Ink.Danger}"
+                                    Command="{Binding Owner.DeleteDebtorCommand}" CommandParameter="{Binding}" />
+                        </MenuFlyout>
+                      </Button.Flyout>
+                    </Button>
                     <TextBlock Grid.Column="2" Text="{Binding MeterText}" FontSize="13" FontWeight="Bold"
                                VerticalAlignment="Center"
                                Foreground="{Binding MeterBrushKey, Converter={x:Static th:ResourceKeyToBrushConverter.Instance}, ConverterParameter=ink}" />

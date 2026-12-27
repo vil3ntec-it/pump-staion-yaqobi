@@ -4,7 +4,7 @@
              x:Class="PumpYaqobi.App.Views.LockView"
              x:DataType="vm:LockViewModel">
   <Border Background="{DynamicResource Pump.AppBg}">
-    <Border Classes="panel" MaxWidth="396" Margin="18" CornerRadius="16" Padding="28,24" VerticalAlignment="Center" HorizontalAlignment="Center">
+    <Border Classes="panel" MaxWidth="396" Margin="18" CornerRadius="15" BoxShadow="0 4 16 0 #110E2141" Padding="26,22" VerticalAlignment="Center" HorizontalAlignment="Center">
       <StackPanel Spacing="14">
         <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
           <Path Data="{StaticResource Icon.lock}" StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource Pump.Accent}"

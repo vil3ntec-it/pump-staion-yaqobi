@@ -94,7 +94,8 @@ public partial class StorageSectionView : UserControl
                  ?? this.GetVisualAncestors().OfType<ScrollViewer>().LastOrDefault();
         var nav = TopLevel.GetTopLevel(this)?.GetVisualDescendants().OfType<Border>()
                           .FirstOrDefault(b => b.Name == "NavBar");
-        var navH = nav is { IsVisible: true } ? nav.Bounds.Height : 0;
+        // تنها منوی افقی روی محتوای صفحه می‌افتد.
+        var navH = nav is { IsVisible: true } && !nav.Classes.Contains("rail") ? nav.Bounds.Height : 0;
         const double gap = 12;
         if (sv is not null && sv.Viewport.Height > 0)
             card.MaxHeight = Math.Max(320, Math.Min(760, sv.Viewport.Height - navH - gap * 2));

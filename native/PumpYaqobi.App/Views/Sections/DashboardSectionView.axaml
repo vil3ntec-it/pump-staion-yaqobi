@@ -134,7 +134,7 @@
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
             <!-- ⛔ نوارِ چهار عددِ بالای پنجره: روشن/خاموش (۱۴۰۵/۰۷/۱۶ — ‎BannerPref‎).
                  فقط دیدن؛ هیچ عددی عوض نمی‌شود. -->
-            <CheckBox IsChecked="{Binding ShowBanner}" VerticalAlignment="Center" FontSize="12.5"
+            <CheckBox IsVisible="False" IsChecked="{Binding ShowBanner}" VerticalAlignment="Center" FontSize="12.5"
                       Content="نوارِ عددهای بالا"
                       ToolTip.Tip="قرضِ کل، مفاد و مصارفِ امروز و الباقیِ شرکت‌ها بالای پنجره نشان داده شود یا نه" />
             <!-- ⛔ سربرگِ بالا (پروفایل، پشتیبانی، تم، ساعت…): روشن/خاموش (۱۴۰۵/۰۷/۱۹ — ‎HeaderPref‎). -->
@@ -228,13 +228,13 @@
             <Button Classes="card-shell" Margin="0,0,12,0"
                     Command="{Binding $parent[ItemsControl].((vm:DashboardSectionViewModel)DataContext).GoCommand}"
                     CommandParameter="{Binding GoSection}">
-              <Border Classes="card" Padding="16,14" MinHeight="120">
+              <Border Classes="card" Padding="14,12" MinHeight="120">
                 <Grid RowDefinitions="Auto,*,Auto" ColumnDefinitions="*,Auto">
                   <!-- عنوان، و نشانِ گردِ رنگیِ کارت با آیکونِ بخشش -->
                   <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Title}" Classes="label" FontSize="13"
-                             VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                  <Panel Grid.Row="0" Grid.Column="1" Width="32" Height="32">
-                    <Border CornerRadius="8" Opacity="0.055"
+                             VerticalAlignment="Center" TextWrapping="Wrap" />
+                  <Panel Grid.Row="0" Grid.Column="1" Width="36" Height="36">
+                    <Border CornerRadius="11" Opacity="0.10"
                             Background="{Binding ColorKey, Converter={x:Static th:ResourceKeyToBrushConverter.Instance}}" />
                     <Path Data="{Binding GoSection, Converter={x:Static th:IconLookupConverter.Instance}}"
                           Stroke="{DynamicResource Pump.IconFg}"
@@ -242,13 +242,13 @@
                           Width="20" Height="20" Stretch="Uniform" />
                   </Panel>
                   <!-- عددِ درشت -->
-                  <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Value}" FontWeight="Bold" FontSize="23"
+                  <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Value}" FontWeight="Bold" FontSize="24"
                              Margin="0,6,0,0" TextWrapping="Wrap"
                              Foreground="{Binding ColorKey, Converter={x:Static th:ResourceKeyToBrushConverter.Instance}, ConverterParameter=ink}" />
                   <!-- تغییر نسبت به دورهٔ پیش، و زیرنویس -->
                   <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Spacing="4" Margin="0,8,0,0">
                     <Panel HorizontalAlignment="Left" IsVisible="{Binding Delta, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                      <Border CornerRadius="5" Opacity="0.055"
+                      <Border CornerRadius="5" Opacity="0.1"
                               Background="{Binding DeltaColorKey, Converter={x:Static th:ResourceKeyToBrushConverter.Instance}}" />
                       <TextBlock Text="{Binding Delta}" FontSize="11.5" FontWeight="SemiBold" Margin="8,3"
                                  TextWrapping="Wrap"

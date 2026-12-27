@@ -104,22 +104,22 @@ public sealed record PumpTheme(
     // Preserve the persisted theme IDs when switching palettes.
     public static readonly PumpTheme Blue = new(
         "blue", "روشن", false,
-        C("#d6e0ee"), C("#ffffff"), C("#ffffff"), C("#b9d3f5"),
-        C("#0b1f3a"), C("#4f5e72"), C("#1e3a8a"), C("#3b82f6"), C("#ffffff"),
-        C("#1e3a8a"), C("#b9d3f5"),
-        C("#e0f2fe"), C("#1e3a8a"),
+        C("#D3DDEB"), C("#ffffff"), C("#ffffff"), C("#C2D4E9"),
+        C("#0E2141"), C("#4B607D"), C("#173968"), C("#195DE2"), C("#ffffff"),
+        C("#0E2141"), C("#D8E2EF"),
+        C("#E8F0FD"), C("#14366B"),
         new[] { C("#ffffff"), C("#ffffff"), C("#ffffff") },
         new[] { C("#fbfdff"), C("#ffffff"), C("#fbfdff") },
         new[] { C("#ffffff"), C("#ffffff"), C("#ffffff") },
-        new[] { C("#ffffff"), C("#ffffff"), C("#fdfeff"), C("#fafcff") },
-        new[] { C("#60a5fa"), C("#3b82f6"), C("#2563eb") },
-        Section: C("#e8eff9"),
-        Input: C("#e4ecf8"),
-        NavActiveBg: new[] { C("#e0f2fe"), C("#dbeafe"), C("#e0f2fe") },
-        NavActiveFg: C("#1e3a8a"),
-        CardShadow: "0 0 0 1 #2660A5FA, 0 1 2 0 #140B1F3A, 0 4 12 0 #121E3A8A",
-        CardShadowHover: "0 0 0 1 #5560A5FA, 0 0 6 0 #3360A5FA, 0 6 16 0 #1A1E3A8A",
-        SectionShadow: "0 0 0 1 #2660A5FA, 0 0 0 3 #0C60A5FA, 0 3 0 0 #101E3A8A");
+        new[] { C("#F1F5FB"), C("#F1F5FB"), C("#F1F5FB"), C("#F1F5FB") },
+        new[] { C("#2568EF"), C("#195DE2"), C("#1554D2") },
+        Section: C("#E6EEFA"),
+        Input: C("#E8EFFA"),
+        NavActiveBg: new[] { C("#246AF3"), C("#195DE2"), C("#1554D2") },
+        NavActiveFg: C("#ffffff"),
+        CardShadow: "0 1 3 0 #100E2141",
+        CardShadowHover: "0 2 6 0 #190E2141",
+        SectionShadow: "0 1 0 0 #0C0E2141");
 
     /// <summary>
     /// «مشکی و زرد» — دارک مود. هویتش همان است که صاحب ریپو با عکسِ مرجع
@@ -152,22 +152,22 @@ public sealed record PumpTheme(
     /// </summary>
     public static readonly PumpTheme Gold = new(
         "gold", "تیره", true,
-        C("#08080c"), C("#212430"), C("#252937"), C("#4a5163"),
+        C("#08121F"), C("#14243A"), C("#14243A"), C("#38506C"),
         C("#f4f6fb"), C("#b6bccd"), C("#ffdf7a"), C("#ffd700"), C("#0b0b0f"),
         C("#fff3c4"), C("#4a5163"),
-        C("#2c3040"), C("#ffd700"),
-        new[] { C("#1a1d28"), C("#13151d"), C("#1a1d28") },
-        new[] { C("#15171f"), C("#1b1e28"), C("#15171f") },
-        new[] { C("#13151d"), C("#191c25"), C("#13151d") },
-        new[] { C("#101219"), C("#08080c"), C("#06060a"), C("#050508") },
+        C("#203753"), C("#ffdf7a"),
+        new[] { C("#14243A"), C("#14243A"), C("#14243A") },
+        new[] { C("#112038"), C("#112038"), C("#112038") },
+        new[] { C("#112038"), C("#112038"), C("#112038") },
+        new[] { C("#08121F"), C("#08121F"), C("#08121F"), C("#08121F") },
         new[] { C("#ffe14d"), C("#ffd700"), C("#e6c800") },
-        Section: C("#15161d"),
-        Input: C("#171a24"),
+        Section: C("#0F1E32"),
+        Input: C("#0B182A"),
         // ⚠️ نورِ لبه کم‌تر از پیش — گزارشِ صاحب ریپو: «رنگِ زردش خیلی پرنور است،
         //  نورِ کادرها را می‌گویم، دکمه‌ها نه.» خطِ لبه ‎#38‎ و هاله ‎#1C‎ به‌جای ‎#55‎ و ‎#33‎.
-        CardShadow: "inset 0 1 0 0 #12FFF3C4, 0 0 0 1 #40E6C800, 0 0 7 0 #1CFFD700, 0 6 16 0 #90000000",
-        CardShadowHover: "inset 0 1 0 0 #18FFF3C4, 0 0 0 1 #55E6C800, 0 0 10 1 #2EFFD700, 0 8 20 0 #A0000000",
-        SectionShadow: "0 0 0 1 #38E6C800, 0 0 0 3 #0CFFD700, 0 4 0 0 #80000000");
+        CardShadow: "0 1 3 0 #33000000",
+        CardShadowHover: "0 2 6 0 #44000000",
+        SectionShadow: "0 1 0 0 #26000000");
 
     public static readonly PumpTheme[] All = { Blue, Gold };
 

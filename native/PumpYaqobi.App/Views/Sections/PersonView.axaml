@@ -9,13 +9,6 @@
   <c:SectionPage Header="{Binding Name}" SubHeader="{Binding Phone}">
 
     <c:SectionPage.Toolbar>
-      <!-- ══ همان دکمه‌های سربرگِ ‎.pm-head-btns‎ی سایت، به همان ترتیب ═══════
-           سایت (خطِ ۲۱۲۹۳ به بعدِ index.html):
-             → قبلی │ بعدی ← │ 🔁 پول │ 📄 PDF │ ⋯ بیشتر │ ✕
-           «🔁 پول / 🔁 تیل» دکمه است، نه تیک‌مارک. گزارشِ صاحب ریپو: «واحد پول و
-           تیل چرا شبیهِ کادرِ آن بالا بغلِ پی‌دی‌اف نیست؟ که این مدل تیک‌مارکی
-           درست کردی چرا؟» — پس چک‌باکسِ «واحدِ پول» از پایین برداشته شد و
-           همان‌جایی نشست که در سایت است. -->
       <!-- ⚠️ ‎WrapPanel‎ است نه ‎StackPanel‎ی افقی: با افزوده شدنِ «تغییر اسم» و
            «حذفِ این حساب»، نوار از پنجرهٔ ۱۰۰۰ پیکسلی بیرون زد و «بازگشت به
            فهرست» افتاد بیرونِ لبهٔ چپ (سنجشِ ‎UiTests person‎ گرفتش:
@@ -27,23 +20,25 @@
             <Setter Property="Margin" Value="0,0,8,6" />
           </Style>
         </WrapPanel.Styles>
-        <Button Classes="ghost" Content="قبلی" Command="{Binding PrevPersonCommand}" />
-        <Button Classes="ghost" Content="بعدی ←" Command="{Binding NextPersonCommand}" />
-        <!-- ══ واحدِ پول ⇄ واحدِ تیل — دو دکمه، مثلِ سایت ════════════════════
-             پیش از این یک دکمه بود که نوشته‌اش عوض می‌شد، پس همیشه نامِ دفترِ
-             **دیگر** را نشان می‌داد و معلوم نبود الان کدام باز است. -->
-        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-          <Button Classes="seg" Content="واحد پول"
-                  Command="{Binding Current.SetUnitCommand}" CommandParameter="money"
-                  ToolTip.Tip="دفترِ پول — از دفترِ تیل کاملاً جداست">
-            <Classes.active><Binding Path="Current.IsMoney" /></Classes.active>
-          </Button>
-          <Button Classes="seg" Content="واحد تیل"
-                  Command="{Binding Current.SetUnitCommand}" CommandParameter="fuel"
-                  ToolTip.Tip="دفترِ تیل — از دفترِ پول کاملاً جداست">
-            <Classes.active><Binding Path="Current.IsFuelUnit" /></Classes.active>
-          </Button>
-        </StackPanel>
+        <!-- این دو فرمانِ قبلی در مدل می‌مانند. در نوار و ترتیب فوکوس نمایش داده نمی‌شوند. -->
+        <Button IsVisible="False" Content="قبلی" Command="{Binding PrevPersonCommand}" />
+        <Button IsVisible="False" Content="بعدی ←" Command="{Binding NextPersonCommand}" />
+        <!-- یک جای ثابت، عنوان دفترِ باز و مقصدِ حرکت بعدی. -->
+        <Button Classes="accent unit" Name="UnitSwitch" Classes.money="{Binding Current.IsMoney}"
+                Command="{Binding Current.SetUnitCommand}" MinWidth="124">
+          <Button.Styles>
+            <Style Selector="Button.unit">
+              <Setter Property="Content" Value="واحد تیل  ⇄" />
+              <Setter Property="CommandParameter" Value="money" />
+              <Setter Property="ToolTip.Tip" Value="تغییر به واحد پول" />
+            </Style>
+            <Style Selector="Button.unit.money">
+              <Setter Property="Content" Value="واحد پول  ⇄" />
+              <Setter Property="CommandParameter" Value="fuel" />
+              <Setter Property="ToolTip.Tip" Value="تغییر به واحد تیل" />
+            </Style>
+          </Button.Styles>
+        </Button>
         <Button Classes="ghost info" Content="PDF" Command="{Binding PdfCommand}" />
         <Button Classes="ghost" Content="📁 پرونده" Command="{Binding DossierCommand}"
                 ToolTip.Tip="پروندهٔ همین حساب: الباقی، میانگینِ رسید و تاریخچهٔ ماه‌به‌ماه (PDF)" />
@@ -51,20 +46,19 @@
              نبود: نه کیو‌آری ساخته می‌شد و نه دیده می‌شد. -->
         <Button Classes="ghost" Content="کیو‌آر" Command="{Binding ShowQrCommand}"
                 ToolTip.Tip="کیو‌آرِ همین حسابی که باز است" />
-        <!-- ══ دو دکمهٔ خطرناک، دور از بقیه ═══════════════════════════════
-             گزارشِ صاحب ریپو: «حذف حساب و تغییر اسم را باید بالای بالا
-             بگذاری، جای پی‌دی‌اف و غیره؛ ولی این دو تا را کنجِ سمتِ راست
-             بگذاری که دستم اشتباهی جای پی‌دی‌اف این را نزنم.»
-
-             پس از نوارِ حساب آمدند بالا، ولی با یک فاصلهٔ آشکار و یک خطِ
-             جداکننده از دکمه‌های همیشگی — تا دستِ کسی سُر نخورد رویشان. -->
+        <!-- حذف از نوار کارهای روزانه دور بماند. -->
         <Border Width="1" Background="{DynamicResource Pump.GridLine}"
                 Margin="14,4" VerticalAlignment="Stretch" />
         <Button Classes="ghost" Content="تغییر اسم"
                 Command="{Binding RenamePersonCommand}" />
-        <Button Classes="ghost danger" Content="حذفِ این حساب"
-                Command="{Binding DeleteSubAccountCommand}"
-                CommandParameter="{Binding Current}" />
+        <Button Classes="ghost" Name="AccountActions" Content="مدیریت حساب  ⋯">
+          <Button.Flyout>
+            <MenuFlyout>
+              <MenuItem Header="حذفِ این حساب" Foreground="{DynamicResource Pump.Ink.Danger}"
+                        Command="{Binding DeleteSubAccountCommand}" CommandParameter="{Binding Current}" />
+            </MenuFlyout>
+          </Button.Flyout>
+        </Button>
 
         <Button Classes="accent" Content="بازگشت به فهرست"
                 Command="{Binding BackCommand}" />
