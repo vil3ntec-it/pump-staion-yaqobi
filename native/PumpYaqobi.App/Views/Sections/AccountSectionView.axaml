@@ -246,7 +246,8 @@
          هر برنامهٔ دیگری دیده. ⚠️ `MaxLength` عمداً بلندتر از یک است تا
          چسباندنِ شش رقم در یک خانه هم کار کند؛ خودِ ویومدل پخششان می‌کند. -->
     <Style Selector="Border.loginpage TextBox.codebox">
-      <Setter Property="Width" Value="48" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Margin" Value="4,0" />
       <Setter Property="Height" Value="56" />
       <Setter Property="MaxLength" Value="12" />
       <Setter Property="FontSize" Value="24" />
@@ -274,7 +275,7 @@
               Background="{StaticResource Login.Sky}"
               IsVisible="{Binding ShowLoginPage}">
         <Panel>
-          <ScrollViewer HorizontalScrollBarVisibility="Disabled" Padding="18,20"
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled" Padding="0,20" Margin="18,0"
                         HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center">
             <StackPanel MaxWidth="432" HorizontalAlignment="Stretch" VerticalAlignment="Center">
               <StackPanel Spacing="7" Margin="0,0,0,16">
@@ -284,7 +285,7 @@
                 <TextBlock Text="{Binding PumpName}" Foreground="#dbe7ff" FontSize="15" FontWeight="SemiBold"
                            TextAlignment="Center" TextWrapping="Wrap" />
               </StackPanel>
-              <Border Background="#F7FBFFFF" BorderBrush="#dbe5f7" BorderThickness="1" CornerRadius="18" Padding="24,22">
+              <Border Name="LoginCard" Background="#F7FBFFFF" BorderBrush="#dbe5f7" BorderThickness="1" CornerRadius="18" Padding="24,22">
                 <StackPanel>
                   <!-- ══════════ گامِ ۱: حساب ══════════ -->
                   <StackPanel Spacing="0" IsVisible="{Binding StepAccount}">
@@ -521,8 +522,8 @@
                          روی `CodeBoxesViewModel` دنبالِ `IsCodeLogin`
                          می‌گشت — که آن‌جا وجود ندارد. -->
                     <Panel IsVisible="{Binding IsCodeLogin}">
-                      <StackPanel Name="CodeBoxRow" Orientation="Horizontal" Spacing="8"
-                                  HorizontalAlignment="Center"
+                      <UniformGrid Name="CodeBoxRow" Rows="1" Columns="6" MaxWidth="336"
+                                  HorizontalAlignment="Stretch"
                                   FlowDirection="LeftToRight"
                                   DataContext="{Binding CodeBoxes}"
                                   x:DataType="vmr:CodeBoxesViewModel">
@@ -532,13 +533,13 @@
                         <TextBox Name="Code3" Classes="codebox" Text="{Binding B4, Mode=OneWay}" />
                         <TextBox Name="Code4" Classes="codebox" Text="{Binding B5, Mode=OneWay}" />
                         <TextBox Name="Code5" Classes="codebox" Text="{Binding B6, Mode=OneWay}" />
-                      </StackPanel>
+                      </UniformGrid>
                     </Panel>
 
                     <!-- ایمیلِ پوشانده و حالِ تحویل — هر دو از خودِ سرور -->
                     <TextBlock Classes="dim" FontSize="12" HorizontalAlignment="Center" Margin="0,12,0,0"
                                IsVisible="{Binding IsCodeLogin}" Text="{Binding CodeMasked}"
-                               FlowDirection="LeftToRight" />
+                               TextWrapping="Wrap" TextAlignment="Center" FlowDirection="LeftToRight" />
                     <TextBlock Classes="dim" FontSize="12" HorizontalAlignment="Center"
                                TextWrapping="Wrap" TextAlignment="Center" IsVisible="{Binding IsCodeLogin}"
                                Text="{Binding CodeDelivery}" />
@@ -557,19 +558,18 @@
                     <Button Classes="go" Content="تایید و ساختنِ حساب" Margin="0,18,0,0"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                             Command="{Binding VerifyEmailCommand}" IsEnabled="{Binding !Busy}" />
-                    <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center"
-                                Margin="0,10,0,0">
+                    <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10,0,0">
                       <!-- ⚠️ شمارشِ معکوسِ شصت ثانیه — عددش از خودِ سرور
                            می‌آید (`resend_after`)، نه از حدسِ ما. -->
                       <Button Classes="link" Content="کد نرسید؟ دوباره بفرست"
                               Command="{Binding ResendEmailCodeCommand}"
                               IsEnabled="{Binding CanResendCode}" />
-                      <TextBlock Classes="dim" FontSize="12" VerticalAlignment="Center"
+                      <TextBlock Classes="dim" FontSize="12" VerticalAlignment="Center" Margin="10,0"
                                  IsVisible="{Binding !CanResendCode}"
                                  Text="{Binding CodeSeconds, StringFormat='{}{0} ثانیه'}" />
                       <Button Classes="link" Content="‹ برگشت به حساب"
                               Command="{Binding BackToAccountCommand}" IsEnabled="{Binding !Busy}" />
-                    </StackPanel>
+                    </WrapPanel>
                   </StackPanel>
 
                   <!-- ══════════ گامِ ۳: پمپ ══════════ -->
