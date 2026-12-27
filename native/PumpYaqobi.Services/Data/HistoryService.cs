@@ -272,13 +272,35 @@ public sealed class HistoryService
                 { r.DateShamsi, r.DateKey, r.ByMoney, r.Bardagi, r.Liters, r.Rasid, r.Name });
         int count = 0, latest = 0;
         string date = "";
-        await foreach (var r in rows.AsAsyncEnumerable().WithCancellation(ct))
+        // Keep EF's soft-delete filter and SQLite's decimal reader. Most sales
+        // qualify on liters alone. Avoid decoding every name, date and amount.
+        await using var command = rows.CreateDbCommand();
+        await db.Database.OpenConnectionAsync(ct);
+        try
         {
-            if (r.Liters == 0m && r.Rasid == 0m && (!r.ByMoney || r.Bardagi == 0m)
-                && string.IsNullOrWhiteSpace(r.Name)) continue;
-            if (count == 0 || r.DateKey > latest) { latest = r.DateKey; date = r.DateShamsi ?? ""; }
-            count++;
+            await using var data = await command.ExecuteReaderAsync(ct);
+            var liters = data.GetOrdinal(nameof(RetailRow.Liters));
+            var received = data.GetOrdinal(nameof(RetailRow.Rasid));
+            var byMoney = data.GetOrdinal(nameof(RetailRow.ByMoney));
+            var amount = data.GetOrdinal(nameof(RetailRow.Bardagi));
+            var day = data.GetOrdinal(nameof(RetailRow.DateKey));
+            var text = data.GetOrdinal(nameof(RetailRow.DateShamsi));
+            var name = key == "debt" ? -1 : data.GetOrdinal(nameof(RetailRow.Name));
+            while (await data.ReadAsync(ct))
+            {
+                if (data.GetDecimal(liters) == 0m && data.GetDecimal(received) == 0m
+                    && (!data.GetBoolean(byMoney) || data.GetDecimal(amount) == 0m)
+                    && (name < 0 || data.IsDBNull(name) || string.IsNullOrWhiteSpace(data.GetString(name)))) continue;
+                var stamp = data.GetInt32(day);
+                if (count == 0 || stamp > latest)
+                {
+                    latest = stamp;
+                    date = data.IsDBNull(text) ? "" : data.GetString(text);
+                }
+                count++;
+            }
         }
+        finally { await db.Database.CloseConnectionAsync(); }
         return new HistoryKind(key, label, count, date);
     }
 
