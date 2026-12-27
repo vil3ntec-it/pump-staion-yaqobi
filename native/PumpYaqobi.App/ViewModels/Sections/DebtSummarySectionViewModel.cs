@@ -111,9 +111,13 @@ public sealed partial class DebtSummarySectionViewModel : SectionViewModel
     public override Task OnActivatedAsync() => RefreshAsync();
     public override bool ActivationRepeatsLoad => true;
 
+    private readonly LatestReportRead _report = new();
+
     private async Task RefreshAsync()
     {
-        var rows = await _host.Tools.DebtSummaryAsync(_money);
+        var tools = _host.Tools;
+        var rows = await _report.ReadAsync(() => _host.DbPath, ct => tools.DebtSummaryAsync(_money, ct));
+        if (rows is null) return;
 
         using (Rows.Batch())
         {
@@ -167,9 +171,13 @@ public sealed partial class MembershipSectionViewModel : SectionViewModel
     public override Task OnActivatedAsync() => RefreshAsync();
     public override bool ActivationRepeatsLoad => true;
 
+    private readonly LatestReportRead _report = new();
+
     private async Task RefreshAsync()
     {
-        var rows = await _host.Tools.MembershipAsync();
+        var tools = _host.Tools;
+        var rows = await _report.ReadAsync(() => _host.DbPath, ct => tools.MembershipAsync(ct));
+        if (rows is null) return;
         using (Rows.Batch())
         {
             Rows.Clear();

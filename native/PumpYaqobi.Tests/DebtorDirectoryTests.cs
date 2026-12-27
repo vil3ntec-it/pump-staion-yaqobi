@@ -15,6 +15,44 @@ public class DebtorDirectoryTests
     private static string TempFile() => Path.Combine(Directory.CreateTempSubdirectory("fb-cards-").FullName, "test.db");
 
     [Fact]
+    public async Task RapidReportChangesKeepUnitsAndExcludeNoInvoiceAccounts()
+    {
+        var host = new AppHost(TempFile());
+        if (host.Auth.NeedsFirstRun()) host.Auth.CreateFirstAdmin("1234");
+        host.Auth.SignIn("admin", "1234");
+        var person = await host.Debtors.AddDebtorAsync("Fuel", "", false);
+        var sub = await host.Debtors.AddSubAccountAsync(person.Id, "Second");
+        var hidden = await host.Debtors.AddDebtorAsync("Excluded", "", true);
+        await host.Debtors.SaveRowAsync(new DebtRow { FuelAccountId = person.MainAccount.Id, Liters = 20.25m,
+            DateShamsi = "1403/02/01", PricePerLiter = 61.5m });
+        await host.Debtors.SaveRowAsync(new DebtRow { FuelAccountId = sub.Id, Liters = 3.125m,
+            DateShamsi = "1403/01/01", Fuel = FuelType.Diesel, PricePerLiter = 55m });
+        await host.Debtors.SaveRowAsync(new DebtRow { FuelAccountId = hidden.MainAccount.Id, Liters = 999m });
+
+        var report = new OldLoansSectionViewModel(host);
+        Assert.False(report.PdfCommand.CanExecute(null));
+        var first = report.OnActivatedAsync();
+        report.FilterIndex = 2;
+        await report.OnActivatedAsync();
+        await first;
+        Assert.Empty(report.Rows);
+        Assert.True(report.PdfCommand.CanExecute(null));
+
+        report.FilterIndex = 1;
+        await report.OnActivatedAsync();
+        var row = Assert.Single(report.Rows).Row;
+        Assert.Equal(person.Id, row.Person.Id);
+        Assert.False(row.Figures.IsMoney);
+        Assert.Equal(23.375m, row.Figures.Albaqi);
+        var members = new MembershipSectionViewModel(host);
+        await members.OnActivatedAsync();
+        Assert.Equal("Fuel", Assert.Single(members.Rows).Name);
+        var summary = new DebtSummarySectionViewModel(host, false);
+        await summary.OnActivatedAsync();
+        Assert.Equal(row.Figures, Assert.Single(summary.Rows).Row.Figures);
+    }
+
+    [Fact]
     public async Task CurrentReportKeepsInsertionOrderAcrossDatesAndFuels()
     {
         var host = new AppHost(TempFile());
