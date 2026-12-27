@@ -31,6 +31,7 @@ public sealed partial class CodeBoxesViewModel : ObservableObject
 
     /// <summary>پس از رقمِ ششم — «ارسالِ خودکار»ِ بندِ ۴.</summary>
     public event Action? Completed;
+    public event Action? Cleared;
 
     /// <summary>روی کدام خانه باید فوکوس باشد (صفر تا پنج).</summary>
     [ObservableProperty] private int _focus;
@@ -61,23 +62,39 @@ public sealed partial class CodeBoxesViewModel : ObservableObject
 
         if (digits.Length == 0)
         {
-            //  کادر خالی شد (Backspace) ⇒ همین‌جا پاک و یک خانه عقب
-            _cells[index] = '\0';
-            Sync();
+            if (!string.IsNullOrEmpty(text)) return Focus;
+            Erase(index, backspace: true);
             return Move(Math.Max(0, index - 1));
         }
 
         if (digits.Length > 1)
         {
             //  ⚠️ چسباندن: همیشه از خانهٔ اول، نه از جایی که چسبیده
+            if (digits.Length >= Size && digits.AsSpan(0, Size).SequenceEqual(_cells))
+                return Move(Size - 1);
             for (var i = 0; i < Size; i++) _cells[i] = i < digits.Length ? digits[i] : '\0';
             Sync();
             return Move(Math.Min(Size - 1, digits.Length));
         }
 
-        _cells[index] = digits[0];
-        Sync();
+        if (_cells[index] != digits[0])
+        {
+            _cells[index] = digits[0];
+            Sync();
+        }
         return Move(Math.Min(Size - 1, index + 1));
+    }
+
+    public int Erase(int index, bool backspace)
+    {
+        if (index < 0 || index >= Size) return Focus;
+        if (backspace && index > 0 && _cells[index] == '\0') index--;
+        if (_cells[index] != '\0')
+        {
+            _cells[index] = '\0';
+            Sync();
+        }
+        return Move(index);
     }
 
     /// <summary>همه را پاک می‌کند — «کد اشتباه بود، دوباره بزن».</summary>
@@ -86,6 +103,7 @@ public sealed partial class CodeBoxesViewModel : ObservableObject
         Array.Clear(_cells);
         Sync();
         Focus = 0;
+        Cleared?.Invoke();
     }
 
     /// <summary>کد را دستی می‌نشاند — برای سنجه‌ها.</summary>
@@ -114,5 +132,5 @@ public sealed partial class CodeBoxesViewModel : ObservableObject
         if (_cells.All(c => c != '\0')) Completed?.Invoke();
     }
 
-    private string Cell(int i) => _cells[i] == '\0' ? "" : _cells[i].ToString();
+    internal string Cell(int i) => _cells[i] == '\0' ? "" : _cells[i].ToString();
 }

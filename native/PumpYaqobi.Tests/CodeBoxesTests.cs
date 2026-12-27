@@ -18,6 +18,46 @@ public class CodeBoxesTests
     private static CodeBoxesViewModel New() => new();
 
     [Fact]
+    public void EmptyCellBackspaceErasesThePreviousDigitImmediately()
+    {
+        var vm = New();
+        vm.Put(0, "۱"); vm.Put(1, "٢"); vm.Put(2, "3");
+        Assert.Equal(2, vm.Put(vm.Focus, ""));
+        Assert.Equal("12", vm.Code);
+        Assert.Equal("", vm.B3);
+        Assert.Equal(1, vm.Put(vm.Focus, ""));
+        Assert.Equal("1", vm.Code);
+        Assert.Equal(0, vm.Put(vm.Focus, ""));
+        Assert.Equal(0, vm.Put(0, ""));
+        Assert.Empty(vm.Code);
+    }
+
+    [Fact]
+    public void NonDigitDoesNotEraseAValueOrMoveFocus()
+    {
+        var vm = New();
+        vm.Put(0, "۷");
+        Assert.Equal(1, vm.Put(1, "x"));
+        vm.Put(0, "الف");
+        Assert.Equal("7", vm.Code);
+    }
+
+    [Fact]
+    public void SameCompleteCodeDoesNotSubmitTwice()
+    {
+        var vm = New();
+        var count = 0;
+        vm.Completed += () => count++;
+        vm.Put(2, "123456");
+        vm.Put(5, "۶");
+        vm.Put(3, "۱۲۳-۴۵۶");
+        Assert.Equal(1, count);
+        vm.Clear();
+        vm.Put(0, "123456");
+        Assert.Equal(2, count);
+    }
+
+    [Fact]
     public void Har_Raqam_Focus_Ra_Yek_Khane_Jelo_Mibarad()
     {
         var vm = New();

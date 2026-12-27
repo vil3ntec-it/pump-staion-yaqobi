@@ -37,14 +37,23 @@ public partial class AccountSectionView : UserControl
     private void BindAccount(AccountSectionViewModel? account)
     {
         if (_account == account) return;
-        if (_account is not null) _account.PropertyChanged -= OnAccountChanged;
+        if (_account is not null)
+        {
+            _account.PropertyChanged -= OnAccountChanged;
+            _account.CodeBoxes.Cleared -= FocusFirstCode;
+        }
         _account = account;
-        if (_account is not null) _account.PropertyChanged += OnAccountChanged;
+        if (_account is not null)
+        {
+            _account.PropertyChanged += OnAccountChanged;
+            _account.CodeBoxes.Cleared += FocusFirstCode;
+        }
         SetRegistrationPage(false);
     }
 
     private void OnAccountChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(AccountSectionViewModel.StepEmailCode)) FocusFirstCode();
         if (e.PropertyName is nameof(AccountSectionViewModel.IsSignUp)
             or nameof(AccountSectionViewModel.IsCodeLogin) or nameof(AccountSectionViewModel.StepAccount)
             or nameof(AccountSectionViewModel.ShowLoginPage))
@@ -142,14 +151,17 @@ public partial class AccountSectionView : UserControl
     //  می‌تواند رقمِ فارسی یا شش رقمِ چسبانده باشد) مستقیم در ویومدل
     //  می‌نشست و نرمال‌سازی دور می‌خورد.
 
-    private bool _codeBusy;
     private bool _codeHooked;
 
-    private TextBox?[] CodeCells()
+    private void FocusFirstCode()
     {
-        var boxes = new TextBox?[ViewModels.CodeBoxesViewModel.Size];
-        for (var i = 0; i < boxes.Length; i++) boxes[i] = this.FindControl<TextBox>("Code" + i);
-        return boxes;
+        var account = _account;
+        if (account is not { IsCodeLogin: true, StepEmailCode: true }) return;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (_account == account && Code0.IsEffectivelyVisible && account.CodeBoxes.Code.Length == 0)
+                Code0.Focus();
+        });
     }
 
     private void HookCodeBoxes()
@@ -157,29 +169,42 @@ public partial class AccountSectionView : UserControl
         //  ⚠️ یک بار: صفحه با هر بار دیده شدن دوباره به درخت می‌چسبد و
         //  بی این، هر بار یک شنوندهٔ تازه روی هر کادر می‌نشست.
         if (_codeHooked) return;
-        var boxes = CodeCells();
+        TextBox[] boxes = { Code0, Code1, Code2, Code3, Code4, Code5 };
         _codeHooked = true;
         for (var i = 0; i < boxes.Length; i++)
         {
-            if (boxes[i] is not { } box) continue;
+            var box = boxes[i];
             var index = i;
-            box.TextChanged += (_, _) => OnCodeTyped(index, box);
-        }
-    }
+            // Handle editing before the native caret changes. Backspace on an
+            // empty TextBox never raises TextChanged.
+            box.AddHandler(KeyDownEvent, (_, e) =>
+            {
+                if (e.Key is not (Key.Back or Key.Delete) || e.KeyModifiers != KeyModifiers.None
+                    || _account is not { IsCodeLogin: true, StepEmailCode: true } vm) return;
+                e.Handled = true;
+                boxes[vm.CodeBoxes.Erase(index, e.Key == Key.Back)].Focus();
+            }, RoutingStrategies.Tunnel);
+            box.AddHandler(TextInputEvent, (_, e) =>
+            {
+                if (_account is not { IsCodeLogin: true, StepEmailCode: true } vm) return;
+                e.Handled = true;
+                if (LoginRules.Digits(e.Text).Length > 0)
+                    boxes[vm.CodeBoxes.Put(index, e.Text)].Focus();
+            }, RoutingStrategies.Tunnel);
 
-    private void OnCodeTyped(int index, TextBox box)
-    {
-        //  ⚠️ نگهبانِ بازگشت: نوشتنِ ویومدل روی کادر دوباره همین را صدا می‌زند
-        if (_codeBusy) return;
-        if (DataContext is not ViewModels.Sections.AccountSectionViewModel vm) return;
-
-        _codeBusy = true;
-        try
-        {
-            var next = vm.CodeBoxes.Put(index, box.Text);
-            var boxes = CodeCells();
-            if (next >= 0 && next < boxes.Length) boxes[next]?.Focus();
+            // Clipboard and accessibility edits may bypass TextInput. Ignore
+            // queued notifications for values already written by the binding.
+            box.PastingFromClipboard += (_, _) => box.SelectAll();
+            box.TextChanged += (_, _) =>
+            {
+                if (_account is not { IsCodeLogin: true, StepEmailCode: true } vm) return;
+                var code = vm.CodeBoxes;
+                var raw = box.Text ?? "";
+                if (raw == code.Cell(index)) return;
+                var next = raw.Length == 0 ? code.Erase(index, false) : code.Put(index, raw);
+                box.SetCurrentValue(TextBox.TextProperty, code.Cell(index));
+                boxes[next].Focus();
+            };
         }
-        finally { _codeBusy = false; }
     }
 }
