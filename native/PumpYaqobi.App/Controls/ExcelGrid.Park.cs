@@ -7,7 +7,7 @@ namespace PumpYaqobi.App.Controls;
 public partial class ExcelGrid
 {
     /// <summary>چند ثانیه پس از پنهان شدن، ردیف‌ها دور ریخته شوند (صفر ⇒ همان لحظه).</summary>
-    public static TimeSpan ParkGrace { get; set; } = TimeSpan.FromSeconds(30);
+    public static TimeSpan ParkGrace { get; set; } = TimeSpan.FromSeconds(8);
 
     private static readonly Dictionary<ExcelGrid, DateTime> _parkAt = new();
     // The timer only queues work. The collection and controls are accessed on the UI thread.
