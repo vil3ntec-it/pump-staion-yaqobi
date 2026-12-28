@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using PumpYaqobi.Application.Security;
 using PumpYaqobi.Application.Services;
 using PumpYaqobi.Domain.Entities;
@@ -20,6 +21,45 @@ public class ParchaReceiptTests : IDisposable
     private readonly PumpDbFactory _dbf;
     private readonly DebtorService _debtors;
     private readonly ParchaReceiptService _svc;
+
+    [Fact]
+    public async Task Receipt_pages_seek_equal_dates_in_both_directions_and_total_unrounded_inputs()
+    {
+        var e = await _svc.AddAsync();
+        e.DateShamsi = "1401/01/01";
+        e.Liters = 1.125m;
+        e.PricePerLiter = 12m;
+        e.Rasid = 2.75m;
+        await _svc.SaveAsync(e);
+        Assert.Equal(e.Id, Assert.Single(_svc.ReadPage().Items).Id);
+        using (var db = _dbf.Create())
+            db.Database.ExecuteSqlRaw("""
+                WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<20200)
+                INSERT INTO ParchaReceipts(DateShamsi,DateKey,Liters,PricePerLiter,Rasid,Posted,CreatedAt,UpdatedAt,SyncUid)
+                SELECT '1402/01/01',14020101,'1.125','12','2.75',0,CreatedAt,UpdatedAt,'page-'||i
+                FROM ParchaReceipts CROSS JOIN seq WHERE Id=1
+                """);
+        var first = _svc.ReadPage();
+        Assert.False(first.HasPrevious);
+        Assert.True(first.HasNext);
+        Assert.Equal(256, first.Items.Count);
+        var next = _svc.ReadPage(new(first.Items[^1].DateKey, first.Items[^1].Id));
+        Assert.Equal(257L, next.Items[0].Id);
+        var back = _svc.ReadPage(new(next.Items[0].DateKey, next.Items[0].Id), true);
+        Assert.Equal(first.Items.Select(r => r.Id), back.Items.Select(r => r.Id));
+        var last = _svc.ReadPage(null, true);
+        Assert.False(last.HasNext);
+        Assert.True(last.HasPrevious);
+        Assert.Equal(20201L, last.Items[^1].Id);
+        await _svc.DeleteAsync(last.Items[^1].Id);
+        Assert.Equal(20200L, _svc.ReadPage(null, true).Items[^1].Id);
+        var outside = _svc.SumExcept(first.Items.Select(r => r.Id).ToHashSet(), default);
+        const int n = 20200 - 256;
+        Assert.Equal((1.125m*n, 14m*n, 2.75m*n), outside);
+        using var cancel = new CancellationTokenSource();
+        cancel.Cancel();
+        Assert.Throws<OperationCanceledException>(() => _svc.ReadPage(ct: cancel.Token));
+    }
 
     [Fact]
     public async Task Adding_a_batch_preserves_dates_individual_sync_ids_and_previous_values()

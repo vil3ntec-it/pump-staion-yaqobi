@@ -285,8 +285,11 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
 
     public async Task OpenArchivesAsync(PersonViewModel person, AccountViewModel acct)
     {
-        var arcs = await _host.Debtors.ListArchivesAsync(acct.Entity.Id);
-        Overlay = new DebtArchivePageViewModel(_host, person, acct, arcs, this);
+        var (service, ledger) = (_host.Debtors, _host.DbPath);
+        var page = await Task.Run(() => service.ReadArchives(acct.Entity.Id));
+        if (ledger != _host.DbPath || !ReferenceEquals(Person, person) || !PersonOpen) return;
+        Overlay = new DebtArchivePageViewModel(_host, person, acct, page.Items, this,
+            page.FirstNumber, page.Newer, page.Older);
     }
 
     /// <summary>⛽ تیل چکنهٔ حواله — صفحهٔ جداگانه، همان جای آرشیو.</summary>

@@ -183,6 +183,7 @@ public sealed partial class InvoiceSectionViewModel : SectionViewModel
     public InvoiceSectionViewModel(AppHost host) : base("invoices", "invoices", "ثبت فاکتورها")
     {
         _host = host;
+        Pager = new(host);
         // درِ «🕘 تاریخچه»ی همین بخش — شرحش بالای ‎SectionViewModel.HistoryKind‎
         HistoryKind = "invoice";
     }
@@ -203,8 +204,13 @@ public sealed partial class InvoiceSectionViewModel : SectionViewModel
     [ObservableProperty] private int _approvedCount;
 
     /// <summary>همان عددها با رقمِ فارسی و جداکنندهٔ هزار — مثلِ ‎n2fa‎ی سایت.</summary>
-    public string PendingText => Shamsi.Money(PendingCount);
-    public string ApprovedText => Shamsi.Money(ApprovedCount);
+    public InvoicePager Pager { get; }
+    [ObservableProperty] private bool _isPaged;
+    private bool _pendingTotals;
+    private CancellationTokenSource? _totalsRead;
+    public Task TotalsTask { get; private set; } = Task.CompletedTask;
+    public string PendingText => _pendingTotals ? "…" : Shamsi.Money(PendingCount);
+    public string ApprovedText => _pendingTotals ? "…" : Shamsi.Money(ApprovedCount);
 
     partial void OnPendingCountChanged(int v) => OnPropertyChanged(nameof(PendingText));
     partial void OnApprovedCountChanged(int v) => OnPropertyChanged(nameof(ApprovedText));
@@ -348,13 +354,17 @@ public sealed partial class InvoiceSectionViewModel : SectionViewModel
         _ => "🟡 فاکتورهای در صف",
     };
 
-    public string ListCountText => Shamsi.Money(Rows.Count) + " فاکتور";
+    public string ListCountText => (IsPaged ? "در این صفحه " : "") + Shamsi.Money(Rows.Count) + " فاکتور";
 
     private List<InvoiceRowViewModel> _all = new();
 
     protected override async Task LoadAsync()
     {
-        var list = await _host.Invoices.ListAsync();
+        _totalsRead?.Cancel();
+        Pager.Clear();
+        IsPaged = _host.Invoices.IsLarge();
+        _pendingTotals = IsPaged;
+        var list = IsPaged ? new List<Invoice>() : await _host.Invoices.ListAsync();
         _all = list.Select(v => new InvoiceRowViewModel(v, this)).ToList();
 
         PendingCount = list.Count(v => v.Status == InvoiceStatus.Pending);
@@ -370,8 +380,41 @@ public sealed partial class InvoiceSectionViewModel : SectionViewModel
         if (FPrice.Trim().Length == 0)
             FPrice = Shamsi.Money(_host.Settings.UnionRate(FIsDiesel ? FuelType.Diesel : FuelType.Petrol));
 
-        RefreshRateCard();
+        OnPropertyChanged(nameof(PendingText));
+        OnPropertyChanged(nameof(ApprovedText));
+        if (IsPaged) TotalsTask = CrashGuard.RunAsync("جمع فاکتورها", ReadTotalsAsync);
+        else RefreshRateCard();
         ApplyFilter();
+        if (IsPaged) await Pager.Current;
+    }
+
+    private async Task ReadTotalsAsync()
+    {
+        using var cancel = _totalsRead = new CancellationTokenSource();
+        var ledger = _host.DbPath;
+        var service = _host.Invoices;
+        RateNetText = "…";
+        try
+        {
+            await Task.Delay(350, cancel.Token);
+            var totals = await Task.Run(() => InvoiceRateTotals.Read(service, cancel.Token), cancel.Token);
+            if (cancel.IsCancellationRequested || ledger != _host.DbPath) return;
+            _pendingTotals = false;
+            PendingCount = totals.Pending;
+            ApprovedCount = totals.Approved;
+            RateNetText = Shamsi.Money(Math.Round(totals.Loss - totals.Gain, 0, MidpointRounding.AwayFromZero));
+            OnPropertyChanged(nameof(PendingText));
+            OnPropertyChanged(nameof(ApprovedText));
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+        finally { if (_totalsRead == cancel) _totalsRead = null; }
+    }
+
+    protected override void OnVisibilityChanged(bool shown)
+    {
+        if (!shown) _totalsRead?.Cancel();
+        else if (_pendingTotals && IsPaged)
+            TotalsTask = CrashGuard.RunAsync("جمع فاکتورها", ReadTotalsAsync);
     }
 
     /// <summary>
@@ -400,6 +443,22 @@ public sealed partial class InvoiceSectionViewModel : SectionViewModel
     private void ApplyFilter()
     {
         var q = Search.Trim();
+        if (IsPaged)
+        {
+            Pager.Clear();
+            Rows.Clear();
+            if (!IsList) return;
+            InvoiceStatus? status = IsApprovedPane ? InvoiceStatus.Approved :
+                IsPendingPane ? InvoiceStatus.Pending : null;
+            _ = CrashGuard.RunAsync("فهرست فاکتورها", () => Pager.Filter(status,
+                q.Length == 0 ? null : v => new InvoiceRowViewModel(v, this).Matches(q),
+                items =>
+                {
+                    Rows.ResetTo(items.Select(v => new InvoiceRowViewModel(v, this)));
+                    OnPropertyChanged(nameof(ListCountText));
+                }));
+            return;
+        }
         using (Rows.Batch())
         {
             Rows.Clear();
@@ -534,7 +593,7 @@ public sealed partial class InvoiceSectionViewModel : SectionViewModel
     public async Task OpenByIdAsync(long id, Func<Task>? back = null)
     {
         await ReloadAsync();
-        var row = _all.FirstOrDefault(r => r.Entity.Id == id);
+        var row = await FindRowAsync(id);
         if (row is null) { _host.Toast("این فاکتور دیگر نیست", ToastKind.Warn); if (back is not null) await back(); return; }
         _cameFrom = InvoicePane.Form;
         _returnTo = back;
@@ -574,7 +633,7 @@ public sealed partial class InvoiceSectionViewModel : SectionViewModel
             var rate = _host.Settings.UnionRate(row.Entity.Fuel);
             await _host.Invoices.ApproveAsync(row.Entity.Id, rate);
             await ReloadAsync();
-            RepickDetail(row);
+            await RepickDetailAsync(row);
             _host.Toast("✅ فاکتور تایید شد", ToastKind.Ok);
         });
 
@@ -588,7 +647,7 @@ public sealed partial class InvoiceSectionViewModel : SectionViewModel
             await row.FlushAsync();
             await _host.Invoices.RevertAsync(row.Entity.Id);
             await ReloadAsync();
-            RepickDetail(row);
+            await RepickDetailAsync(row);
             _host.Toast("↩️ به صف برگشت", ToastKind.Warn);
         });
 
@@ -597,10 +656,17 @@ public sealed partial class InvoiceSectionViewModel : SectionViewModel
     /// پس از «✅ تایید» هنوز «در صف» و دکمهٔ تایید، و زدنِ دوباره پیامِ «تایید
     /// شد» بی هیچ کاری. نمونهٔ تازهٔ همان فاکتور جایش می‌نشیند.
     /// </summary>
-    private void RepickDetail(InvoiceRowViewModel row)
+    private async Task<InvoiceRowViewModel?> FindRowAsync(long id)
+    {
+        if (!IsPaged) return _all.FirstOrDefault(r => r.Entity.Id == id);
+        var entity = await _host.Invoices.FindAsync(id);
+        return entity is null ? null : new InvoiceRowViewModel(entity, this);
+    }
+
+    private async Task RepickDetailAsync(InvoiceRowViewModel row)
     {
         if (!ReferenceEquals(Detail, row)) return;
-        Detail = _all.FirstOrDefault(r => r.Entity.Id == row.Entity.Id) ?? Detail;
+        Detail = await FindRowAsync(row.Entity.Id) ?? Detail;
     }
 
     [RelayCommand]

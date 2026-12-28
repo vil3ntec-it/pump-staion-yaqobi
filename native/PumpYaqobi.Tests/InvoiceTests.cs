@@ -20,6 +20,48 @@ public class InvoiceTests : IDisposable
     private readonly InvoiceService _svc;
     private readonly DebtorService _debtors;
 
+    [Fact]
+    public async Task Paged_invoices_and_archives_keep_status_order_and_account_boundaries()
+    {
+        var a = await _debtors.AddDebtorAsync("الف", null, false);
+        var b = await _debtors.AddDebtorAsync("ب", null, false);
+        var id = (await _debtors.LoadFullAsync(a.Id))!.MainAccount.Id;
+        var other = (await _debtors.LoadFullAsync(b.Id))!.MainAccount.Id;
+        using (var db = _dbf.Create())
+        {
+            for (int i = 1; i <= 2050; i++)
+                db.Invoices.Add(new Invoice { InvoiceNumber = i, CustomerName = "مشتری " + i,
+                    Status = i % 2 == 0 ? InvoiceStatus.Approved : InvoiceStatus.Pending });
+            for (int i = 1; i <= 25; i++)
+                db.DebtTableArchives.Add(new DebtTableArchive { AccountId = i % 4 == 0 ? other : id, RowsJson = "[]" });
+            await db.SaveChangesAsync();
+        }
+        Assert.True(_svc.IsLarge());
+        var expected = await _svc.ListAsync(InvoiceStatus.Pending);
+        var first = _svc.ReadWindow(InvoiceStatus.Pending, null, null, false, default);
+        Assert.Equal(expected.Take(128).Select(v => v.Id), first.Rows.Select(v => v.Id));
+        var edge = first.Rows[^1];
+        var next = _svc.ReadWindow(InvoiceStatus.Pending, null, new(edge.InvoiceNumber, edge.Id), false, default);
+        Assert.Equal(expected.Skip(128).Take(128).Select(v => v.Id), next.Rows.Select(v => v.Id));
+        var back = _svc.ReadWindow(InvoiceStatus.Pending, null, new(next.Rows[0].InvoiceNumber, next.Rows[0].Id), true, default);
+        Assert.Equal(first.Rows.Select(v => v.Id), back.Rows.Select(v => v.Id));
+        var match = Assert.Single(_svc.ReadWindow(null, v => v.InvoiceNumber == 7, null, false, default).Rows);
+        Assert.Equal(7, (await _svc.FindAsync(match.Id))!.InvoiceNumber);
+        int count = 0;
+        _svc.VisitRates(_ => count++, default);
+        Assert.Equal(2050, count);
+
+        var all = await _debtors.ListArchivesAsync(id);
+        var head = _debtors.ReadArchives(id);
+        var middle = _debtors.ReadArchives(id, head.Items[^1].Id);
+        var tail = _debtors.ReadArchives(id, middle.Items[^1].Id);
+        Assert.Equal(all.Count, head.FirstNumber);
+        Assert.Equal(all.Count-8, middle.FirstNumber);
+        Assert.False(tail.Older);
+        Assert.Equal(all.Select(h => h.Id), head.Items.Concat(middle.Items).Concat(tail.Items).Select(h => h.Id));
+        Assert.Equal(head.Items.Select(h => h.Id), _debtors.ReadArchives(id, middle.Items[0].Id, true).Items.Select(h => h.Id));
+    }
+
     public InvoiceTests()
     {
         _dbf = new PumpDbFactory(_file);

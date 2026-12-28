@@ -862,6 +862,28 @@ public sealed partial class DebtorService
     }
 
     /// <summary>فهرستِ جدول‌های آرشیوِ یک حساب — تازه‌ترین اول، مثل سایت.</summary>
+    public sealed record ArchiveWindow(List<DebtTableArchive> Items, int FirstNumber, bool Newer, bool Older);
+
+    public ArchiveWindow ReadArchives(long accountId, long? edge = null, bool newer = false)
+    {
+        _perm.Require(Permission.ViewData);
+        using var db = _dbf.Create();
+        db.Database.OpenConnection();
+        var cn = (Microsoft.Data.Sqlite.SqliteConnection)db.Database.GetDbConnection();
+        using var snapshot = cn.BeginTransaction(deferred: true);
+        using var enlist = db.Database.UseTransaction(snapshot);
+        var all = db.DebtTableArchives.AsNoTracking().Where(x => x.AccountId == accountId);
+        var query = all;
+        if (edge.HasValue)
+            query = newer ? all.Where(x => x.Id > edge.Value) : all.Where(x => x.Id < edge.Value);
+        var batch = (newer ? query.OrderBy(x => x.Id) : query.OrderByDescending(x => x.Id)).Take(8).ToList();
+        if (newer) batch.Reverse();
+        if (batch.Count == 0) return new(batch, 0, false, false);
+        var first = batch[0].Id;
+        int number = all.Count(x => x.Id <= first);
+        return new(batch, number, all.Any(x => x.Id > first), number > batch.Count);
+    }
+
     public async Task<List<DebtTableArchive>> ListArchivesAsync(long accountId,
                                                                 CancellationToken ct = default)
     {

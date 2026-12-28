@@ -1,0 +1,135 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using PumpYaqobi.Application.Security;
+using PumpYaqobi.Domain.Entities;
+using PumpYaqobi.Persistence;
+
+namespace PumpYaqobi.Services.Data;
+
+public sealed record HistorySlice(List<HistoryRow> Rows, string[] Months,
+    LedgerCursor? First, LedgerCursor? Last, bool Previous, bool Next);
+
+public sealed partial class HistoryService
+{
+    // A seek on the date index then a rowid range for that exact date. A single
+    // ORDER BY DateKey DESC, Id ASC can sort millions of equal keys in SQLite.
+    private static (string Table, string Visible)? Source(string key)
+    {
+        const string spaces = "char(9,10,11,12,13,32,133,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288)";
+        const string live = "DeletedAt IS NULL";
+        return key switch
+        {
+            "debt" => ("DebtRows", $"NOT ({HiddenDebt})"),
+            "chakana" => ("RetailRows", $"NOT ({HiddenRetail})"),
+            "safe" => ("SafeEntries", $"{live} AND (CAST(Amount AS NUMERIC)<>0 OR trim(Title,{spaces})<>'')"),
+            "rasid" => ("DebtQuickReceipts", $"{live} AND (CAST(Amount AS NUMERIC)<>0 OR trim(Account,{spaces})<>'')"),
+            "expense" => ("Expenses", live),
+            "invoice" => ("Invoices", live),
+            "storage" => ("FuelPurchases", live),
+            "attend" => ("Attendance", live),
+            _ => null
+        };
+    }
+
+    private static IQueryable<T> Slice<T>(IQueryable<T> source, long[]? ids) where T : EntityBase =>
+        ids is null ? source : source.Where(r => ids.Contains(r.Id)).OrderBy(r => r.Id);
+
+    // No formulas or titles are computed by the pager. Only choose the IDs,
+    // then run the same projectors as FeedAsync within the same read snapshot.
+    public async Task<HistorySlice?> TryPageAsync(string kind, int from = int.MinValue, int to = int.MaxValue,
+        LedgerCursor? anchor = null, bool reverse = false, bool opening = true, CancellationToken ct = default)
+    {
+        _perm.Require(Permission.ViewData);
+        if (Source(kind) is not { } src) return null;
+        await using var db = _dbf.Create();
+        await db.Database.OpenConnectionAsync(ct);
+        var cn = (SqliteConnection)db.Database.GetDbConnection();
+        using var snapshot = cn.BeginTransaction(deferred: true);
+        using var enlist = db.Database.UseTransaction(snapshot);
+        return await ReadSliceAsync(db, snapshot, src, kind, from, to, anchor, reverse, opening, ct);
+    }
+
+    // The print adapter enumerates one consistent snapshot across page boundaries.
+    public void ForEachHistoryPage(string kind, int from, int to, Action<List<HistoryRow>> output)
+    {
+        _perm.Require(Permission.ViewData);
+        var src = Source(kind) ?? throw new ArgumentOutOfRangeException(nameof(kind));
+        using var db = _dbf.Create();
+        db.Database.OpenConnection();
+        var cn = (SqliteConnection)db.Database.GetDbConnection();
+        using var snapshot = cn.BeginTransaction(deferred: true);
+        using var enlist = db.Database.UseTransaction(snapshot);
+        LedgerCursor? after = null;
+        while (true)
+        {
+            var page = ReadSliceAsync(db, snapshot, src, kind, from, to, after, false, false, default)
+                .GetAwaiter().GetResult()!;
+            output(page.Rows);
+            if (!page.Next) break;
+            after = page.Last;
+        }
+    }
+
+    private async Task<HistorySlice?> ReadSliceAsync(PumpDbContext db, SqliteTransaction snapshot,
+        (string Table, string Visible) src, string kind, int from, int to, LedgerCursor? anchor,
+        bool reverse, bool opening, CancellationToken ct)
+    {
+        using var cmd = snapshot.Connection!.CreateCommand();
+        cmd.Transaction = snapshot;
+        if (opening)
+        {
+            cmd.CommandText = $"SELECT 1 FROM {src.Table} LIMIT 1 OFFSET 2048";
+            if (cmd.ExecuteScalar() is null) return null;
+        }
+        var months = new List<string>();
+        cmd.Parameters.AddWithValue("$low", from);
+        cmd.Parameters.AddWithValue("$high", to);
+        if (opening)
+        {
+            cmd.CommandText = $"SELECT DateKey FROM {src.Table} WHERE DateKey BETWEEN 1 AND $high AND {src.Visible} ORDER BY DateKey DESC LIMIT 1";
+            cmd.Parameters["$high"].Value = int.MaxValue;
+            while (cmd.ExecuteScalar() is long date)
+            {
+                ct.ThrowIfCancellationRequested();
+                months.Add($"{date / 10000:0000}/{date / 100 % 100:00}");
+                cmd.Parameters["$high"].Value = date / 100 * 100 - 1;
+            }
+        }
+        const int size = 256;
+        var keys = new List<LedgerCursor>(size + 1);
+        long low = from, high = to;
+        if (anchor is { } a)
+        {
+            if (reverse) low = Math.Max(low, a.DateKey);
+            else high = Math.Min(high, a.DateKey);
+        }
+        cmd.Parameters.AddWithValue("$date", 0);
+        cmd.Parameters.AddWithValue("$id", 0);
+        cmd.Parameters.AddWithValue("$take", 0);
+        while (low <= high && keys.Count <= size)
+        {
+            ct.ThrowIfCancellationRequested();
+            cmd.CommandText = $"SELECT DateKey FROM {src.Table} WHERE DateKey BETWEEN $low AND $high AND {src.Visible} ORDER BY DateKey {(reverse ? "ASC" : "DESC")} LIMIT 1";
+            cmd.Parameters["$low"].Value = low;
+            cmd.Parameters["$high"].Value = high;
+            if (cmd.ExecuteScalar() is not long date) break;
+            var same = anchor?.DateKey == date;
+            var seek = !same ? "" : reverse ? "AND Id < $id" : "AND Id > $id";
+            cmd.CommandText = $"SELECT Id FROM {src.Table} WHERE DateKey=$date {seek} AND {src.Visible} ORDER BY Id {(reverse ? "DESC" : "ASC")} LIMIT $take";
+            cmd.Parameters["$date"].Value = date;
+            cmd.Parameters["$id"].Value = anchor?.Id ?? 0;
+            cmd.Parameters["$take"].Value = size + 1 - keys.Count;
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read()) keys.Add(new((int)date, reader.GetInt64(0)));
+            if (reverse) low = date + 1;
+            else high = date - 1;
+        }
+        bool more = keys.Count > size;
+        if (more) keys.RemoveAt(size);
+        if (reverse) keys.Reverse();
+        var rows = await ProjectAsync(db, kind, keys.Select(k => k.Id).ToArray(), ct);
+        if (rows.Count != keys.Count) throw new InvalidDataException("History visibility mismatch");
+        return new(rows, months.ToArray(), keys.Count > 0 ? keys[0] : null, keys.Count > 0 ? keys[^1] : null,
+            reverse ? more : anchor.HasValue, reverse ? anchor.HasValue : more);
+    }
+}

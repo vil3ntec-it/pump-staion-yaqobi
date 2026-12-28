@@ -26,6 +26,47 @@ public class HistoryTests : IDisposable
         try { if (File.Exists(_file)) File.Delete(_file); } catch { }
     }
 
+    [Fact]
+    public async Task Date_seek_matches_full_history_and_pdf_even_across_repeated_dates_and_deleted_rows()
+    {
+        var (history, factory) = Host();
+        using (var db = factory.Create())
+        {
+            for (int i = 0; i < 2060; i++)
+                db.RetailRows.Add(new RetailRow
+                {
+                    DateKey = i == 0 ? 0 : i < 300 ? 14040202 : 14050101,
+                    DateShamsi = i == 0 ? "" : i < 300 ? "1404/02/02" : "1405/01/01",
+                    Name = i % 13 == 0 ? "\t" : "حساب " + i,
+                    Liters = i % 13 == 0 ? 0m : 2.125m,
+                    PricePerLiter = 77.25m,
+                });
+            await db.SaveChangesAsync();
+            db.RetailRows.Remove(db.RetailRows.First(x => x.Id == 8));
+            await db.SaveChangesAsync();
+        }
+        var all = await history.FeedAsync("chakana");
+        var first = (await history.TryPageAsync("chakana"))!;
+        Assert.Equal(new[] {"1405/01", "1404/02"}, first.Months);
+        Assert.Equal(all.Take(256), first.Rows);
+        var next = (await history.TryPageAsync("chakana", anchor: first.Last, opening: false))!;
+        Assert.Equal(all.Skip(256).Take(256), next.Rows);
+        var back = (await history.TryPageAsync("chakana", anchor: next.First, reverse: true, opening: false))!;
+        Assert.Equal(first.Rows, back.Rows);
+        Assert.False(back.Previous);
+        var output = new List<HistoryRow>();
+        history.ForEachHistoryPage("chakana", int.MinValue, int.MaxValue, output.AddRange);
+        Assert.Equal(all, output);
+        output.Clear();
+        history.ForEachHistoryPage("chakana", 14040200, 14040299, output.AddRange);
+        Assert.Equal(all.Where(r => r.MonthKey == "1404/02"), output);
+        foreach (var kind in new[] { "safe", "expense", "storage", "rasid", "debt", "invoice", "attend" })
+        {
+            Assert.Null(await history.TryPageAsync(kind));
+            Assert.Empty((await history.TryPageAsync(kind, opening: false))!.Rows);
+        }
+    }
+
     private (HistoryService H, PumpDbFactory Db) Host()
     {
         var dbf = new PumpDbFactory(_file);

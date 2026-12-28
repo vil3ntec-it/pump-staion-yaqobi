@@ -22,6 +22,10 @@
         <Button Classes="seg" Content="مفاد" Command="{Binding SetFilterCommand}"
                 CommandParameter="gain" Classes.on="{Binding IsGain}" />
         <!-- جست‌وجو: شمارهٔ فاکتور یا نامِ مشتری — خواستهٔ صاحب ریپو -->
+        <StackPanel IsVisible="{Binding IsPaged}" IsEnabled="{Binding !Pager.Busy}" Orientation="Horizontal" Spacing="4">
+          <Button Classes="ghost" Content="قبلی" Command="{Binding Pager.PreviousCommand}" IsEnabled="{Binding Pager.HasPrevious}" />
+          <Button Classes="ghost" Content="بعدی" Command="{Binding Pager.NextCommand}" IsEnabled="{Binding Pager.HasNext}" />
+        </StackPanel>
         <TextBox Text="{Binding Search}" Width="220" Watermark="🔍 شمارهٔ فاکتور یا نام" />
       </StackPanel>
     </c:SectionPage.Toolbar>

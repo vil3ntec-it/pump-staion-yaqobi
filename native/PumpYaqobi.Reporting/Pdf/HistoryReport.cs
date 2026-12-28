@@ -39,7 +39,13 @@ public sealed class HistoryReport : ISetupDocument
     private const string Purple = "#7c3aed";
     private readonly HistoryReportInput _in;
 
-    public HistoryReport(HistoryReportInput input) => _in = input;
+    private readonly Action<Action<HistoryReportRow>>? _stream;
+
+    public HistoryReport(HistoryReportInput input, Action<Action<HistoryReportRow>>? stream = null)
+    {
+        _in = input;
+        _stream = stream;
+    }
 
     public PageSetup Setup { get; set; } = PageSetup.Default;
 
@@ -65,21 +71,24 @@ public sealed class HistoryReport : ISetupDocument
 
     private void Body(IContainer c) => c.Column(col =>
     {
-        col.Item().Row(row =>
+        var summary = col.Item();
+        var body = col.Item();
+        int count = 0;
+        if (_stream != null || _in.Rows.Count != 0)
+            body.PaddingTop(8).Element(container => Table(container, n => count = n));
+        summary.Row(row =>
         {
             row.RelativeItem().PaddingLeft(6).Element(x =>
-                DocStyle.SumBox(x, "شمارِ ردیف‌ها", PersianText.Num(_in.Rows.Count), DocStyle.FootFg));
+                DocStyle.SumBox(x, "شمارِ ردیف‌ها", PersianText.Num(count), DocStyle.FootFg));
             row.RelativeItem(2).Element(x =>
                 DocStyle.SumBox(x, "صافی", DocStyle.Dash(_in.Filter), DocStyle.Sub));
         });
-        if (_in.Rows.Count == 0)
+        if (count == 0)
             col.Item().PaddingTop(14).AlignCenter().Element(x =>
                 DocStyle.Line(x, "در این صافی چیزی ثبت نشده", DocStyle.CellSize, DocStyle.FootFg));
-        else
-            col.Item().PaddingTop(8).Element(Table);
     });
 
-    private void Table(IContainer c) => c.Table(t =>
+    private void Table(IContainer c, Action<int> counted) => c.Table(t =>
     {
         t.ColumnsDefinition(cd =>
         {
@@ -92,7 +101,7 @@ public sealed class HistoryReport : ISetupDocument
             foreach (var col in _in.Columns) DocStyle.ThText(cell(), col.Header);
         });
         var i = 0;
-        foreach (var r in _in.Rows)
+        void Add(HistoryReportRow r)
         {
             var even = i % 2 == 1;
             DocStyle.TdText(t.Cell(), even, PersianText.Num(++i), DocStyle.Index);
@@ -102,5 +111,8 @@ public sealed class HistoryReport : ISetupDocument
                 DocStyle.TdText(t.Cell(), even, DocStyle.Dash(text), Color(_in.Columns[k].Brush, r.Tone));
             }
         }
+        if (_stream != null) _stream(Add);
+        else foreach (var row in _in.Rows) Add(row);
+        counted(i);
     });
 }

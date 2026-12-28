@@ -373,17 +373,52 @@ public sealed partial class DebtArchivePageViewModel : ObservableObject
     private readonly DebtSectionViewModel _section;
 
     public DebtArchivePageViewModel(AppHost host, PersonViewModel person, AccountViewModel acct,
-                                    IReadOnlyList<DebtTableArchive> arcs, DebtSectionViewModel section)
+                                    IReadOnlyList<DebtTableArchive> arcs, DebtSectionViewModel section,
+                                    int? firstNumber = null, bool newer = false, bool older = false)
     {
         _host = host; _section = section;
         Account = acct;
         Title = "🗂️ جدول‌های آرشیو — " + person.Name
               + (acct.Entity.MainOfDebtorId is null ? " · 📄 " + acct.Title : "");
         // شمارهٔ جدول از ترتیبِ ساخته شدن (قدیمی‌ترین = اول)؛ نمایش تازه‌به‌کهنه مثلِ سایت
-        var ordered = arcs.OrderBy(a => a.Id).ToList();
-        foreach (var h in ordered.AsEnumerable().Reverse())
-            Archives.Add(new DebtArchiveViewModel(h, host, this, ordered.IndexOf(h) + 1));
+        Show(arcs, firstNumber ?? arcs.Count, newer, older);
     }
+
+    [ObservableProperty] private bool _newer;
+    [ObservableProperty] private bool _older;
+    [ObservableProperty] private bool _reading;
+    public bool Paged => Newer || Older;
+
+    private void Show(IReadOnlyList<DebtTableArchive> arcs, int no, bool newer, bool older)
+    {
+        var items = arcs.OrderByDescending(a => a.Id)
+            .Select((h, i) => new DebtArchiveViewModel(h, _host, this, no - i)).ToArray();
+        Archives.Clear();
+        foreach (var item in items) Archives.Add(item);
+        Newer = newer;
+        Older = older;
+        OnPropertyChanged(nameof(Paged));
+        OnPropertyChanged(nameof(IsEmpty));
+    }
+
+    [RelayCommand] private Task OlderPageAsync() => FlipAsync(false);
+    [RelayCommand] private Task NewerPageAsync() => FlipAsync(true);
+
+    private Task FlipAsync(bool newer) => CrashGuard.RunAsync("آرشیو", async () =>
+    {
+        if (Reading || Archives.Count == 0 || !(newer ? Newer : Older)) return;
+        var edge = (newer ? Archives.First() : Archives.Last()).Entity.Id;
+        var (service, ledger, id) = (_host.Debtors, _host.DbPath, Account.Entity.Id);
+        Reading = true;
+        try
+        {
+            await FlushAsync();
+            var page = await Task.Run(() => service.ReadArchives(id, edge, newer));
+            if (ledger == _host.DbPath && page.Items.Count > 0)
+                Show(page.Items, page.FirstNumber, page.Newer, page.Older);
+        }
+        finally { Reading = false; }
+    });
 
     public AccountViewModel Account { get; }
     public string Title { get; }
@@ -405,6 +440,13 @@ public sealed partial class DebtArchivePageViewModel : ObservableObject
         Archives.Remove(a);
         OnPropertyChanged(nameof(IsEmpty));
         await Account.LoadArchiveCountAsync();
+        if (Archives.Count == 0 && Paged)
+        {
+            var (service, ledger, id) = (_host.Debtors, _host.DbPath, Account.Entity.Id);
+            var page = await Task.Run(() => service.ReadArchives(id));
+            if (_host.DbPath != ledger) return;
+            Show(page.Items, page.FirstNumber, page.Newer, page.Older);
+        }
         if (Archives.Count == 0) await _section.CloseOverlayAsync();
     });
 }

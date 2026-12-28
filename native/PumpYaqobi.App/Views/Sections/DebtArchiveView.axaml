@@ -16,7 +16,11 @@
       <Button Classes="accent" Content="✕ بستن" Command="{Binding CloseCommand}" />
     </c:SectionPage.Toolbar>
 
-    <StackPanel Spacing="14">
+    <StackPanel Spacing="14" IsEnabled="{Binding !Reading}">
+      <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding Paged}">
+        <Button Classes="ghost" Content="تازه‌تر" Command="{Binding NewerPageCommand}" IsEnabled="{Binding Newer}" />
+        <Button Classes="ghost" Content="قدیمی‌تر" Command="{Binding OlderPageCommand}" IsEnabled="{Binding Older}" />
+      </StackPanel>
       <TextBlock Text="این حساب هنوز جدولِ آرشیوی ندارد" Classes="muted" HorizontalAlignment="Center"
                  Margin="0,26" IsVisible="{Binding IsEmpty}" />
       <ItemsControl ItemsSource="{Binding Archives}">
