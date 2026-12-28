@@ -113,11 +113,11 @@ public sealed record PumpTheme(
         new[] { C("#ffffff"), C("#ffffff"), C("#ffffff") },
         new[] { C("#F1F5FB"), C("#F1F5FB"), C("#F1F5FB"), C("#F1F5FB") },
         new[] { C("#2568EF"), C("#195DE2"), C("#1554D2") },
-        Section: C("#E6EEFA"),
-        Input: C("#E8EFFA"),
+        Section: C("#F1F5FB"),
+        Input: C("#F5F8FC"),
         NavActiveBg: new[] { C("#246AF3"), C("#195DE2"), C("#1554D2") },
         NavActiveFg: C("#ffffff"),
-        CardShadow: "0 1 3 0 #100E2141",
+        CardShadow: "0 2 4 0 #150E2141",
         CardShadowHover: "0 2 6 0 #190E2141",
         SectionShadow: "0 1 0 0 #0C0E2141");
 

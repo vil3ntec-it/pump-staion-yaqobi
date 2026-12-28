@@ -46,7 +46,8 @@ internal static class Program
         //  می‌شمارد همان رفتارِ پیشین را ببیند؛ فقط ‎idle‎ (خودِ مهلت را می‌سنجد) و ‎years‎
         //  (سرعتِ برگشت با همان چیزی که کاربر دارد) مهلتِ واقعیِ برنامه را نگه می‌دارند.
         if (!outDir.Equals("idle", StringComparison.OrdinalIgnoreCase)
-            && !outDir.Equals("years", StringComparison.OrdinalIgnoreCase))
+            && !outDir.Equals("years", StringComparison.OrdinalIgnoreCase)
+            && !(outDir.Equals("receiptscale", StringComparison.OrdinalIgnoreCase) && args.Contains("desktop")))
             PumpYaqobi.App.Controls.ExcelGrid.ParkGrace = TimeSpan.Zero;
         //  ⚡ و کارهای پس از ورود بی مکث (‎StartDelay‎) — هر سنجه همان ترتیبِ پیشین را می‌بیند
         if (Environment.GetEnvironmentVariable("PUMP_START_DELAY") != "1")
@@ -214,6 +215,7 @@ internal static class Program
         // ══ «هر بخش رو باز می‌کنم جدول‌ها یک ثانیه بعد میان» ═══════════════
         //     dotnet run --project PumpYaqobi.UiTests -- sectionopen
         if (outDir.Equals("sectionopen", StringComparison.OrdinalIgnoreCase)) return SectionOpen.Run();
+        if (outDir.Equals("receiptscale", StringComparison.OrdinalIgnoreCase)) return ReceiptScale.Run(args);
         // ══ «یک ردیف چقدر آب می‌خورد» — ریشهٔ کندیِ ورق ════════════════════
         //     dotnet run --project PumpYaqobi.UiTests -- rowcost
         if (outDir.Equals("rowcost", StringComparison.OrdinalIgnoreCase)) return RowCost.Run();

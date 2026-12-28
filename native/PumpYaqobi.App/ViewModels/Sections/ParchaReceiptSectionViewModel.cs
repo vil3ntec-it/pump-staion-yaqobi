@@ -235,7 +235,7 @@ public sealed partial class ParchaReceiptSectionViewModel : SectionViewModel, IR
     /// </summary>
     public async Task AddRowsAsync(int count)
     {
-        for (var i = 0; i < count; i++) await _host.ParchaReceipts.AddAsync();
+        await _host.ParchaReceipts.AddRangeAsync(count);
         await RefreshAsync();
     }
 

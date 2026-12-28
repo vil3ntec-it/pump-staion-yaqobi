@@ -81,6 +81,9 @@ public partial class ExcelGrid
     /// <summary>الان با پنجرهٔ چسبان کار می‌کنیم؟ (سنجش‌ها می‌خوانند)</summary>
     public bool DiagSticky => _sticky;
 
+    // Heavy cell templates can opt into a single viewport. The sticky host
+    // still owns the full extent and uses the same row and scroll calculations.
+    public bool LimitRowOverscan { get; set; }
     private bool _sticky;
     private double _windowH;
     private double _stickyY;
@@ -156,7 +159,7 @@ public partial class ExcelGrid
         //  ~۲۰ ردیف داشت و گامِ چرخ روی جدولِ هزار ردیفی هر از گاه ۳۰۰ تا ۴۵۰ms می‌شد
         //  (ردیفِ تازه ساخته می‌شد). نیم صفحهٔ اضافه زیرِ دید همان ذخیرهٔ بازچرخانی
         //  است — ‎bigtable‎ با آن دو بار سبز: بیشینهٔ گام ≤۱۱۷ms، درستیِ ترتیب ✅.
-        _windowH = Math.Min(screen * 1.5 + Lift(), total);
+        _windowH = Math.Min(screen * (LimitRowOverscan ? 1.0 : 1.5) + Lift(), total);
         _blind = BlindTop();
         if (!_sticky)
         {

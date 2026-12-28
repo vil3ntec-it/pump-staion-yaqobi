@@ -156,6 +156,7 @@ internal static class YearsAudit
             if (only.Length > 0 && !only.Contains(sec.Id)) continue;
             Mark("بخشِ " + sec.Id + " — رفتن (داده + اولین چیدمان)", () => Wait(win, vm.GoAsync(sec)));
             Mark("  " + sec.Id + ": ته‌نشین شدنِ چیدمان", () => Settle(win));
+            InventoryPage(win, sec.Id, ReferenceEquals(vm.Current, sec));
             if (Sales > 0) MeasurePage(win, sec.Id);
             Console.WriteLine($"     ({LastPasses} پاس · {GridDiag(win)})");
             foreach (var sub in sec.SubSections.ToList())
@@ -163,6 +164,7 @@ internal static class YearsAudit
                 // ⚠️ مثلِ خودِ کاربر: فقط باز کردن، و انتظار برای همان باری که
                 // ‎MainViewModel‎ می‌کند — نه یک ‎OnActivatedAsync‎ی اضافه از این‌جا.
                 Mark("  زیربخشِ " + sub.Id, () => { sec.ShowSub(sub); Wait(win, vm.LastSubOpen ?? Task.CompletedTask); Settle(win); });
+                InventoryPage(win, sec.Id + "/" + sub.Id, ReferenceEquals(vm.Current, sec) && ReferenceEquals(sec.OpenSub, sub));
                 if (Sales > 0) MeasurePage(win, sec.Id + "/" + sub.Id);
                 Console.WriteLine($"     ({LastPasses} پاس · {GridDiag(win)})");
                 sec.CloseSub();
@@ -405,6 +407,23 @@ internal static class YearsAudit
     }
 
     // Layout and headless Skia capture are separate costs. Do not time a stationary scrollbar.
+    // Opt-in structural inventory. No text, values or account identifiers are logged.
+    // This measures mounted controls only. TypeAll independently exercises input.
+    private static readonly bool Inventory = Environment.GetEnvironmentVariable("PUMP_UI_INVENTORY") == "1";
+
+    private static void InventoryPage(Window win, string id, bool opened)
+    {
+        if (!Inventory) return;
+        var controls = win.GetVisualDescendants().OfType<Control>().Where(c => c.IsEffectivelyVisible).ToArray();
+        var grids = controls.OfType<DataGrid>().ToArray();
+        var boxes = controls.OfType<TextBox>().ToArray();
+        var writable = boxes.Count(b => b.IsEnabled && !b.IsReadOnly && b.PasswordChar == default);
+        var columns = grids.SelectMany(g => g.Columns).Where(c => c.IsVisible).ToArray();
+        Console.WriteLine($"INVENTORY {id} opened={opened} grids={grids.Length} columns={columns.Length} " +
+            $"textColumns={columns.Count(c => c is DataGridTextColumn && !c.IsReadOnly)} " +
+            $"boxes={boxes.Length} editable={writable} buttons={controls.OfType<Button>().Count()}");
+    }
+
     private static void MeasurePage(Window win, string id)
     {
         using var first = win.CaptureRenderedFrame() ?? throw new InvalidOperationException(id);

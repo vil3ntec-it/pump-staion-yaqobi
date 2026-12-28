@@ -53,6 +53,9 @@ public sealed class ParchaDataService
     public async Task<ParchaReport?> CurrentAsync(FuelType fuel, CancellationToken ct = default)
     {
         await using var db = _dbf.Create();
+        // On an empty fuel ledger avoid compiling and materializing the two
+        // shift joins. PrevEndAsync reuses this same indexed existence query.
+        if (!await db.Reports.AnyAsync(r => r.Fuel == fuel, ct)) return null;
         return await db.Reports.AsNoTracking()
             .Include(r => r.DayShift).Include(r => r.NightShift)
             .Where(r => r.Fuel == fuel)
@@ -265,29 +268,35 @@ public sealed class ParchaDataService
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
         var reps = db.Reports.AsNoTracking().Where(r => r.Fuel == fuel && r.DateKey <= dateKey);
+        if (!await db.Reports.AnyAsync(r => r.Fuel == fuel, ct)) return null;
         var num = Math.Max(0, pumpNum);
-        var day = await reps.Where(r => r.DayShift != null
-                                        && (num > 0 ? r.DayShift!.PumpNum == num : r.DayShift!.PumpNum <= 0))
-                            .Select(r => new { r.DateKey, r.Id, Sid = r.DayShift!.Id, r.DayShift!.End })
-                            .ToListAsync(ct);
-        var nig = await reps.Where(r => r.NightShift != null
-                                        && (num > 0 ? r.NightShift!.PumpNum == num : r.NightShift!.PumpNum <= 0))
-                            .Select(r => new { r.DateKey, r.Id, Sid = r.NightShift!.Id, r.NightShift!.End })
-                            .ToListAsync(ct);
-        var me = (dateKey, reportId, night ? 1 : 0);
-        static int Cmp((int, long, int) a, (int, long, int) b) =>
-            a.Item1 != b.Item1 ? a.Item1.CompareTo(b.Item1)
-            : a.Item2 != b.Item2 ? a.Item2.CompareTo(b.Item2) : a.Item3.CompareTo(b.Item3);
+        // Walk the existing (Fuel, DateKey, rowid) index backwards. The first
+        // eligible shift in (date, report, night-before-day) order is the same
+        // predecessor as the former maximum over both complete shift lists.
+        var candidates = reps
+            .Where(r => r.DateKey < dateKey || r.Id < reportId || (night && r.Id == reportId))
+            .Where(r => (r.DayShift != null && (num > 0 ? r.DayShift.PumpNum == num : r.DayShift.PumpNum <= 0))
+                     || (r.NightShift != null && (num > 0 ? r.NightShift.PumpNum == num : r.NightShift.PumpNum <= 0)))
+            .OrderByDescending(r => r.DateKey).ThenByDescending(r => r.Id)
+            .Select(r => new
+            {
+                r.DateKey, r.Id,
+                DayId = (long?)r.DayShift!.Id, DayPump = (int?)r.DayShift!.PumpNum, DayEnd = (decimal?)r.DayShift!.End,
+                NightId = (long?)r.NightShift!.Id, NightPump = (int?)r.NightShift!.PumpNum, NightEnd = (decimal?)r.NightShift!.End
+            });
 
-        (int, long, int)? best = null;
-        decimal end = 0m;
-        foreach (var (k, sid, e) in day.Select(x => ((x.DateKey, x.Id, 0), x.Sid, x.End))
-                                       .Concat(nig.Select(x => ((x.DateKey, x.Id, 1), x.Sid, x.End))))
+        bool Eligible(long? id, int? pump, decimal? end) =>
+            id.HasValue && id != selfShiftId && end > 0m && (num > 0 ? pump == num : pump <= 0);
+
+        await foreach (var row in candidates.AsAsyncEnumerable().WithCancellation(ct))
         {
-            if (e <= 0m || sid == selfShiftId || Cmp(k, me) >= 0) continue;
-            if (best is null || Cmp(k, best.Value) > 0) { best = k; end = e; }
+            // On this same report only day can precede night. Never take the
+            // current night, even when selfShiftId was omitted by the caller.
+            if ((row.DateKey != dateKey || row.Id != reportId)
+                && Eligible(row.NightId, row.NightPump, row.NightEnd)) return row.NightEnd;
+            if (Eligible(row.DayId, row.DayPump, row.DayEnd)) return row.DayEnd;
         }
-        return best is null ? null : end;
+        return null;
     }
 
     /// <summary>

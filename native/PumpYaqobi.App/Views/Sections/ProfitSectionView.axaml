@@ -258,18 +258,26 @@
           <!-- ══ درآمدها و مصارف ══ -->
           <Grid ColumnDefinitions="*,12,*">
             <Border Grid.Column="0" Classes="card calm" Padding="16,14">
+              <Grid>
+              <Border HorizontalAlignment="Left" Width="4" CornerRadius="2" Margin="0,4"
+                      Background="{Binding IncomeBrushShown, Converter={x:Static th:ResourceKeyToBrushConverter.Instance}, ConverterParameter=ink}" />
               <StackPanel Spacing="6">
                 <TextBlock Text="{Binding IncomeTitleShown}" Classes="label" FontSize="13" />
                 <TextBlock Text="{Binding IncomeShown}" FontWeight="Bold" FontSize="24"
                            Foreground="{Binding IncomeBrushShown, Converter={x:Static th:ResourceKeyToBrushConverter.Instance}, ConverterParameter=ink}" />
               </StackPanel>
+              </Grid>
             </Border>
             <Border Grid.Column="2" Classes="card calm" Padding="16,14">
+              <Grid>
+              <Border HorizontalAlignment="Left" Width="4" CornerRadius="2" Margin="0,4"
+                      Background="{Binding ExpenseBrushShown, Converter={x:Static th:ResourceKeyToBrushConverter.Instance}, ConverterParameter=ink}" />
               <StackPanel Spacing="6">
                 <TextBlock Text="💸 مصارف" Classes="label" FontSize="13" />
                 <TextBlock Text="{Binding ExpenseShown}" FontWeight="Bold" FontSize="24"
                            Foreground="{Binding ExpenseBrushShown, Converter={x:Static th:ResourceKeyToBrushConverter.Instance}, ConverterParameter=ink}" />
               </StackPanel>
+              </Grid>
             </Border>
           </Grid>
 
@@ -343,6 +351,14 @@
         </StackPanel>
       </Border>
 
+      <c:LazyBox x:Name="LowerForms" PlaceholderHeight="1050" Lookahead="36" Content="{Binding}">
+        <!-- The default view locator would resolve this VM to ProfitSectionView again. -->
+        <c:LazyBox.ContentTemplate>
+          <DataTemplate><Border /></DataTemplate>
+        </c:LazyBox.ContentTemplate>
+        <c:LazyBox.Deferred>
+          <DataTemplate x:DataType="vm:ProfitSectionViewModel">
+            <StackPanel Spacing="12">
       <!-- ══ خرید عمده از مشتریان ═════════════════════════════════════════
            «اون‌ها رو هم بهتر کن، خیلی داغون استن.» شش کادر و یک دکمه در یک
            ‎WrapPanel‎ی با پهناهای دستی بودند، پس با هر پهنای پنجره جای
@@ -504,6 +520,10 @@
           </Grid>
         </StackPanel>
       </Border>
+            </StackPanel>
+          </DataTemplate>
+        </c:LazyBox.Deferred>
+      </c:LazyBox>
       </StackPanel>
     </Panel>
   </c:SectionPage>

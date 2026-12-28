@@ -267,7 +267,15 @@ internal static class ProfitStorageProbe
         var view = win.GetVisualDescendants().OfType<PumpYaqobi.App.Views.Sections.ProfitSectionView>()
                       .FirstOrDefault(v => v.IsEffectivelyVisible);
         if (view is null) { Check("صفحهٔ مفاد/ضرر پیدا شد", false); return; }
+        // Exercise the same off-screen controls after scrolling to them.
+        var page = win.GetVisualDescendants().OfType<ScrollViewer>().First(x => x.Name == "PageScroll");
+        page.ScrollToEnd();
+        Settle(win);
         var boxes = view.GetVisualDescendants().OfType<TextBox>().Where(t => t.Classes.Contains("plbox")).ToList();
+        page.ScrollToHome();
+        Settle(win);
+        Check("کادرهای پایین صفحه بعد از برگشت باقی می‌مانند", boxes.Count >= 12 &&
+            boxes.All(box => view.GetVisualDescendants().Contains(box)), boxes.Count.ToString());
         //  ۷ کادرِ پیشین + ۴ کادرِ تبدیلِ تیل + جست‌وجوی تاریخچهٔ تبدیل (۱۴۰۵/۰۷/۱۸)
         Check("دوازده کادرِ تایپ، همه یک سبک", boxes.Count == 12, boxes.Count.ToString());
         var hs = boxes.Select(b => Math.Round(b.Bounds.Height, 1)).Distinct().ToList();

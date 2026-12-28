@@ -158,9 +158,11 @@
           <!-- ⛔ لوگوی برنامه (۱۴۰۵/۰۷/۱۵، خواستهٔ صاحب ریپو: «این لوگو یا آیکونِ
                برنامه باشد، قبلی را بردار»). در این اندازه فقط «V» — نوشتهٔ VILL3N
                در ۳۰ پیکسل خوانا نیست؛ نشانِ کامل در پردهٔ لودینگ و آیکونِ بزرگ است. -->
-          <Border Width="30" Height="30" CornerRadius="8" ClipToBounds="True" VerticalAlignment="Center">
-            <Path Data="{StaticResource Icon.pump}" Stroke="{DynamicResource Pump.HeaderTitle}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" Stretch="Uniform" Margin="3" />
-          </Border>
+          <Button Classes="ghost" Click="ToggleRail" Focusable="False" ToolTip.Tip="باز و بسته کردن فهرست بخش‌ها"
+                  AutomationProperties.Name="باز و بسته کردن فهرست بخش‌ها" Padding="5" VerticalAlignment="Center">
+            <Path Data="M3 3H21V21H3Z M15 3V21 M7 8L11 12L7 16" Width="18" Height="18" Stretch="Uniform"
+                  Stroke="{DynamicResource Pump.HeaderTitle}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" />
+          </Button>
           <TextBlock Text="{Binding BrandName}" FontSize="18" Margin="6,0" FontWeight="Black" MaxWidth="188" TextTrimming="CharacterEllipsis"
                      Foreground="{DynamicResource Pump.HeaderTitle}" VerticalAlignment="Center" />
           <!-- ● چراغِ سرور — خواستهٔ صاحب ریپو: «بغلِ اسمِ پمپ یعقوبی یک نقطه
@@ -442,12 +444,15 @@
                 Focusable="False" ToolTip.Tip="باز و بسته کردن فهرست بخش‌ها"
                 AutomationProperties.Name="فهرست بخش‌ها">
           <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-            <Path Width="20" Height="15" Stretch="Fill" Stroke="#E5EFFF" StrokeThickness="2"
-                  StrokeLineCap="Round" Data="M2 4H22 M2 12H22 M2 20H22" />
-            <TextBlock Classes="rail-label" Text="بخش‌ها" FontWeight="Bold" FontSize="16" />
+            <Border CornerRadius="10" Background="#246AF3" Width="33" Height="33" VerticalAlignment="Center">
+              <Path Data="{StaticResource Icon.pump}" Margin="6" Stretch="Uniform" Stroke="White"
+                    StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" />
+            </Border>
+            <TextBlock Classes="rail-label" Text="{Binding BrandName}" FontWeight="Bold" FontSize="17"
+                       MaxWidth="124" TextTrimming="CharacterEllipsis" />
           </StackPanel>
         </Button>
-      <c:NavStrip Grid.Row="1" Name="Nav">
+      <c:NavStrip Grid.Row="1" Name="Nav" Margin="0,8,0,0">
         <ItemsControl Name="NavItems" ItemsSource="{Binding NavSections}">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate><StackPanel Orientation="Vertical" /></ItemsPanelTemplate>
@@ -457,7 +462,7 @@
               <!-- ⛔ جابه‌جا کردن با کشیدن و رها کردن (۱۴۰۵/۰۷/۱۶ — «با کشیدنشان،
                    نه کلیکِ راست یا چپ»): ‎Controls.NavDrag‎. فقط ترتیبِ دیدن؛ شرح
                    بالای ‎NavOrder‎. راست‌کلیک فقط «ترتیبِ پیش‌فرض» را دارد. -->
-              <Button Classes="nav" Margin="0,2"
+              <Button Classes="nav" Margin="0,3"
                       Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).GoCommand}"
                       CommandParameter="{Binding}"
                       AutomationProperties.Name="{Binding Title}" ToolTip.Tip="{Binding Title}">
@@ -469,7 +474,7 @@
                 <Classes.active>
                   <Binding Path="IsActive" />
                 </Classes.active>
-                <StackPanel Orientation="Horizontal" Spacing="8">
+                <StackPanel Orientation="Horizontal" Spacing="12">
                   <Border Classes="icon-badge">
                     <Path Classes="section-icon" Data="{Binding IconKey, Converter={StaticResource IconLookup}}"
                           StrokeThickness="1.75" StrokeLineCap="Round" StrokeJoin="Round"

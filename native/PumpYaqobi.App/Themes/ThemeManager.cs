@@ -264,9 +264,9 @@ public static class ThemeManager
         Br("GridLine", Mix(t.Card, t.Border, 0.75));
         Br("RowAlt", PumpTheme.C(t.IsDark ? "#182C46" : "#F6F9FE"));
         Br("Shadow", WithAlpha(Colors.Black, t.IsDark ? 0.55 : 0.16));
-        var ok = t.IsDark ? PumpTheme.C("#4ade80") : PumpTheme.C("#15803d");
+        var ok = t.IsDark ? PumpTheme.C("#4ade80") : PumpTheme.C("#00785E");
         var warn = t.IsDark ? PumpTheme.C("#fbbf24") : PumpTheme.C("#b45309");
-        var danger = t.IsDark ? PumpTheme.C("#f87171") : PumpTheme.C("#b91c1c");
+        var danger = t.IsDark ? PumpTheme.C("#f87171") : PumpTheme.C("#C62E4F");
         var info = t.IsDark ? PumpTheme.C("#60a5fa") : PumpTheme.C("#1d4ed8");
         // پلهٔ چهارمِ نوارِ کارت‌ها (۸۵٪ تا ۹۰٪) — بینِ زرد و سرخ
         var orange = t.IsDark ? PumpTheme.C("#fb923c") : PumpTheme.C("#c2410c");
