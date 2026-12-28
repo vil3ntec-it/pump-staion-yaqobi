@@ -633,7 +633,7 @@ public sealed partial class InvoiceSectionViewModel : SectionViewModel
             var rate = _host.Settings.UnionRate(row.Entity.Fuel);
             await _host.Invoices.ApproveAsync(row.Entity.Id, rate);
             await ReloadAsync();
-            await RepickDetailAsync(row);
+            await RepickDetail(row);
             _host.Toast("✅ فاکتور تایید شد", ToastKind.Ok);
         });
 
@@ -647,7 +647,7 @@ public sealed partial class InvoiceSectionViewModel : SectionViewModel
             await row.FlushAsync();
             await _host.Invoices.RevertAsync(row.Entity.Id);
             await ReloadAsync();
-            await RepickDetailAsync(row);
+            await RepickDetail(row);
             _host.Toast("↩️ به صف برگشت", ToastKind.Warn);
         });
 
@@ -663,7 +663,7 @@ public sealed partial class InvoiceSectionViewModel : SectionViewModel
         return entity is null ? null : new InvoiceRowViewModel(entity, this);
     }
 
-    private async Task RepickDetailAsync(InvoiceRowViewModel row)
+    private async Task RepickDetail(InvoiceRowViewModel row)
     {
         if (!ReferenceEquals(Detail, row)) return;
         Detail = await FindRowAsync(row.Entity.Id) ?? Detail;

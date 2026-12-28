@@ -18,8 +18,8 @@
 
     <StackPanel Spacing="14" IsEnabled="{Binding !Reading}">
       <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding Paged}">
-        <Button Classes="ghost" Content="تازه‌تر" Command="{Binding NewerPageCommand}" IsEnabled="{Binding Newer}" />
-        <Button Classes="ghost" Content="قدیمی‌تر" Command="{Binding OlderPageCommand}" IsEnabled="{Binding Older}" />
+        <Button Classes="ghost" Content="قبلی" Command="{Binding NewerPageCommand}" IsEnabled="{Binding Newer}" />
+        <Button Classes="ghost" Content="بعدی" Command="{Binding OlderPageCommand}" IsEnabled="{Binding Older}" />
       </StackPanel>
       <TextBlock Text="این حساب هنوز جدولِ آرشیوی ندارد" Classes="muted" HorizontalAlignment="Center"
                  Margin="0,26" IsVisible="{Binding IsEmpty}" />
@@ -122,7 +122,7 @@
                 </StackPanel>
 
                 <!-- ── جدولِ ویرایش‌شدنی — همان ستون‌های ‎#pm-tbl‎ ── -->
-                <c:ExcelGrid ItemsSource="{Binding Rows}" GrowsOnEnter="True" x:CompileBindings="False"
+                <c:ExcelGrid LimitRowOverscan="True" ItemsSource="{Binding Rows}" GrowsOnEnter="True" x:CompileBindings="False"
                              RowDeleteCommand="{Binding DeleteRowCommand}" Classes="archive"
                              DataContextChanged="OnArchiveGridContext">
                   <DataGrid.Columns>
