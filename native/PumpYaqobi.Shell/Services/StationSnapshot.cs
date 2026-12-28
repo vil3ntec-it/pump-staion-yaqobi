@@ -41,7 +41,16 @@ public static class StationSnapshot
     /// عکسِ تازه. ‎gate‎ هشِ رمزِ مدیر است (هرگز خودِ رمز) — قفلِ اپِ کارمندان.
     /// </summary>
     public static async Task<Dictionary<string, object?>> BuildAsync(
-        AppHost host, CancellationToken ct = default)
+        AppHost host, CancellationToken ct = default) => await BuildCoreAsync(host, null, ct);
+
+    // Only the cloud route already has a byte budget. The LAN contract
+    // still receives the complete snapshot.
+    public static Task<Dictionary<string, object?>> BuildCloudAsync(
+        AppHost host, CancellationToken ct = default, int budget = CloudBudgetBytes) =>
+        BuildCoreAsync(host, new CloudWindow(budget), ct);
+
+    private static async Task<Dictionary<string, object?>> BuildCoreAsync(
+        AppHost host, CloudWindow? window, CancellationToken ct)
     {
         var s = host.Settings;
 
@@ -50,7 +59,8 @@ public static class StationSnapshot
         // Share reads only inside this build. Never retain ledger data across accounts or builds.
         var buys = new List<FuelPurchase>();
         var companies = await host.Companies.ListAsync(ct);
-        var expenses = await host.ExpenseLedger.ListAsync(null, ct);
+        var (expenses, expenseTotal) = await CloudWindow.ReadAsync(
+            host.ExpenseLedger, host.Expenses.Total, 4, window, ct);
         var regular = await host.Debtors.CardAccountsAsync(ct: ct);
 
         var snap = new Dictionary<string, object?>
@@ -75,14 +85,18 @@ public static class StationSnapshot
             // ‎false‎ یعنی دفتر آن‌قدر بزرگ است که ردیف‌ها به گوشی برده نشدند —
             // فقط جمع‌ها. اپ همین را به کارمند می‌گوید، نه جدولِ خالی.
             ["detail"] = detailed,
-            ["sections"] = await SectionsAsync(host, companies, expenses, buys, ct),
+            ["sections"] = await SectionsAsync(host, companies, expenses, expenseTotal, buys, window, ct),
         };
         await AddTankListAsync(host, (Dictionary<string, object?>)snap["tank"]!, ct);
         snap["alerts"] = Alerts(snap["debtors"] as List<object?>, snap["tank"] as Dictionary<string, object?>);
         // چهار عددِ نوارِ بالای برنامهٔ کامپیوتر — همان ‎MainViewModel.Banner‎، تا
         // صاحبِ پمپ در گوشی هم اول همین چهار عدد را ببیند.
-        snap["banner"] = await BannerAsync(host, companies, expenses, regular, ct);
-        return snap;
+        // The daily banner must still include today's expenses when their
+        // detail month did not fit. Keep the same calculator and date filter.
+        IEnumerable<Expense> bannerRows = window?.Dropped.Contains(Shamsi.ThisMonth()) == true
+            ? host.ExpenseLedger.ReportRows(Shamsi.ThisMonth()) : expenses;
+        snap["banner"] = await BannerAsync(host, companies, bannerRows, regular, ct);
+        return window is null ? snap : FitCloud(snap, window.Budget, window.Dropped);
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -551,13 +565,12 @@ public static class StationSnapshot
     //  فیلتر می‌کند بی این‌که تاریخ را دوباره بخواند.
 
     private static async Task<Dictionary<string, object?>> SectionsAsync(AppHost host,
-        List<TilCompany> companies, List<Expense> exp, List<FuelPurchase> buys, CancellationToken ct)
+        List<TilCompany> companies, List<Expense> exp, decimal expenseTotal, List<FuelPurchase> buys, CloudWindow? window, CancellationToken ct)
     {
         var out_ = new Dictionary<string, object?>();
 
         // ── گاوصندوق ────────────────────────────────────────────────────────
-        var safe = await host.SafeLedger.ListAsync(null, ct);
-        var safeSum = host.Safe.Summarize(safe);
+        var (safe, safeSum) = await CloudWindow.ReadAsync(host.SafeLedger, host.Safe.Summarize, 5, window, ct);
         out_["safe"] = Section("گاوصندوق",
             new[] { "تاریخ", "نوع", "شرح", "مقدار", "واحد" },
             safe.Select(e => new[]
@@ -578,8 +591,7 @@ public static class StationSnapshot
             });
 
         // ── صرافی ───────────────────────────────────────────────────────────
-        var ex = await host.ExchangeLedger.ListAsync(null, ct);
-        var exSum = host.Exchange.Summarize(ex);
+        var (ex, exSum) = await CloudWindow.ReadAsync(host.ExchangeLedger, host.Exchange.Summarize, 8, window, ct);
         out_["sarrafi"] = Section("صرافی",
             new[] { "تاریخ", "شرح", "مبلغ", "واحد", "فی", "دالر", "بردگی", "باقی" },
             ex.Select(r => new[]
@@ -610,11 +622,10 @@ public static class StationSnapshot
                 r.DateShamsi ?? "", r.Title ?? "", Shamsi.Money(r.Amount), r.Note ?? "",
             }),
             exp.Select(r => r.MonthKey ?? ""),
-            new[] { new[] { "جمله مصارف", Shamsi.Money(host.Expenses.Total(exp)) } });
+            new[] { new[] { "جمله مصارف", Shamsi.Money(expenseTotal) } });
 
         // ── چکنه ────────────────────────────────────────────────────────────
-        var ret = await host.RetailLedger.ListAsync(null, ct);
-        var retSum = host.Retail.Summarize(ret);
+        var (ret, retSum) = await CloudWindow.ReadAsync(host.RetailLedger, host.Retail.Summarize, 8, window, ct);
         out_["chakana"] = Section("چکنه",
             new[] { "تاریخ", "نام", "تیل", "مقدار", "فی", "بردگی", "رسید", "الباقی" },
             ret.Select(r => new[]
@@ -826,7 +837,7 @@ public static class StationSnapshot
     /// سرویس‌ها؛ هیچ حسابِ تازه‌ای این‌جا نیست.
     /// </summary>
     private static async Task<List<string[]>> BannerAsync(AppHost host,
-        List<TilCompany> companies, List<Expense> expenses, Dictionary<long, List<DebtAccount>> accounts,
+        List<TilCompany> companies, IEnumerable<Expense> expenses, Dictionary<long, List<DebtAccount>> accounts,
         CancellationToken ct)
     {
         var compAlbaqi = companies.Sum(c => host.Company.Summarize(c, c.Rows).AlbaqiAfn);
@@ -1007,14 +1018,19 @@ public static class StationSnapshot
     /// ماه‌های پیش‌تر فقط در شبکهٔ پمپ است.
     /// </summary>
     public static Dictionary<string, object?> ForCloud(Dictionary<string, object?> snap, int budget = CloudBudgetBytes)
+        => FitCloud(snap, budget, null);
+
+    private static Dictionary<string, object?> FitCloud(Dictionary<string, object?> snap, int budget,
+                                                        HashSet<string>? dropped)
     {
-        if (WireBytes(snap) <= budget) return snap;
+        if (dropped is not { Count: > 0 } && WireBytes(snap) <= budget) return snap;
 
         var copy = new Dictionary<string, object?>(snap);
         var secs = snap.TryGetValue("sections", out var so) ? so as Dictionary<string, object?> : null;
         var months = (secs?.Values ?? Enumerable.Empty<object?>())
             .OfType<Dictionary<string, object?>>()
             .SelectMany(s => s.TryGetValue("m", out var m) ? m as List<string> ?? new() : new())
+            .Concat(dropped ?? Enumerable.Empty<string>())
             .Where(m => m.Length > 0).Distinct().OrderByDescending(m => m, StringComparer.Ordinal).ToList();
 
         //  ‎keep‎ = چند ماهِ آخر بماند (‎-1‎ = همه)
@@ -1046,6 +1062,10 @@ public static class StationSnapshot
 
         bool Fits(int keep)
         {
+            // A retained range containing an evicted month cannot possibly
+            // fit. Never publish a partial month or omit it from the search.
+            if (keep > 0 && dropped is { Count: > 0 }
+                && string.CompareOrdinal(months[keep - 1], dropped.Max(StringComparer.Ordinal)) <= 0) return false;
             copy["sections"] = Trim(keep);
             return WireBytes(copy) <= budget;
         }
@@ -1091,6 +1111,59 @@ public static class StationSnapshot
         if (Fits(Math.Min(1, months.Count))) return copy;
         Fits(0);
         return copy;
+    }
+
+    // Eight JSON strings require at least 25 bytes (quotes, commas and
+    // brackets), even before any values, month labels or envelope. Once
+    // the newest rows exceed that lower bound, the oldest whole month is
+    // impossible to send at this budget. Undated rows follow Trim's special
+    // rule. Every row still reaches the existing decimal calculator in order.
+    private sealed class CloudWindow(int budget)
+    {
+        public int Budget => budget;
+        public HashSet<string> Dropped { get; } = new(StringComparer.Ordinal);
+        public static async Task<(List<T>, TResult)> ReadAsync<T, TResult>(LedgerService<T> service,
+            Func<IEnumerable<T>, TResult> calculate, int columns, CloudWindow? window, CancellationToken ct)
+            where T : EntityBase, ILedgerRow, new()
+        {
+            if (window is null)
+            {
+                var all = await service.ListAsync(null, ct);
+                return (all, calculate(all));
+            }
+            var months = new SortedDictionary<string, List<T>>(StringComparer.Ordinal);
+            var undated = new List<T>();
+            int count = 0, limit = window.Budget / (3 * columns + 1);
+            string? through = null;
+
+            IEnumerable<T> Observe()
+            {
+                foreach (var row in service.ReportRows(null))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var key = row.MonthKey ?? "";
+                    if (key.Length == 0) undated.Add(row);
+                    else if (string.CompareOrdinal(key, through) <= 0) window.Dropped.Add(key);
+                    else
+                    {
+                        if (!months.TryGetValue(key, out var group)) months.Add(key, group = new());
+                        group.Add(row);
+                        if (++count > limit)
+                        {
+                            var first = months.First();
+                            count -= first.Value.Count;
+                            through = first.Key;
+                            window.Dropped.Add(first.Key);
+                            months.Remove(first.Key);
+                        }
+                    }
+                    yield return row;
+                }
+            }
+            var result = calculate(Observe());
+            return (undated.Concat(months.Values.SelectMany(m => m))
+                .OrderBy(r => r.DateKey).ThenBy(r => r.Id).ToList(), result);
+        }
     }
 
     private static Dictionary<string, object?> Section(

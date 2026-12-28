@@ -379,6 +379,18 @@ internal static class PersonAudit
 
         Check($"جدولِ آرشیو ماند ({main.ArchiveCount} جدول)", main.ArchiveCount == 1);
         Check($"جدولِ زنده خالی ماند ({main.Rows.Count} ردیف)", main.Rows.Count == 0);
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Round14Probe.WaitForCommand(win, again.OpenArchivesAsync(main));
+        Pump(win);
+        Console.WriteLine($"debt/archive layout={watch.Elapsed.TotalMilliseconds:F2} ms");
+        Check("آرشیو همان حساب بعد از بازخوانی نمایش داده شد",
+              debt.Overlay is DebtArchivePageViewModel archive && ReferenceEquals(archive.Account, main)
+              && archive.Archives.Count == 1 && archive.Archives[0].Rows.Count > 0);
+        Round14Probe.WaitForCommand(win, debt.CloseOverlayAsync());
+        Pump(win);
+        Check("بازگشت از آرشیو به همان حساب", debt.Overlay is null && ReferenceEquals(again.Current, main)
+              && main.Rows.Count == 0 && main.ArchiveCount == 1);
     }
 
     // ══════════════════════════════════════════════════════════════════════

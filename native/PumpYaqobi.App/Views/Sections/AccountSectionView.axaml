@@ -1031,7 +1031,10 @@
                       Command="{Binding SetTabCommand}" CommandParameter="backups" />
             </StackPanel>
             <StackPanel>
-                <TextBlock Text="ردیفی نیست." Classes="muted" IsVisible="{Binding !Rows.Count}" />
+                <TextBlock Text="در حال خواندن تاریخچه…" Classes="muted" IsVisible="{Binding HistoryLoading}" />
+                <Border IsVisible="{Binding !HistoryLoading}">
+                  <TextBlock Text="ردیفی نیست." Classes="muted" IsVisible="{Binding !Rows.Count}" />
+                </Border>
                 <ItemsControl ItemsSource="{Binding Rows}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:ProfileRow">

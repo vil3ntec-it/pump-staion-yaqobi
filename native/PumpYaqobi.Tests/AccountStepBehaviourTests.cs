@@ -21,6 +21,26 @@ public class AccountStepBehaviourTests : IDisposable
     private readonly string? _was = AppSettings.DirOverride;
     private readonly AppHost _host;
 
+    [Fact]
+    public async Task HistoryOnlyOnDemand_LeavingDuringReadCannotReplaceAnotherTab()
+    {
+        var vm = new AccountSectionViewModel(_host);
+        Assert.True(vm.TabStaff);
+        Assert.False(vm.HistoryLoading);
+        var pending = vm.SetTabCommand.ExecuteAsync("history");
+        await vm.SetTabCommand.ExecuteAsync("backups");
+        await pending;
+        Assert.True(vm.TabBackups);
+        Assert.False(vm.HistoryLoading);
+        Assert.Empty(vm.Rows);
+        var expected = (await _host.History.CardsAsync()).Where(k => k.Count > 0).Select(k => k.Label).ToArray();
+        await vm.SetTabCommand.ExecuteAsync("history");
+        Assert.Equal(expected, vm.Rows.Select(r => r.Title));
+        vm.OnDeactivated();
+        Assert.Empty(vm.Rows);
+        Assert.False(vm.HistoryLoading);
+    }
+
     public AccountStepBehaviourTests()
     {
         Directory.CreateDirectory(_dir);

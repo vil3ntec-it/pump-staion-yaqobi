@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using PumpYaqobi.Application.Security;
 using PumpYaqobi.Application.Services;
 using PumpYaqobi.Domain.Entities;
@@ -15,6 +16,51 @@ public class ParchaChainTests : IDisposable
 {
     private readonly string _file = Path.Combine(Path.GetTempPath(), $"pump-chain-{Guid.NewGuid():N}.db");
     public void Dispose() { try { if (File.Exists(_file)) File.Delete(_file); } catch { } }
+
+    [Fact]
+    public async Task Indexed_predecessor_matches_chronological_maximum_across_pumps_and_backdates()
+    {
+        var service = Host();
+        using var db = new PumpDbFactory(_file).Create();
+        Assert.Null(await service.CurrentAsync(FuelType.Petrol));
+        Assert.Null(await service.PrevEndAsync(FuelType.Petrol, 1, 14050101, 1, true));
+        var random = new Random(711);
+        ShiftData? Shift() => random.Next(5) == 0 ? null : new ShiftData
+        {
+            PumpNum = random.Next(-1, 4),
+            End = random.Next(-3, 8) * 1.125m,
+            DeletedAt = random.Next(12) == 0 ? DateTime.UtcNow : null
+        };
+        for (int i = 0; i < 64; i++)
+            db.Reports.Add(new ParchaReport
+            {
+                Fuel = i % 3 == 0 ? FuelType.Diesel : FuelType.Petrol,
+                DateShamsi = $"1405/01/0{random.Next(1, 6)}",
+                ReportNum = i + 1, DayShift = Shift(), NightShift = Shift(),
+                DeletedAt = i % 13 == 0 ? DateTime.UtcNow : null
+            });
+        await db.SaveChangesAsync();
+        var rows = await db.Reports.AsNoTracking().Include(r => r.DayShift).Include(r => r.NightShift).ToListAsync();
+        Assert.NotEmpty(rows);
+        foreach (var fuel in new[] { FuelType.Petrol, FuelType.Diesel })
+        {
+            var live = rows.Where(x => x.Fuel == fuel).ToList();
+            Assert.Equal(live.Count, await service.CountAsync(fuel));
+            Assert.Equal(live.Max(x => x.Id), (await service.CurrentAsync(fuel))!.Id);
+        }
+        var shifts = rows.SelectMany(r => new[] { (r, s: r.DayShift, n: 0), (r, s: r.NightShift, n: 1) }).ToList();
+        foreach (var cursor in rows)
+        foreach (var pump in new[] { -1, 0, 1, 2, 3, 99 })
+        foreach (var night in new[] { true, false })
+        {
+            var self = night && cursor.Id % 2 == 0 ? cursor.DayShiftId ?? 0 : 0;
+            var expected = shifts.Where(x => x.r.Fuel == cursor.Fuel && x.s is { End: > 0 } && x.s.Id != self
+                    && (pump > 0 ? x.s.PumpNum == pump : x.s.PumpNum <= 0)
+                    && (x.r.DateKey, x.r.Id, x.n).CompareTo((cursor.DateKey, cursor.Id, night ? 1 : 0)) < 0)
+                .OrderByDescending(x => (x.r.DateKey, x.r.Id, x.n)).Select(x => (decimal?)x.s!.End).FirstOrDefault();
+            Assert.Equal(expected, await service.PrevEndAsync(cursor.Fuel, pump, cursor.DateKey, cursor.Id, night, self));
+        }
+    }
 
     private ParchaDataService Host()
     {

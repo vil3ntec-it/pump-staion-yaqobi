@@ -105,6 +105,9 @@ internal static class Profit18Probe
         Check("«‹ برگشت» ⇒ صفحهٔ مفاد", !sec.SourcesPage && srcCard?.IsEffectivelyVisible == true);
 
         // ── خریدِ عمده: یک ردیف ──
+        var page = win.GetVisualDescendants().OfType<ScrollViewer>().First(x => x.Name == "PageScroll");
+        page.ScrollToEnd();
+        Settle(win);
         sec.BulkQty = "11"; sec.BulkBuy = "22"; sec.BulkMarket = "33"; Settle(win);
         var bq = ByText(win, "11"); var bb = ByText(win, "22"); var bm = ByText(win, "33");
         double Y(Control? c) => c?.TranslatePoint(default, win)?.Y ?? -1;

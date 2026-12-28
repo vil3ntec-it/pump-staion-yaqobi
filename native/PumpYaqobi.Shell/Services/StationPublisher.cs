@@ -225,7 +225,9 @@ public sealed class StationPublisher : IAsyncDisposable
             if (!force && AppClock.Mono < _nextBuildAt) return false;
 
             var built = System.Diagnostics.Stopwatch.StartNew();
-            var snap = await StationSnapshot.BuildAsync(_host, ct);
+            var dataChanged = version != _lastVersion;
+            var snap = ready ? await StationSnapshot.BuildAsync(_host, ct)
+                             : await StationSnapshot.BuildCloudAsync(_host, ct);
             _nextBuildAt = AppClock.Mono + built.Elapsed * 19;
             _lastVersion = version;
 
@@ -280,7 +282,8 @@ public sealed class StationPublisher : IAsyncDisposable
 
             // کیو‌آرِ زنده: حساب‌های کیو‌آردار، فقط وقتی چیزی عوض شده — یا
             // دورِ پیش یکی‌شان نرفته و هنوز طلبکار است.
-            if (qrOk && (AcctLive.TakeFresh() || force || hash != _lastAcctHash || _accts.Pending > 0))
+            if (qrOk && (AcctLive.TakeFresh() || force || hash != _lastAcctHash || _accts.Pending > 0
+                         || (!ready && dataChanged)))
             {
                 _lastAcctHash = hash;
                 await PublishAccountsAsync(ready, ct);

@@ -58,10 +58,14 @@ internal static class TypeAllProbe
         {
             if (only is not null && !where.Contains(only)) return;
             Console.WriteLine($"── {where} ──");
-            try { open(); } catch (Exception ex) { Console.WriteLine("   (باز نشد: " + ex.Message + ")"); return; }
+            try { open(); }
+            catch (Exception ex) { Bad.Add($"{where}: باز نشد ({ex.GetType().Name})"); return; }
+            var beforeCells = _cells;
+            var beforeBoxes = _boxes;
             Round14Probe.Settle(win);
             _where = where;
             Sweep(win, where);
+            Console.WriteLine($"TYPED {where} cellInputs={_cells - beforeCells} boxInputs={_boxes - beforeBoxes}");
         }
 
         foreach (var sec in vm.NavSections.ToList())

@@ -156,6 +156,7 @@
        شرحش بالای ‎PumpTheme.SectionShadowOrCard‎). زیرِ ماوس هم همان می‌ماند،
        وگرنه با ماوسِ روی صفحه — یعنی همیشه — سایهٔ محوِ ‎hover‎ برمی‌گشت. -->
   <Style Selector="Border.card.section">
+    <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Background" Value="{DynamicResource Pump.Section}" />
     <Setter Property="BoxShadow" Value="{DynamicResource Pump.SectionShadow}" />
   </Style>
@@ -365,6 +366,7 @@
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <Style Selector="Button.nav.active /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BoxShadow" Value="inset 0 1 0 0 #55FFFFFF" />
     <Setter Property="Background" Value="{DynamicResource Pump.NavActiveBg}" />
   </Style>
   <!-- ⚠️ سبکِ سراسریِ ‎TextBlock‎ رنگِ ‎Pump.Text‎ را روی خودِ نوشته می‌گذارد و
@@ -1661,8 +1663,10 @@
        یک نوارِ رنگیِ جدا. همان چیزی که در نمونه‌های پسندیده‌شده بود. -->
   <Style Selector="Border.card-head">
     <Setter Property="Background" Value="{DynamicResource Pump.Card}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource Pump.Border}" />
-    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pump.ChromeBorder}" />
+    <Setter Property="CornerRadius" Value="13" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BoxShadow" Value="{DynamicResource Pump.CardShadow}" />
     <Setter Property="Padding" Value="18,13" />
   </Style>
 
@@ -1907,8 +1911,8 @@
   <!-- ستونِ نمودارِ فروش — نرم و گرد، با گرادیان (۱۴۰۵/۰۷/۱۹: «مربع و گوشه‌دار و قدیمی است»).
        ⚠️ بی سایهٔ محو: کارتِ بزرگ است و قاعدهٔ سرعت محو را فقط برای کارتِ کوچک می‌خواهد. -->
   <Style Selector="Border.db-bar">
-    <Setter Property="Background" Value="{DynamicResource Pump.ChartLine}" />
-    <Setter Property="CornerRadius" Value="9" />
+    <Setter Property="Background" Value="{DynamicResource Pump.NavActiveBg}" />
+    <Setter Property="CornerRadius" Value="7,7,0,0" />
     <Setter Property="Opacity" Value="0.78" />
   </Style>
   <Style Selector="Border.db-bar.sel">

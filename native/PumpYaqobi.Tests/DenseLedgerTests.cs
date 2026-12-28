@@ -9,6 +9,55 @@ namespace PumpYaqobi.Tests;
 public class DenseLedgerTests
 {
     [Fact]
+    public void MonthListSeeksTheActiveMonthIndexForBothBounds()
+    {
+        var factory = new PumpDbFactory(Path.Combine(Directory.CreateTempSubdirectory("months-plan-").FullName, "pump.db"));
+        factory.EnsureReady();
+        using var db = factory.Create();
+        db.Database.OpenConnection();
+        using var cmd = db.Database.GetDbConnection().CreateCommand();
+        var method = typeof(LedgerService<Expense>).GetMethod("MonthKeysSql",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        cmd.CommandText = "EXPLAIN QUERY PLAN " + (string)method.Invoke(null, new object[] { db })!;
+        using var reader = cmd.ExecuteReader();
+        var plan = new List<string>();
+        while (reader.Read()) plan.Add(reader.GetString(3));
+        Assert.Equal(2, plan.Count(x => x.Contains("IX_Expenses_ActiveMonthDate")));
+        Assert.DoesNotContain(plan, x => x.Contains("ActiveHistory"));
+    }
+
+    [Theory]
+    [InlineData("1404/", "IX_Expenses_ActiveYearDate")]
+    [InlineData("", "IX_Expenses_DateKey")]
+    [InlineData("1404/05", "IX_Expenses_ActiveMonthDate")]
+    public void ExpenseWindowUsesIndexForDateAndIdTies(string filter, string index)
+    {
+        var factory = new PumpDbFactory(Path.Combine(Directory.CreateTempSubdirectory("dense-plan-").FullName, "pump.db"));
+        factory.EnsureReady();
+        using var db = factory.Create();
+        db.Database.OpenConnection();
+        // Test the actual EF translation, including the offset probe. Handwritten
+        // EXPLAIN can silently differ from EF's expression and miss a full sort.
+        var method = typeof(LedgerService<Expense>).GetMethod("Window",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        var window = (IQueryable<Expense>)method.Invoke(null, new object[] { db, filter })!;
+        var ordered = window.OrderBy(x => x.DateKey).ThenBy(x => x.Id);
+        foreach (var query in new IQueryable[] {
+            ordered.Skip(LedgerService<Expense>.InlineRows).Select(x => x.Id).Take(1),
+            ordered.Take(257), window.OrderByDescending(x => x.DateKey).ThenByDescending(x => x.Id).Take(257) })
+        {
+            using var cmd = query.CreateDbCommand();
+            Assert.Contains("DeletedAt", cmd.CommandText);
+            cmd.CommandText = "EXPLAIN QUERY PLAN " + cmd.CommandText;
+            using var reader = cmd.ExecuteReader();
+            var plan = new List<string>();
+            while (reader.Read()) plan.Add(reader.GetString(3));
+            Assert.Contains(plan, x => x.Contains(index));
+            Assert.DoesNotContain(plan, x => x.Contains("TEMP B-TREE"));
+        }
+    }
+
+    [Fact]
     public async Task NavigationKeepsWholeMonthTotalsAndPendingEdits()
     {
         var host = new AppHost(Path.Combine(Directory.CreateTempSubdirectory("dense-test-").FullName, "pump.db"));

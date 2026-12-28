@@ -360,6 +360,20 @@ jobs:
           & native/installer/build-portable.ps1 -ReleaseDir rel -Version "${{ steps.ver.outputs.version }}"
           & native/installer/test/portable.ps1 -Launcher rel/PumpYaqobi-Portable.exe -Window
 
+      - name: Verify Windows publisher separately from update signature
+        shell: pwsh
+        env:
+          PUBLISHER_PIN: ${{ vars.WINDOWS_PUBLISHER_SHA256 }}
+        run: |
+          $packages = @('rel/PumpYaqobi-Setup.exe', 'rel/PumpYaqobi-Portable.exe',
+                        'native/publish/win-x64/PumpYaqobi.exe', 'native/publish/win-x86/PumpYaqobi.exe')
+          if ([string]::IsNullOrEmpty($env:PUBLISHER_PIN)) {
+            Write-Warning 'Windows publisher is not configured. The detached update signature does not verify a Windows publisher.'
+            'Windows publisher identity **NOT VERIFIED**. No Windows certificate pin is configured.' >> $env:GITHUB_STEP_SUMMARY
+          } else {
+            & native/installer/verify-publisher.ps1 -Path $packages -CertificateSha256 $env:PUBLISHER_PIN
+          }
+
       - name: چک‌سام‌ها
         id: manifest
         shell: pwsh

@@ -61,7 +61,7 @@ public class LazyBox : ContentControl
     /// چقدر زودتر از رسیدن به قابِ دید ساخته شود. یک صفحهٔ کامل جلوتر، تا
     /// کاربر هیچ‌وقت جای خالی نبیند.
     /// </summary>
-    private const double Lookahead = 900;
+    public double Lookahead { get; set; } = 900;
 
     private bool _open;
     private ScrollViewer? _page;
@@ -145,7 +145,7 @@ public class LazyBox : ContentControl
         if (bottom >= -Lookahead && top <= _page.Viewport.Height + Lookahead) Open();
     }
 
-    private void Open()
+    internal void Open()
     {
         if (_open) return;
         _open = true;

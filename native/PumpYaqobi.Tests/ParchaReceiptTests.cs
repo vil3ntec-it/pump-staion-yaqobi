@@ -21,6 +21,32 @@ public class ParchaReceiptTests : IDisposable
     private readonly DebtorService _debtors;
     private readonly ParchaReceiptService _svc;
 
+    [Fact]
+    public async Task Adding_a_batch_preserves_dates_individual_sync_ids_and_previous_values()
+    {
+        var old = await _svc.AddAsync();
+        old.Liters = 123.125m;
+        old.Rasid = 27.75m;
+        await _svc.SaveAsync(old);
+        await _svc.AddRangeAsync(1000);
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _svc.AddRangeAsync(50, cancelled.Token));
+        var rows = await _svc.ListAsync();
+        Assert.Equal(1001, rows.Count);
+        Assert.Equal(rows.Count, rows.Select(x => x.SyncUid).Distinct().Count());
+        Assert.All(rows, x => Assert.False(string.IsNullOrWhiteSpace(x.SyncUid)));
+        Assert.Equal(123.125m, rows.Single(x => x.Id == old.Id).Liters);
+        Assert.Equal(27.75m, rows.Sum(x => x.Rasid));
+        Assert.All(rows.Where(x => x.Id != old.Id), x =>
+        {
+            Assert.True(x.DateKey > 0);
+            Assert.Equal(PumpYaqobi.Application.Localization.Shamsi.Key(x.DateShamsi!), x.DateKey);
+            Assert.Equal(0m, x.Liters);
+            Assert.Null(x.Account);
+        });
+    }
+
     public ParchaReceiptTests()
     {
         _dbf = new PumpDbFactory(_file);

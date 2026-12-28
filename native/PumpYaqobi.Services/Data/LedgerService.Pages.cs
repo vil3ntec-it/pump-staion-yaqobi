@@ -24,11 +24,26 @@ public sealed partial class LedgerService<T>
     private static IQueryable<T> Window(PumpDbContext db, string? key)
     {
         var query = db.Set<T>().AsNoTracking();
-        if (string.IsNullOrWhiteSpace(key)) return query;
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            // ActiveHistory orders equal dates by ascending rowid but dates
+            // descending. Neither traversal satisfies DateKey, Id together.
+            // Use the existing date/rowid index in both directions, retaining
+            // the EF soft-delete predicate on the outer query.
+            return typeof(T) == typeof(Expense)
+                ? db.Set<T>().FromSqlRaw("SELECT * FROM Expenses INDEXED BY IX_Expenses_DateKey").AsNoTracking()
+                : query;
+        }
         if (!key.EndsWith('/')) return query.Where(x => x.MonthKey == key);
         // Keep the year picker equivalent to the existing prefix filter.
         if (key.Length == 5)
-            return query.Where(x => x.MonthKey != null && x.MonthKey.Substring(0, 5) == key);
+        {
+            // EF translates Substring(0, 5) to substr(MonthKey, 0 + 1, 5).
+            // SQLite needs the exact indexed expression, even for constants.
+            // Only the quoted EF table name is inserted. Bind the prefix.
+            var sql = "SELECT * FROM " + Table(db) + " WHERE substr(MonthKey,1,5) = {0}";
+            return db.Set<T>().FromSqlRaw(sql, key).AsNoTracking();
+        }
         return query.Where(x => x.MonthKey != null && x.MonthKey.StartsWith(key));
     }
 
@@ -118,11 +133,14 @@ public sealed partial class LedgerService<T>
         return source;
     }
 
-    private async Task<List<string>> MonthKeysAsync(PumpDbContext db, CancellationToken ct)
+    private static string MonthKeysSql(PumpDbContext db)
     {
-        // Seek to each previous distinct month instead of scanning every sale.
+        // SQLite otherwise picks ActiveHistory for MAX(MonthKey), walking
+        // all expense rows once for each distinct month. Keep both seeks
+        // on the existing partial month index, including after ANALYZE.
         var table = Table(db);
-        var sql = $"""
+        if (typeof(T) == typeof(Expense)) table += " INDEXED BY IX_Expenses_ActiveMonthDate";
+        return $"""
             WITH RECURSIVE months(k) AS (
                 SELECT MAX(MonthKey) FROM {table} WHERE DeletedAt IS NULL AND MonthKey > ''
                 UNION ALL
@@ -132,8 +150,10 @@ public sealed partial class LedgerService<T>
             )
             SELECT k AS Value FROM months WHERE k IS NOT NULL ORDER BY k DESC
             """;
-        return await db.Database.SqlQueryRaw<string>(sql).ToListAsync(ct);
     }
+
+    private Task<List<string>> MonthKeysAsync(PumpDbContext db, CancellationToken ct) =>
+        db.Database.SqlQueryRaw<string>(MonthKeysSql(db)).ToListAsync(ct);
 
     // Reports iterate twice (summary, then details). Reject a changed database
     // instead of silently printing a different set on the second pass.

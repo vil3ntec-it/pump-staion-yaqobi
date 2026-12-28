@@ -277,7 +277,11 @@ public class TankGauge : Control
             //  تیل — از سطحش تا کفِ مخزن؛ آب رویش کشیده می‌شود
             if (lv.OilTop < lv.WaterTop - 0.5)
             {
-                var oil = Vertical((Color.Parse("#ffb648"), 0), (Color.Parse("#f28c1e"), 1));
+                // Dashboard summaries have no water layer. Keep distinct oil/water
+                // colors whenever there is a sensor reading.
+                var oil = Compact && !HasWater
+                    ? Vertical((Color.Parse("#529BFF"), 0), (Color.Parse("#1753D1"), 1))
+                    : Vertical((Color.Parse("#ffb648"), 0), (Color.Parse("#f28c1e"), 1));
                 ctx.DrawGeometry(oil, null, Wave(left, right, lv.OilTop, bottom, 3.2, 0.6));
                 ctx.DrawGeometry(null, new Pen(new SolidColorBrush(Color.FromArgb(0x6e, 255, 255, 255)), 2),
                                  WaveLine(left, right, lv.OilTop, 3.2, 0.6));

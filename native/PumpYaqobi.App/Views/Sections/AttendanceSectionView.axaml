@@ -92,6 +92,13 @@
       </Panel>
 
       <c:ExcelGrid Grid.Row="2" ItemsSource="{Binding Rows}" x:CompileBindings="False">
+        <c:ExcelGrid.Resources>
+          <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+              <ResourceInclude Source="avares://PumpYaqobi/Themes/LedgerCells.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+          </ResourceDictionary>
+        </c:ExcelGrid.Resources>
         <DataGrid.Columns>
           <DataGridTextColumn Header="کارمند" Binding="{Binding StaffName}" Width="Auto" IsReadOnly="True" />
           <DataGridTextColumn Header="تاریخ" Binding="{Binding DateShamsi}" Width="Auto" />

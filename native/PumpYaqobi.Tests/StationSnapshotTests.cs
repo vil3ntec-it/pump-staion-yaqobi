@@ -21,6 +21,42 @@ namespace PumpYaqobi.Tests;
 public class StationSnapshotTests
 {
     [Fact]
+    public async Task CloudRetailWindowMatchesFullSnapshotTrimmingWithoutChangingTotals()
+    {
+        var host = Host();
+        await using (var db = host.Db.Create())
+        {
+            for (int i = 0; i < 1200; i++)
+                db.RetailRows.Add(new RetailRow
+                {
+                    DateShamsi = i < 1195 ? "1401/10/04" : i < 1199 ? "1402/03/12" : "1403/07/01",
+                    Name = "خرید " + i, ByMoney = i % 3 == 0, Bardagi = i / 16m,
+                    Liters = 1.125m, PricePerLiter = 72.5m, Rasid = 2.375m,
+                    DeletedAt = i == 2 ? DateTime.UtcNow : null
+                });
+            await db.SaveChangesAsync();
+        }
+        await using (var db = host.Db.Create())
+        {
+            for (int i = 0; i < 240; i++)
+            {
+                db.Expenses.Add(new Expense { DateShamsi = PumpYaqobi.Application.Localization.Shamsi.Today(), Amount = 7.125m });
+                db.SafeEntries.Add(new SafeEntry { DateShamsi = "1401/10/04", Amount = 0.125m });
+                db.ExchangeRows.Add(new ExchangeRow { DateShamsi = "1402/03/12", Amount = 75.25m, Rate = 71.5m });
+            }
+            await db.SaveChangesAsync();
+        }
+        var original = await StationSnapshot.BuildAsync(host);
+        Assert.Equal(1199, Json(original).GetProperty("sections").GetProperty("chakana").GetProperty("rows").GetArrayLength());
+        foreach (var budget in new[] { 1, 2_800, 8_000, 23_000, 65_000, StationSnapshot.CloudBudgetBytes })
+        {
+            var expected = StationSnapshot.ForCloud(original, budget);
+            var actual = await StationSnapshot.BuildCloudAsync(host, budget: budget);
+            Assert.Equal(StationPublisher.HashOf(expected), StationPublisher.HashOf(actual));
+        }
+    }
+
+    [Fact]
     public void StreamingSizeHashAndCloudBoundaryMatchOriginalUtf8()
     {
         var section = new Dictionary<string, object?>

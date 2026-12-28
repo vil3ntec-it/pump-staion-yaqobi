@@ -50,6 +50,23 @@ public sealed class ParchaReceiptService
         return r;
     }
 
+    // One commit per add command. Use the normal save path so every new receipt
+    // still gets its own stable sync identity and participates in change tracking.
+    public async Task AddRangeAsync(int count, CancellationToken ct = default)
+    {
+        if (count <= 0) return;
+        _perm.Require(Permission.EditData);
+        var today = Shamsi.Today();
+        var key = Shamsi.Key(today);
+        await using var db = _dbf.Create();
+        for (var i = 0; i < count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            db.ParchaReceipts.Add(new ParchaReceipt { DateShamsi = today, DateKey = key });
+        }
+        await db.SaveChangesAsync(ct);
+    }
+
     public async Task SaveAsync(ParchaReceipt r, CancellationToken ct = default)
     {
         _perm.Require(Permission.EditData);

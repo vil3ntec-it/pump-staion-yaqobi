@@ -43,7 +43,7 @@
     </Style>
     <!-- عنوانِ کارت با یک نوارِ کوچکِ رنگیِ کنارش -->
     <Style Selector="TextBlock.dash-title">
-      <Setter Property="FontSize" Value="15.5" />
+      <Setter Property="FontSize" Value="17" />
       <Setter Property="FontWeight" Value="Bold" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
@@ -60,6 +60,27 @@
       <Setter Property="Background" Value="{DynamicResource Pump.Input}" />
       <Setter Property="CornerRadius" Value="12" />
       <Setter Property="Padding" Value="12,10" />
+    </Style>
+    <Style Selector="Border.sales">
+      <Setter Property="Background">
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+          <GradientStop Offset="0" Color="#143DAB" />
+          <GradientStop Offset="1" Color="#176BE2" />
+        </LinearGradientBrush>
+      </Setter>
+      <Setter Property="BorderBrush" Value="#275FCE" />
+    </Style>
+    <Style Selector="Border.sales Path.dash-icon">
+      <Setter Property="Opacity" Value="0" />
+    </Style>
+    <Style Selector="Border.sales TextBlock">
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.dash-quick.primary">
+      <Setter Property="Background" Value="{DynamicResource Pump.NavActiveBg}" />
+    </Style>
+    <Style Selector="Button.dash-quick.primary:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Pump.Accent}" />
     </Style>
   </UserControl.Styles>
 
@@ -88,12 +109,12 @@
 
           <!-- میان‌بُرهای کارِ روزانهٔ پمپ -->
           <WrapPanel Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16,0">
-            <Button Classes="dash-quick" Command="{Binding GoCommand}" CommandParameter="shifts">
+            <Button Classes="dash-quick primary" Command="{Binding GoCommand}" CommandParameter="shifts">
               <StackPanel Orientation="Horizontal" Spacing="7">
-                <Path Data="{Binding Source=shifts, Converter={x:Static th:IconLookupConverter.Instance}}"
-                      Stroke="{DynamicResource Pump.IconFg}"
+                <Path Data="{StaticResource Icon.pump}"
+                      Stroke="{DynamicResource Pump.NavActiveFg}"
                       StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" Width="17" Height="17" Stretch="Uniform" />
-                <TextBlock Text="پارچه‌ها" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <TextBlock Text="پارچه‌ها" Foreground="{DynamicResource Pump.NavActiveFg}" FontWeight="SemiBold" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
             <Button Classes="dash-quick" Command="{Binding GoCommand}" CommandParameter="waraq">
@@ -228,33 +249,40 @@
             <Button Classes="card-shell" Margin="0,0,12,0"
                     Command="{Binding $parent[ItemsControl].((vm:DashboardSectionViewModel)DataContext).GoCommand}"
                     CommandParameter="{Binding GoSection}">
-              <Border Classes="card" Padding="14,12" MinHeight="120">
+              <Border Classes="card" Padding="14,12" MinHeight="134"
+                      Classes.sales="{Binding GoSection, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=shifts}">
                 <Grid RowDefinitions="Auto,*,Auto" ColumnDefinitions="*,Auto">
                   <!-- عنوان، و نشانِ گردِ رنگیِ کارت با آیکونِ بخشش -->
-                  <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Title}" Classes="label" FontSize="13"
+                  <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Title}" Classes="label" FontWeight="Bold" FontSize="14"
                              VerticalAlignment="Center" TextWrapping="Wrap" />
                   <Panel Grid.Row="0" Grid.Column="1" Width="36" Height="36">
                     <Border CornerRadius="11" Opacity="0.10"
                             Background="{Binding ColorKey, Converter={x:Static th:ResourceKeyToBrushConverter.Instance}}" />
-                    <Path Data="{Binding GoSection, Converter={x:Static th:IconLookupConverter.Instance}}"
+                    <Path Data="{StaticResource Icon.bell}" IsVisible="{Binding GoSection, Converter={x:Static ObjectConverters.IsNull}}"
+                          Stroke="{DynamicResource Pump.Warn}" Width="19" Height="19" Stretch="Uniform" StrokeThickness="1.75" />
+                    <Path Data="{StaticResource Icon.pump}" Width="20" Height="20" Stretch="Uniform"
+                          Stroke="White" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
+                          IsVisible="{Binding GoSection, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=shifts}" />
+                    <Path Classes="dash-icon" Data="{Binding GoSection, Converter={x:Static th:IconLookupConverter.Instance}}"
+                          IsVisible="{Binding GoSection, Converter={x:Static ObjectConverters.IsNotNull}}"
                           Stroke="{DynamicResource Pump.IconFg}"
                           StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
                           Width="20" Height="20" Stretch="Uniform" />
                   </Panel>
                   <!-- عددِ درشت -->
                   <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Value}" FontWeight="Bold" FontSize="24"
-                             Margin="0,6,0,0" TextWrapping="Wrap"
-                             Foreground="{Binding ColorKey, Converter={x:Static th:ResourceKeyToBrushConverter.Instance}, ConverterParameter=ink}" />
+                             Margin="0,4,0,0" TextWrapping="Wrap" TextAlignment="Start" />
                   <!-- تغییر نسبت به دورهٔ پیش، و زیرنویس -->
                   <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Spacing="4" Margin="0,8,0,0">
                     <Panel HorizontalAlignment="Left" IsVisible="{Binding Delta, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                      <Border CornerRadius="5" Opacity="0.1"
+                      <Border CornerRadius="6" Background="{DynamicResource Pump.Card}" />
+                      <Border CornerRadius="6" Opacity="0.1"
                               Background="{Binding DeltaColorKey, Converter={x:Static th:ResourceKeyToBrushConverter.Instance}}" />
                       <TextBlock Text="{Binding Delta}" FontSize="11.5" FontWeight="SemiBold" Margin="8,3"
                                  TextWrapping="Wrap"
                                  Foreground="{Binding DeltaColorKey, Converter={x:Static th:ResourceKeyToBrushConverter.Instance}, ConverterParameter=ink}" />
                     </Panel>
-                    <TextBlock Text="{Binding Sub}" Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Sub}" Classes="muted" FontSize="12.5" TextWrapping="Wrap" TextAlignment="Start" />
                   </StackPanel>
                 </Grid>
               </Border>
@@ -273,19 +301,22 @@
                     ToolTip.Tip="از «🚀 راهنمای شروع» برمی‌گردد" />
           </Grid>
           <ItemsControl Name="QuickStartSteps" ItemsSource="{Binding QuickSteps}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><UniformGrid Columns="5" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="sv:QuickStep">
-                <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,3">
+                <Grid ColumnDefinitions="Auto,*" RowDefinitions="*,Auto" Margin="6,3">
                   <Border Grid.Column="0" Width="16" Height="16" CornerRadius="4" BorderThickness="1"
                           BorderBrush="{DynamicResource Pump.Muted}" Margin="0,0,10,0" VerticalAlignment="Center">
                     <Path Data="M2,6 L5,9 L11,2" Stroke="{DynamicResource Pump.IconFg}" StrokeThickness="1.8"
                           StrokeLineCap="Round" StrokeJoin="Round" Stretch="Uniform" Margin="2" IsVisible="{Binding Done}" />
                   </Border>
-                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                  <StackPanel Grid.Column="1" VerticalAlignment="Top" Spacing="1">
                     <TextBlock Text="{Binding Title}" TextAlignment="Start" FontWeight="SemiBold" />
                     <TextBlock Text="{Binding Hint}" TextAlignment="Start" Classes="muted" FontSize="12" TextWrapping="Wrap" />
                   </StackPanel>
-                  <Button Grid.Column="2" Content="نشانم بده" IsVisible="{Binding !Done}"
+                  <Button Grid.Row="1" Grid.Column="1" Margin="0,6,0,0" Content="نشانم بده" IsVisible="{Binding !Done}"
                           Command="{Binding $parent[ItemsControl].((vm:DashboardSectionViewModel)DataContext).ShowStepCommand}"
                           CommandParameter="{Binding}" />
                 </Grid>
@@ -296,7 +327,7 @@
       </Border>
 
       <!-- ══ ۳) نمودارِ فروش | مخزن‌ها ══ -->
-      <Grid ColumnDefinitions="2*,1*">
+      <Grid ColumnDefinitions="1.7*,1*">
 
         <Border Grid.Column="0" Classes="card calm" Margin="0,0,14,0" Padding="18,16">
           <Grid RowDefinitions="Auto,236,Auto">
@@ -399,8 +430,8 @@
                           CommandParameter="{Binding GoSection}"
                           ToolTip.Tip="{Binding CurrentText}">
                     <Border Classes="dash-cell" Padding="10,8">
-                      <Grid RowDefinitions="*,Auto">
-                        <c:TankGauge Grid.Row="0" Classes="dashtank" Compact="True" MinHeight="120"
+                      <Grid ColumnDefinitions="*,1.25*">
+                        <c:TankGauge Grid.Column="0" Classes="dashtank" Compact="True" MinHeight="96"
                                      HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                      FillPercent="{Binding Percent}" FillText="{Binding PercentText}"
                                      BodyBrush="{DynamicResource Pump.Card}"
@@ -409,10 +440,13 @@
                                      LabelBrush="{DynamicResource Pump.Text}"
                                      TextBrush="{DynamicResource Pump.Text}"
                                      ThresholdBrush="{DynamicResource Pump.Danger}" />
-                        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" Margin="0,4,0,0">
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="5" Margin="6,0">
+                          <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
                           <TextBlock Text="{Binding Icon}" FontSize="14" VerticalAlignment="Center" />
                           <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="14" VerticalAlignment="Center" />
-                          <TextBlock Text="·" Classes="muted" VerticalAlignment="Center" />
+                          </StackPanel>
+                          <TextBlock Text="{Binding CurrentText}" FontWeight="Bold" FontSize="14"
+                                     TextWrapping="Wrap" TextAlignment="Center" />
                           <TextBlock Text="{Binding State}" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"
                                      Foreground="{Binding ColorKey, Converter={x:Static th:ResourceKeyToBrushConverter.Instance}, ConverterParameter=ink}" />
                         </StackPanel>
@@ -524,7 +558,7 @@
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                               <TextBlock Text="{Binding Text}" FontWeight="Bold" FontSize="12.5" TextWrapping="Wrap"
                                          Foreground="{Binding ColorKey, Converter={x:Static th:ResourceKeyToBrushConverter.Instance}, ConverterParameter=ink}" />
-                              <TextBlock Text="{Binding Sub}" Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
+                              <TextBlock Text="{Binding Sub}" Classes="muted" FontSize="12.5" TextWrapping="Wrap" TextAlignment="Start" />
                             </StackPanel>
                           </Grid>
                         </Border>
