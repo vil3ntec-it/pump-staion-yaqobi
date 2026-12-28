@@ -46,7 +46,7 @@ jobs:
           } finally { $pe.Dispose() }
           # Fail if the shipped x86 grid exception is lost or all native
           # precompilation was inadvertently disabled.
-          foreach ($dll in 'Avalonia.Controls.DataGrid.dll', 'PumpYaqobi.dll') {
+          foreach ($dll in 'Avalonia.Controls.DataGrid.dll', 'Avalonia.Base.dll', 'PumpYaqobi.dll') {
             $reader = [System.Reflection.PortableExecutable.PEReader]::new(
               [IO.File]::OpenRead((Join-Path (Split-Path $probe) $dll)))
             try {

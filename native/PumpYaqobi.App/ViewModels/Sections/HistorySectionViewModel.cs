@@ -224,7 +224,7 @@ public sealed partial class HistorySectionViewModel : SectionViewModel
     /// <summary>⚠️ ‎BulkRows‎: پر شدنِ جدول یک خبر می‌دهد نه ‎n‎ خبر
     /// — وگرنه جدول به ازای هر ردیف یک‌بار از نو چیده می‌شود و بخش می‌ایستد.</summary>
     public BulkRows<HistoryRowViewModel> Rows { get; } = new();
-    public ObservableCollection<string> Months { get; } = new();
+    public BulkRows<string> Months { get; } = new();
 
     /// <summary>فهرستِ کارت‌ها باز است یا صفحهٔ یک بخش.</summary>
     [ObservableProperty] private bool _isListVisible = true;
@@ -360,9 +360,7 @@ public sealed partial class HistorySectionViewModel : SectionViewModel
 
         // کشویِ ماه از خودِ ردیف‌ها ساخته می‌شود، نه از تقویم: ماهی که ثبتی
         // ندارد در فهرست نمی‌آید تا کاربر دنبالِ صفحهٔ خالی نگردد.
-        Months.Clear();
-        Months.Add(AllMonths);
-        foreach (var m in months) Months.Add(m);
+        Months.ResetTo(months.Prepend(AllMonths));
 
         //  صافیِ پارچه‌ها از خودِ ردیف‌ها: فقط پایه‌هایی که واقعاً ثبت شده‌اند
         _fuelPick = keep ? fuel : "all";
@@ -574,15 +572,17 @@ public sealed partial class HistorySectionViewModel : SectionViewModel
         var all = string.IsNullOrEmpty(Month) || Month == AllMonths;
         var count = 0;
 
-        using (Rows.Batch())
+        // ResetTo fills the underlying list directly. A quiet Add per row
+        // would still allocate collection-change arguments before suppressing them.
+        IEnumerable<HistoryRowViewModel> VisibleRows()
         {
-            Rows.Clear();
             foreach (var r in _feed)
             {
                 if ((!all && !InMonth(r.MonthKey)) || !Keep(r)) continue;
-                Rows.Add(new HistoryRowViewModel(r, ++count, r.ShiftRef is null ? null : SaveShiftEditAsync));
+                yield return new HistoryRowViewModel(r, ++count, r.ShiftRef is null ? null : SaveShiftEditAsync);
             }
         }
+        Rows.ResetTo(VisibleRows());
 
         Summary = count == 0
             ? (Month == AllMonths ? "هنوز چیزی در این بخش ثبت نشده" : "در این ماه چیزی ثبت نشده")
