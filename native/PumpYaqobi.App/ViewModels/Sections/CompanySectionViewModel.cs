@@ -745,6 +745,8 @@ public sealed partial class CompanySectionViewModel : SectionViewModel, ICardGri
     /// ‎AfterUndoAsync‎ (صفحهٔ باز در جای خودش تازه می‌شود). صفحهٔ رویی (خریدها،
     /// آرشیو، جست‌وجو) دست نمی‌خورد.
     /// </summary>
+    public override bool ActivationRepeatsLoad => !PageOpen && Overlay is null;
+
     public override bool ActivationOnlyReadsDb => true;
 
     public override async Task OnActivatedAsync()

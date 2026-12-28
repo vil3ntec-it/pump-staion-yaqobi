@@ -261,6 +261,8 @@ public sealed partial class HistorySectionViewModel : SectionViewModel
     /// ماه/تیل/پایه‌ای را که کاربر برگزیده بود به «همه» برمی‌گرداند؛ و دکمهٔ
     /// «🕘 تاریخچه»ی هر بخش اول فهرستِ بخشِ <b>قبلی</b> را می‌خواند، بعد تازه.
     /// </summary>
+    public override bool ActivationRepeatsLoad => IsListVisible;
+
     public override bool ActivationOnlyReadsDb => true;
 
     public override async Task OnActivatedAsync()

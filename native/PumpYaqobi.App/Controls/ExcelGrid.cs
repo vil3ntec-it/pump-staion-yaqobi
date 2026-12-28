@@ -548,7 +548,6 @@ public partial class ExcelGrid : DataGrid
 
     public static void NotifyPagesChanged()
     {
-        _wave++;
         //  ۱) برگرداندن: همین حالا، پیش از چیدمانِ همین پاس
         PagesShown?.Invoke();
 
@@ -578,7 +577,7 @@ public partial class ExcelGrid : DataGrid
     {
         if (GrowsToContent) return;
         if (!SectionShown()) return;
-        _parkAt.Remove(this); _parkWave.Remove(this);   // دوباره دیده شد پیش از مهلت ⇒ ردیف‌ها سرِ جایشان
+        _parkAt.Remove(this);   // دوباره دیده شد پیش از مهلت ⇒ ردیف‌ها سرِ جایشان
         if (!_parkedAway) return;
         _parkedAway = false;
         var back = _parked;
@@ -619,7 +618,7 @@ public partial class ExcelGrid : DataGrid
         }
         else
         {
-            _parkAt.Remove(this); _parkWave.Remove(this);
+            _parkAt.Remove(this);
             if (!_parkedAway) return;
             _parkedAway = false;
             var back = _parked;
@@ -872,7 +871,7 @@ public partial class ExcelGrid : DataGrid
         UnhookOutside();
         PagesChanged -= OnPagesChanged;
         PagesShown -= OnPagesShown;
-        _parkAt.Remove(this); _parkWave.Remove(this);
+        _parkAt.Remove(this);
         if (_pageHooked && _page is { } page) page.ScrollChanged -= OnPageScroll;
         _pageHooked = false;
         _page = null;

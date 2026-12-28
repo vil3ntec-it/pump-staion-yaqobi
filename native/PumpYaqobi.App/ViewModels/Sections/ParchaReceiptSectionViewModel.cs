@@ -87,9 +87,9 @@ public sealed partial class ParchaReceiptRowViewModel : RowViewModel
     partial void OnAccountChanged(string v) => Touch();
     partial void OnNameChanged(string v) => Touch();
     partial void OnHawalaChanged(string v) => Touch();
-    partial void OnLitersChanged(decimal v) { Touch(); Refresh(); }
-    partial void OnPricePerLiterChanged(decimal v) { Touch(); Refresh(); }
-    partial void OnRasidChanged(decimal v) { Touch(); Refresh(); }
+    partial void OnLitersChanged(decimal v) { _owner.InvalidateAmounts(); Touch(); Refresh(); }
+    partial void OnPricePerLiterChanged(decimal v) { _owner.InvalidateAmounts(); Touch(); Refresh(); }
+    partial void OnRasidChanged(decimal v) { _owner.InvalidateAmounts(); Touch(); Refresh(); }
 
     private void Refresh()
     {
@@ -138,6 +138,7 @@ public sealed partial class ParchaReceiptSectionViewModel : SectionViewModel, IR
         : base("rasid", "rasid", "رسید پارچه")
     {
         _host = host;
+        Rows.CollectionChanged += (_, _) => InvalidateAmounts();
         // «📝 یادداشت این بخش» — همتای ‎.sec-note-box‎ی سایت. کلیدش همان
         // کلیدِ نسخهٔ وب است تا نوت‌های واردشده سرِ جای خودشان بنشینند.
         Notes = new SectionNotesViewModel(Id, host.SectionNotes,
@@ -154,13 +155,28 @@ public sealed partial class ParchaReceiptSectionViewModel : SectionViewModel, IR
     /// ردیفِ «جمله»ی ته جدول — همتای ‎&lt;tfoot class="xls-foot"&gt;‎ی سایت.
     /// روی صفِ رسیدها حساب می‌شود، همان‌طور که دیده می‌شود.
     /// </summary>
+    // Rebinding, saving an account name or changing fuel must not run three
+    // complete sums. Keep only raw totals so language/formatting stays live.
+    private (decimal Liters, decimal Bardagi, decimal Rasid)? _amounts;
+    internal void InvalidateAmounts() => _amounts = null;
+
+    private (decimal, decimal, decimal) SumAmounts()
+    {
+        decimal liters = 0, bardagi = 0, rasid = 0;
+        foreach (var row in Rows)
+        {
+            liters += row.Liters;
+            bardagi += row.Bardagi;
+            rasid += row.Rasid;
+        }
+        return (liters, bardagi, rasid);
+    }
+
     public IReadOnlyList<TotalCell> TotalCells
     {
         get
         {
-            var liters = Rows.Sum(r => r.Liters);
-            var bardagi = Rows.Sum(r => r.Bardagi);
-            var rasid = Rows.Sum(r => r.Rasid);
+            var (liters, bardagi, rasid) = _amounts ??= SumAmounts();
             var albaqi = bardagi - rasid;
             return new[]
             {

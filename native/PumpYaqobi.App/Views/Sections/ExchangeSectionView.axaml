@@ -96,8 +96,15 @@
 
     <!-- جدول + ردیفِ «جمله»ی ته آن — همتای ‎<tfoot class="xls-foot">‎ی سایت -->
     <Grid RowDefinitions="*,Auto">
-    <c:ExcelGrid Grid.Row="0" IsEnabled="{Binding !ReadingPage}" ItemsSource="{Binding Rows}" GrowsOnEnter="True" x:CompileBindings="False"
+    <c:ExcelGrid Grid.Row="0" LimitRowOverscan="True" IsEnabled="{Binding !ReadingPage}" ItemsSource="{Binding Rows}" GrowsOnEnter="True" x:CompileBindings="False"
                 RowDeleteCommand="{Binding $parent[UserControl].DataContext.DeleteRowCommand}">
+      <c:ExcelGrid.Resources>
+        <ResourceDictionary>
+          <ResourceDictionary.MergedDictionaries>
+            <ResourceInclude Source="avares://PumpYaqobi/Themes/LedgerCells.axaml" />
+          </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+      </c:ExcelGrid.Resources>
       <DataGrid.Columns>
         <DataGridTextColumn Header="تاریخ" Binding="{Binding DateShamsi}" Width="Auto" />
         <DataGridTextColumn Header="توضیحات" Binding="{Binding Description}" Width="Auto" />
