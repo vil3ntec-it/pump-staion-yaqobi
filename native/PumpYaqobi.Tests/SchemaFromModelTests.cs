@@ -59,6 +59,13 @@ public class SchemaFromModelTests : IDisposable
         using (var c = new SqliteConnection("Data Source=" + _file))
         {
             c.Open();
+            // Simulate a pre-history-index database. Otherwise SQLite prevents
+            // the fixture from dropping Liters and other indexed columns.
+            using (var old = c.CreateCommand())
+            {
+                old.CommandText = "DROP INDEX IX_DebtRows_HistoryHidden; DROP INDEX IX_RetailRows_HistoryHidden;";
+                old.ExecuteNonQuery();
+            }
             foreach (var (t, col, _) in model)
             {
                 using var cmd = c.CreateCommand();
@@ -78,6 +85,13 @@ public class SchemaFromModelTests : IDisposable
         using (var c = new SqliteConnection("Data Source=" + _file))
         {
             c.Open();
+            using var restored = c.CreateCommand();
+            restored.CommandText = """
+                SELECT count(*) FROM sqlite_master WHERE type='index' AND
+                    ((name='IX_DebtRows_HistoryHidden' AND tbl_name='DebtRows') OR
+                     (name='IX_RetailRows_HistoryHidden' AND tbl_name='RetailRows'))
+                """;
+            Assert.Equal(2L, (long)restored.ExecuteScalar()!);
             var missing = model.Where(m => !Columns(c, m.Table).Contains(m.Column)).Select(m => m.Table + "." + m.Column).ToList();
             Assert.True(missing.Count == 0, "برنگشت: " + string.Join(", ", missing));
         }
