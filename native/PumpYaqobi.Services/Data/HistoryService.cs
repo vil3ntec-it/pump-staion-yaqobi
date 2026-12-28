@@ -182,6 +182,7 @@ public sealed class HistoryService
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
 
+        await db.Database.OpenConnectionAsync(ct);
         var all = new List<HistoryKind>(Kinds.Length);
         foreach (var (key, label) in Kinds)
         {
@@ -195,19 +196,19 @@ public sealed class HistoryService
                 "safe"    => await SafeStampsAsync(db, ct),
                 "amanat"  => await AmanatStampsAsync(db, ct),
                 "sarrafi" => await ExchangeStampsAsync(db, ct),
-                "storage" => await Stamps(db.FuelPurchases.AsNoTracking().Select(e => new Stamp(e.DateShamsi, e.DateKey)), ct),
+                "storage" => await Stamps(db.FuelPurchases.AsNoTracking().Select(e => new Stamp(e.DateShamsi, e.DateKey, e.Id)), ct),
                 "rasid"   => await Stamps(db.DebtQuickReceipts.AsNoTracking()
                                  .Where(r => r.Amount != 0m || (r.Account != null && r.Account.Trim() != ""))
-                                 .Select(r => new Stamp(r.DateShamsi, r.DateKey)), ct),
+                                 .Select(r => new Stamp(r.DateShamsi, r.DateKey, r.Id)), ct),
                 "company" => await CompanyStampsAsync(db, ct),
-                "expense" => await Stamps(db.Expenses.AsNoTracking().Select(e => new Stamp(e.DateShamsi, e.DateKey)), ct),
+                "expense" => await Stamps(db.Expenses.AsNoTracking().Select(e => new Stamp(e.DateShamsi, e.DateKey, e.Id)), ct),
                 "waraq"   => await Stamps(db.WaraqShifts.AsNoTracking()
                                  .Where(s => s.Pumps.Any() || s.Transactions.Any(t => t.Name != null && t.Name.Trim() != ""))
-                                 .Select(s => new Stamp(s.Waraq!.DateShamsi, s.Waraq!.DateKey)), ct),
-                "invoice" => await Stamps(db.Invoices.AsNoTracking().Select(v => new Stamp(v.DateShamsi, v.DateKey)), ct),
+                                 .Select(s => new Stamp(s.Waraq!.DateShamsi, s.Waraq!.DateKey, s.Id)), ct),
+                "invoice" => await Stamps(db.Invoices.AsNoTracking().Select(v => new Stamp(v.DateShamsi, v.DateKey, v.Id)), ct),
                 "shift"   => await ShiftStampsAsync(db, ct),
-                "attend"  => await Stamps(db.Attendance.AsNoTracking().Select(a => new Stamp(a.DateShamsi, a.DateKey)), ct),
-                _         => new List<Stamp>(),
+                "attend"  => await Stamps(db.Attendance.AsNoTracking().Select(a => new Stamp(a.DateShamsi, a.DateKey, a.Id)), ct),
+                _         => new StampSummary(),
             };
             all.Add(Card(key, label, stamps));
         }
@@ -215,38 +216,63 @@ public sealed class HistoryService
     }
 
     /// <summary>تاریخِ یک ردیفِ شمرده‌شده — تنها چیزی که کارت لازم دارد.</summary>
-    private readonly record struct Stamp(string? DateShamsi, int DateKey);
+    private readonly record struct Stamp(string? DateShamsi, int DateKey, long Id = 0);
 
-    private static async Task<List<Stamp>> Stamps(IQueryable<Stamp> q, CancellationToken ct)
-        => await q.ToListAsync(ct);
-
-    /// <summary>همان «تازه به کهنه»ِ ‎FeedAsync‎: تازه‌ترین تاریخ، اولین ردیف با بزرگ‌ترین کلید.</summary>
-    private static HistoryKind Card(string key, string label, List<Stamp> stamps)
+    // O(1) retained space even for the ledgers that need .NET decimal logic.
+    private sealed class StampSummary
     {
-        if (stamps.Count == 0) return new HistoryKind(key, label, 0, "");
-        var best = stamps[0];
-        foreach (var s in stamps) if (s.DateKey > best.DateKey) best = s;
-        return new HistoryKind(key, label, stamps.Count, best.DateShamsi ?? "");
+        public int Count;
+        public Stamp Latest;
+        public void Add(Stamp row)
+        {
+            if (Count == 0 || row.DateKey > Latest.DateKey) Latest = row;
+            Count++;
+        }
     }
 
-    private static Task<List<Stamp>> SafeStampsAsync(Persistence.PumpDbContext db, CancellationToken ct)
+    private static async Task<StampSummary> Stamps(IQueryable<Stamp> q, CancellationToken ct)
+    {
+        // Keep EF's query filters, joins and parameters. A single SQLite
+        // statement gives both answers from the same snapshot. Don't buffer
+        // the history. Equal dates use the first source row in rowid order.
+        await using var command = q.CreateDbCommand();
+        command.CommandText = $"""
+            WITH stamps(label, day, sourceId) AS NOT MATERIALIZED (
+                {command.CommandText}
+            )
+            SELECT (SELECT count(*) FROM stamps),
+                   (SELECT label FROM stamps ORDER BY day DESC, sourceId ASC LIMIT 1)
+            """;
+        await using var data = await command.ExecuteReaderAsync(ct);
+        await data.ReadAsync(ct);
+        return new StampSummary
+        {
+            Count = checked((int)data.GetInt64(0)),
+            Latest = new Stamp(data.IsDBNull(1) ? null : data.GetString(1), 0)
+        };
+    }
+
+    private static HistoryKind Card(string key, string label, StampSummary stamps)
+        => new(key, label, stamps.Count, stamps.Latest.DateShamsi ?? "");
+
+    private static Task<StampSummary> SafeStampsAsync(Persistence.PumpDbContext db, CancellationToken ct)
         => Stamps(db.SafeEntries.AsNoTracking()
             .Where(e => e.Amount != 0m || (e.Title != null && e.Title.Trim() != ""))
-            .Select(e => new Stamp(e.DateShamsi, e.DateKey)), ct);
+            .Select(e => new Stamp(e.DateShamsi, e.DateKey, e.Id)), ct);
 
     /// <summary>‎RowCalc‎ لیتر را ‎Max(0, Liters)‎ می‌گیرد و صفر را رد می‌کند ⇒ فقط لیترِ مثبت.</summary>
-    private static Task<List<Stamp>> AmanatStampsAsync(Persistence.PumpDbContext db, CancellationToken ct)
+    private static Task<StampSummary> AmanatStampsAsync(Persistence.PumpDbContext db, CancellationToken ct)
         => Stamps(db.AmanatRows.AsNoTracking()
             .Where(r => r.Liters != null && r.Liters > 0m)
-            .Select(r => new Stamp(r.DateShamsi, r.DateKey)), ct);
+            .Select(r => new Stamp(r.DateShamsi, r.DateKey, r.Id)), ct);
 
-    private async Task<List<Stamp>> ExchangeStampsAsync(Persistence.PumpDbContext db, CancellationToken ct)
+    private async Task<StampSummary> ExchangeStampsAsync(Persistence.PumpDbContext db, CancellationToken ct)
     {
-        var rows = await db.ExchangeRows.AsNoTracking()
+        var rows = db.ExchangeRows.AsNoTracking()
             .Select(r => new { r.DateShamsi, r.DateKey, r.Amount, r.Rate, r.Bardagi, r.Description })
-            .ToListAsync(ct);
-        var list = new List<Stamp>(rows.Count);
-        foreach (var r in rows)
+            .AsAsyncEnumerable();
+        var list = new StampSummary();
+        await foreach (var r in rows.WithCancellation(ct))
         {
             var usd = _exchange.ToUsd(new ExchangeRow { Amount = r.Amount, Rate = r.Rate });
             if (usd == 0m && r.Bardagi == 0m && r.Amount == 0m && string.IsNullOrWhiteSpace(r.Description)) continue;
@@ -304,13 +330,13 @@ public sealed class HistoryService
         return new HistoryKind(key, label, count, date);
     }
 
-    private async Task<List<Stamp>> CompanyStampsAsync(Persistence.PumpDbContext db, CancellationToken ct)
+    private async Task<StampSummary> CompanyStampsAsync(Persistence.PumpDbContext db, CancellationToken ct)
     {
-        var rows = await db.CompanyRows.AsNoTracking()
+        var rows = db.CompanyRows.AsNoTracking()
             .Select(r => new { r.DateShamsi, r.DateKey, r.Ton, r.Kg, r.Usd, r.Poul })
-            .ToListAsync(ct);
-        var list = new List<Stamp>(rows.Count);
-        foreach (var r in rows)
+            .AsAsyncEnumerable();
+        var list = new StampSummary();
+        await foreach (var r in rows.WithCancellation(ct))
         {
             var usd = _company.TotalUsd(new CompanyRow { Ton = r.Ton, Kg = r.Kg, Usd = r.Usd });
             if (usd == 0m && r.Poul == 0m) continue;
@@ -320,13 +346,13 @@ public sealed class HistoryService
     }
 
     /// <summary>هر گزارش تا دو ردیف: شیفتِ روز و شیفتِ شب، اگر باشند.</summary>
-    private static async Task<List<Stamp>> ShiftStampsAsync(Persistence.PumpDbContext db, CancellationToken ct)
+    private static async Task<StampSummary> ShiftStampsAsync(Persistence.PumpDbContext db, CancellationToken ct)
     {
-        var rows = await db.Reports.AsNoTracking()
+        var rows = db.Reports.AsNoTracking()
             .Select(r => new { r.DateShamsi, r.DateKey, Day = r.DayShiftId != null, Night = r.NightShiftId != null })
-            .ToListAsync(ct);
-        var list = new List<Stamp>(rows.Count * 2);
-        foreach (var r in rows)
+            .AsAsyncEnumerable();
+        var list = new StampSummary();
+        await foreach (var r in rows.WithCancellation(ct))
         {
             if (r.Day) list.Add(new Stamp(r.DateShamsi, r.DateKey));
             if (r.Night) list.Add(new Stamp(r.DateShamsi, r.DateKey));

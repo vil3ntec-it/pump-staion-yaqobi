@@ -83,6 +83,61 @@ public class ScaleSafetyTests : IDisposable
     }
 
     [Fact]
+    public async Task HistorySummaryKeepsSoftDeletesTiesAndEmptyDatesConsistent()
+    {
+        var h = new HistoryService(factory, permission, new ExchangeService(), new RetailService(),
+            new CompanyService(), new AmanatService(), new AmanatDataService(factory, permission,
+                new TrashService(factory, permission, user), new SettingsService(factory, permission)));
+        var empty = (await h.CardsAsync()).Single(x => x.Key == "expense");
+        Assert.Equal((0, ""), (empty.Count, empty.LatestDate));
+        using (var db = factory.Create())
+        {
+            db.Expenses.AddRange(new Expense { Amount = 12.345m, DateShamsi = "1405/02/12" },
+                new Expense { Amount = 5m, DateShamsi = "1405/02/12" },
+                new Expense { Amount = 9m, DateShamsi = null },
+                new Expense { Amount = 88m, DateShamsi = "1405/03/15" });
+            db.SaveChanges();
+            db.Database.ExecuteSqlRaw("UPDATE Expenses SET DeletedAt = '2026-01-01' WHERE DateKey = 14050315;");
+            db.Database.ExecuteSqlRaw("UPDATE Expenses SET DateShamsi = 'second' WHERE Id = 2;");
+        }
+        var card = (await h.CardsAsync()).Single(x => x.Key == "expense");
+        Assert.Equal((3, "1405/02/12"), (card.Count, card.LatestDate));
+        Assert.Equal(card.Count, (await h.FeedAsync("expense")).Count);
+        using var cancel = new CancellationTokenSource();
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => h.CardsAsync(cancel.Token));
+    }
+
+    [Fact]
+    public void ReopeningRepairsModelAndUidIndexesWithoutRekeyingExistingRows()
+    {
+        string? uid;
+        using (var db = factory.Create())
+        {
+            db.Expenses.AddRange(new Expense { Amount = 3.875m }, new Expense { Amount = 4.25m });
+            db.SaveChanges();
+            uid = db.Expenses.Single(x => x.Id == 1).SyncUid;
+            db.Database.ExecuteSqlRaw("""
+                DROP INDEX IX_Expenses_SyncUid;
+                DROP INDEX IX_Expenses_DateKey;
+                UPDATE Expenses SET SyncUid = '' WHERE Id = 2;
+                """);
+        }
+        factory.EnsureReady();
+        factory.EnsureReady();
+        using var read = factory.Create();
+        var rows = read.Expenses.OrderBy(x => x.Id).ToArray();
+        Assert.Equal(8.125m, rows.Sum(x => x.Amount));
+        Assert.Equal(uid, rows[0].SyncUid);
+        Assert.False(string.IsNullOrEmpty(rows[1].SyncUid));
+        Assert.NotEqual(uid, rows[1].SyncUid);
+        read.Database.OpenConnection();
+        using var command = read.Database.GetDbConnection().CreateCommand();
+        command.CommandText = "SELECT count(*) FROM sqlite_master WHERE type='index' AND name IN ('IX_Expenses_SyncUid','IX_Expenses_DateKey')";
+        Assert.Equal(2L, command.ExecuteScalar());
+    }
+
+    [Fact]
     public async Task RetailHistoryCountsExactlyTheVisibleRows()
     {
         using(var db=factory.Create())
