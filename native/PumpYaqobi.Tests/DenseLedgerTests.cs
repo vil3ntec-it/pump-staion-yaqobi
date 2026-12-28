@@ -8,6 +8,24 @@ namespace PumpYaqobi.Tests;
 
 public class DenseLedgerTests
 {
+    [Fact]
+    public void MonthListSeeksTheActiveMonthIndexForBothBounds()
+    {
+        var factory = new PumpDbFactory(Path.Combine(Directory.CreateTempSubdirectory("months-plan-").FullName, "pump.db"));
+        factory.EnsureReady();
+        using var db = factory.Create();
+        db.Database.OpenConnection();
+        using var cmd = db.Database.GetDbConnection().CreateCommand();
+        var method = typeof(LedgerService<Expense>).GetMethod("MonthKeysSql",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        cmd.CommandText = "EXPLAIN QUERY PLAN " + (string)method.Invoke(null, new object[] { db })!;
+        using var reader = cmd.ExecuteReader();
+        var plan = new List<string>();
+        while (reader.Read()) plan.Add(reader.GetString(3));
+        Assert.Equal(2, plan.Count(x => x.Contains("IX_Expenses_ActiveMonthDate")));
+        Assert.DoesNotContain(plan, x => x.Contains("ActiveHistory"));
+    }
+
     [Theory]
     [InlineData("1404/", "IX_Expenses_ActiveYearDate")]
     [InlineData("", "IX_Expenses_DateKey")]

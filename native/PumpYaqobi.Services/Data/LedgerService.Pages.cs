@@ -133,11 +133,14 @@ public sealed partial class LedgerService<T>
         return source;
     }
 
-    private async Task<List<string>> MonthKeysAsync(PumpDbContext db, CancellationToken ct)
+    private static string MonthKeysSql(PumpDbContext db)
     {
-        // Seek to each previous distinct month instead of scanning every sale.
+        // SQLite otherwise picks ActiveHistory for MAX(MonthKey), walking
+        // all expense rows once for each distinct month. Keep both seeks
+        // on the existing partial month index, including after ANALYZE.
         var table = Table(db);
-        var sql = $"""
+        if (typeof(T) == typeof(Expense)) table += " INDEXED BY IX_Expenses_ActiveMonthDate";
+        return $"""
             WITH RECURSIVE months(k) AS (
                 SELECT MAX(MonthKey) FROM {table} WHERE DeletedAt IS NULL AND MonthKey > ''
                 UNION ALL
@@ -147,8 +150,10 @@ public sealed partial class LedgerService<T>
             )
             SELECT k AS Value FROM months WHERE k IS NOT NULL ORDER BY k DESC
             """;
-        return await db.Database.SqlQueryRaw<string>(sql).ToListAsync(ct);
     }
+
+    private Task<List<string>> MonthKeysAsync(PumpDbContext db, CancellationToken ct) =>
+        db.Database.SqlQueryRaw<string>(MonthKeysSql(db)).ToListAsync(ct);
 
     // Reports iterate twice (summary, then details). Reject a changed database
     // instead of silently printing a different set on the second pass.
