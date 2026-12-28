@@ -44,6 +44,16 @@ jobs:
             $pe.BaseStream.Position = $pe.ReadInt32()
             if ($pe.ReadUInt32() -ne 0x4550 -or $pe.ReadUInt16() -ne 0x14c) { throw "Expected a Windows x86 apphost" }
           } finally { $pe.Dispose() }
+          # Fail if the shipped x86 grid exception is lost or all native
+          # precompilation was inadvertently disabled.
+          foreach ($dll in 'Avalonia.Controls.DataGrid.dll', 'PumpYaqobi.dll') {
+            $reader = [System.Reflection.PortableExecutable.PEReader]::new(
+              [IO.File]::OpenRead((Join-Path (Split-Path $probe) $dll)))
+            try {
+              $native = $reader.PEHeaders.CorHeader.ManagedNativeHeaderDirectory.Size -gt 0
+              if ($native -ne ($dll -eq 'PumpYaqobi.dll')) { throw "Unexpected ReadyToRun setting for $dll" }
+            } finally { $reader.Dispose() }
+          }
           & $probe startup
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $probe warm

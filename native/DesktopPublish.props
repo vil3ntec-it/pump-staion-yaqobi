@@ -1,0 +1,8 @@
+<Project>
+  <!-- Keep the desktop and its startup probe on the same publishing settings.
+       x86 crashed in native DataGridColumnHeadersPresenter.MeasureOverride
+       during first navigation. Keep just the grid assembly as managed IL. -->
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'win-x86'">
+    <PublishReadyToRunExclude Include="Avalonia.Controls.DataGrid.dll" />
+  </ItemGroup>
+</Project>
