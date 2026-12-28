@@ -111,10 +111,13 @@ internal static class InputCharsProbe
         //  ردیف» باید سرِ جایش باشد — وگرنه این اصلاح یک چیز را درست و یک
         //  چیز را خراب کرده است.
         Console.WriteLine("── بیرونِ کادر، میانبرِ Shift+عدد باید زنده باشد");
+        // Rail toggles deliberately retain the current editor. Prove focus
+        // actually moved to an actionable button before testing the shortcut.
         var card = win.GetVisualDescendants().OfType<Button>()
-                      .FirstOrDefault(b => b.IsEffectivelyVisible && b.IsEnabled);
-        card?.Focus();
+                      .FirstOrDefault(b => b.IsEffectivelyVisible && b.IsEnabled && b.Focusable && b.Focus());
         Pump(win);
+        Check("فوکوس بیرون از کادر تایپ است", card is not null &&
+              ReferenceEquals(win.FocusManager?.GetFocusedElement(), card));
         _eaten = false;
         win.KeyPressQwerty(PhysicalKey.Digit3, RawInputModifiers.Shift);
         Pump(win);

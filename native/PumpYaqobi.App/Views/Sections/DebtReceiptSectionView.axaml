@@ -122,8 +122,15 @@
                        Foreground="{DynamicResource Pump.Ink.Accent}" />
           </Border>
 
-          <c:ExcelGrid Grid.Row="1" ItemsSource="{Binding Rows}" x:CompileBindings="False"
+          <c:ExcelGrid LimitRowOverscan="True" Grid.Row="1" ItemsSource="{Binding Rows}" x:CompileBindings="False"
                        IsReadOnly="True" BorderThickness="0" CornerRadius="0">
+            <c:ExcelGrid.Resources>
+              <ResourceDictionary>
+                <ResourceDictionary.MergedDictionaries>
+                  <ResourceInclude Source="avares://PumpYaqobi/Themes/LedgerCells.axaml" />
+                </ResourceDictionary.MergedDictionaries>
+              </ResourceDictionary>
+            </c:ExcelGrid.Resources>
             <DataGrid.Columns>
               <DataGridTextColumn Header="تاریخ" Binding="{Binding DateShamsi}" Width="Auto" />
               <DataGridTextColumn Header="نام قرض‌دار" Binding="{Binding Account}" Width="Auto" />

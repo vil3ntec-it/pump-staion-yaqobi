@@ -6,5 +6,8 @@
   <ItemGroup Condition="'$(RuntimeIdentifier)' == 'win-x86'">
     <PublishReadyToRunExclude Include="Avalonia.Controls.DataGrid.dll" />
     <PublishReadyToRunExclude Include="Avalonia.Base.dll" />
+    <!-- The remaining controls assembly reproduced CLR 0x80131506 during
+         x86 section navigation even with the two exclusions above. -->
+    <PublishReadyToRunExclude Include="Avalonia.Controls.dll" />
   </ItemGroup>
 </Project>

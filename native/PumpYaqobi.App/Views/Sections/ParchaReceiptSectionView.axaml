@@ -25,34 +25,11 @@
       <c:ExcelGrid LimitRowOverscan="True" Grid.Row="0" ItemsSource="{Binding Rows}" GrowsOnEnter="True" x:CompileBindings="False"
                    IsVisible="{Binding !IsEmpty}">
         <c:ExcelGrid.Resources>
-          <!-- Keep DataGrid's editor and grid line, with a single focus outline. -->
-          <ControlTheme x:Key="{x:Type DataGridCell}" TargetType="DataGridCell">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="FontSize" Value="15" />
-            <Setter Property="MinHeight" Value="32" />
-            <Setter Property="Template">
-              <ControlTemplate>
-                <Panel Background="{TemplateBinding Background}">
-                  <ContentPresenter Content="{TemplateBinding Content}"
-                                    ContentTemplate="{TemplateBinding ContentTemplate}"
-                                    HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                    VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                    Foreground="{TemplateBinding Foreground}"
-                                    Margin="{TemplateBinding Padding}" />
-                  <Rectangle Name="PART_RightGridLine" Width="1" HorizontalAlignment="Right"
-                             Fill="{DynamicResource DataGridFillerColumnGridLinesBrush}" IsHitTestVisible="False" />
-                  <Rectangle Name="CurrencyVisual" IsHitTestVisible="False" Opacity="0" />
-                </Panel>
-              </ControlTemplate>
-            </Setter>
-            <Style Selector="^:current /template/ Rectangle#CurrencyVisual">
-              <Setter Property="Opacity" Value="1" />
-            </Style>
-            <Style Selector="^:invalid /template/ Rectangle#CurrencyVisual, ^.issue /template/ Rectangle#CurrencyVisual">
-              <Setter Property="Opacity" Value="1" />
-              <Setter Property="Stroke" Value="{DynamicResource Pump.Danger}" />
-            </Style>
-          </ControlTheme>
+          <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+              <ResourceInclude Source="avares://PumpYaqobi/Themes/LedgerCells.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+          </ResourceDictionary>
         </c:ExcelGrid.Resources>
         <DataGrid.Columns>
           <DataGridTextColumn Header="تاریخ" Binding="{Binding DateShamsi}" Width="Auto" />
