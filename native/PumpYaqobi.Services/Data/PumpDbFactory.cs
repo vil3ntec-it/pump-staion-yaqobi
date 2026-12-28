@@ -3,6 +3,7 @@ using System.Data.Common;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Storage;
 using PumpYaqobi.Persistence;
 
 namespace PumpYaqobi.Services.Data;
@@ -210,7 +211,8 @@ public sealed class PumpDbFactory
     public void EnsureReady()
     {
         using var db = Create();
-        db.Database.EnsureCreated();
+        var created = db.Database.EnsureCreated();
+        db.Database.OpenConnection(); // owned by this short-lived DbContext
         db.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL;");
         db.Database.ExecuteSqlRaw("PRAGMA foreign_keys=ON;");
 
@@ -227,17 +229,23 @@ public sealed class PumpDbFactory
                     + ":" + SchemaObjects(db);
         if (ReadStamp(db) == stamp) { MigrateSrcKeys(db); return; }
 
-        PatchTables(db);
+        // EF just created every model table and index in a fresh database.
+        // Existing files still get both repair passes from the same DDL.
+        var script = created ? null : db.Database.GenerateCreateScript();
+        if (script != null) PatchTables(db, script);
         PatchColumns(db);
         PatchSyncUid(db);
-        PatchIndexes(db);
+        if (script != null) PatchIndexes(db, script);
         MigrateSrcKeys(db);
         // LIKE ... ESCAPE uses NOCASE. Keep the index sparse on manual ledgers.
-        // Build after column upgrades, before marking this build as installed.
-        db.Database.ExecuteSqlRaw("""
+        // Commit all supplemental indexes before recording a successful upgrade.
+        using (var batch = db.Database.BeginTransaction())
+        {
+            db.Database.ExecuteSqlRaw("""
             CREATE INDEX IF NOT EXISTS IX_RetailRows_ActiveMonthDate ON RetailRows(MonthKey, DateKey) WHERE DeletedAt IS NULL;
             CREATE INDEX IF NOT EXISTS IX_RetailRows_ActiveYearDate ON RetailRows(substr(MonthKey,1,5), DateKey) WHERE DeletedAt IS NULL;
             CREATE INDEX IF NOT EXISTS IX_Expenses_ActiveMonthDate ON Expenses(MonthKey, DateKey) WHERE DeletedAt IS NULL;
+            CREATE INDEX IF NOT EXISTS IX_Expenses_ActiveHistory ON Expenses(DeletedAt, DateKey DESC) WHERE DeletedAt IS NULL;
             CREATE INDEX IF NOT EXISTS IX_Expenses_ActiveYearDate ON Expenses(substr(MonthKey,1,5), DateKey) WHERE DeletedAt IS NULL;
             CREATE INDEX IF NOT EXISTS IX_SafeEntries_ActiveMonthDate ON SafeEntries(MonthKey, DateKey) WHERE DeletedAt IS NULL;
             CREATE INDEX IF NOT EXISTS IX_SafeEntries_ActiveYearDate ON SafeEntries(substr(MonthKey,1,5), DateKey) WHERE DeletedAt IS NULL;
@@ -251,6 +259,8 @@ public sealed class PumpDbFactory
             CREATE INDEX IF NOT EXISTS IX_Debtors_ActiveSearch
                 ON Debtors(IsNoInvoice,Name,Phone) WHERE DeletedAt IS NULL;
             """);
+            batch.Commit();
+        }
         WriteStamp(db, typeof(PumpDbFactory).Assembly.ManifestModule.ModuleVersionId.ToString("N")
                        + ":" + SchemaObjects(db));
     }
@@ -456,15 +466,19 @@ public sealed class PumpDbFactory
     /// پیش باشد، SQLite خطا می‌دهد و همان‌جا بی‌صدا رد می‌شود — هیچ داده‌ای
     /// لمس نمی‌شود.
     /// </summary>
-    private static void PatchIndexes(PumpDbContext db)
+    private static void PatchIndexes(PumpDbContext db, string script)
     {
-        foreach (var raw in db.Database.GenerateCreateScript()
+        foreach (var raw in script
                               .Split(';', StringSplitOptions.RemoveEmptyEntries))
         {
             var stmt = raw.Trim();
-            if (!stmt.StartsWith("CREATE", StringComparison.OrdinalIgnoreCase)) continue;
-            if (stmt.IndexOf("INDEX", StringComparison.OrdinalIgnoreCase) < 0) continue;
-            if (stmt.IndexOf("TABLE", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+            const string regular = "CREATE INDEX ";
+            const string unique = "CREATE UNIQUE INDEX ";
+            var offset = stmt.StartsWith(regular, StringComparison.OrdinalIgnoreCase) ? regular.Length
+                : stmt.StartsWith(unique, StringComparison.OrdinalIgnoreCase) ? unique.Length : 0;
+            if (offset == 0) continue;
+            if (!stmt.AsSpan(offset).StartsWith("IF NOT EXISTS ", StringComparison.OrdinalIgnoreCase))
+                stmt = stmt.Insert(offset, "IF NOT EXISTS ");
 
             try { db.Database.ExecuteSqlRaw(stmt + ";"); }
             catch { /* از پیش هست */ }
@@ -482,10 +496,9 @@ public sealed class PumpDbFactory
     /// **نیستند** اجرا می‌شوند. جدولِ موجود اصلاً لمس نمی‌شود، پس هیچ داده‌ای
     /// در خطر نیست.
     /// </summary>
-    private static void PatchTables(PumpDbContext db)
+    private static void PatchTables(PumpDbContext db, string script)
     {
         var have = ExistingTables(db);
-        var script = db.Database.GenerateCreateScript();
 
         foreach (var raw in script.Split(';', StringSplitOptions.RemoveEmptyEntries))
         {
@@ -599,10 +612,28 @@ public sealed class PumpDbFactory
             ("SyncState", "PrimedAt", "INTEGER NOT NULL DEFAULT 0"),
         };
 
+        // Read each table definition once, not once per property. Keep this
+        // snapshot local to the patch, including columns just added below.
+        var schema = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        using (var cmd = db.Database.GetDbConnection().CreateCommand())
+        {
+            cmd.CommandText = """
+                SELECT m.name, p.name FROM sqlite_master m
+                CROSS JOIN pragma_table_info(m.name) p WHERE m.type = 'table'
+                """;
+            using var rows = cmd.ExecuteReader();
+            while (rows.Read())
+            {
+                var name = rows.GetString(0);
+                if (!schema.TryGetValue(name, out var columns))
+                    schema[name] = columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                columns.Add(rows.GetString(1));
+            }
+        }
+
         foreach (var (table, column, type) in wanted)
         {
-            if (!TableExists(db, table)) continue;
-            if (ColumnExists(db, table, column)) continue;
+            if (!schema.TryGetValue(table, out var columns) || !columns.Add(column)) continue;
             db.Database.ExecuteSqlRaw($"ALTER TABLE \"{table}\" ADD COLUMN \"{column}\" {type};");
         }
 
@@ -613,8 +644,7 @@ public sealed class PumpDbFactory
         //  فردا اضافه شود، بی دست زدن به هیچ فهرستی روی دیتابیسِ مشتری می‌نشیند.
         foreach (var (table, column, type) in ModelColumns(db.Model))
         {
-            if (!TableExists(db, table)) continue;
-            if (ColumnExists(db, table, column)) continue;
+            if (!schema.TryGetValue(table, out var columns) || !columns.Add(column)) continue;
             var sql = $"ALTER TABLE \"{table}\" ADD COLUMN \"{column}\" {type};";
             try { db.Database.ExecuteSqlRaw(sql); }
             catch (Exception ex) { throw new InvalidOperationException("ستون از مدل ساخته نشد: " + sql, ex); }
@@ -719,6 +749,9 @@ public sealed class PumpDbFactory
         //  کار نیست و یک نسخهٔ تکراری فقط دیسک می‌خورد.
         if (NeedsSyncUid(db)) SyncBackup.Write(this, label: "pre-sync");
 
+        // One durable commit for the per-table UID backfills and indexes.
+        using var batch = db.Database.BeginTransaction();
+
         foreach (var et in db.Model.GetEntityTypes())
         {
             if (!typeof(EntityBase).IsAssignableFrom(et.ClrType)) continue;
@@ -741,6 +774,7 @@ public sealed class PumpDbFactory
             }
             catch { /* جدولی که ستونِ Id ندارد یا دستِ سیستم است — بی‌ضرر رد شود */ }
         }
+        batch.Commit();
     }
 
     /// <summary>جدولی هست که هنوز ستونِ <c>SyncUid</c> ندارد؟</summary>
@@ -800,6 +834,7 @@ public sealed class PumpDbFactory
     private static bool TableExists(PumpDbContext db, string table)
     {
         using var cmd = db.Database.GetDbConnection().CreateCommand();
+        cmd.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
         var opened = cmd.Connection!.State != System.Data.ConnectionState.Open;
         if (opened) cmd.Connection.Open();
         try
@@ -814,6 +849,7 @@ public sealed class PumpDbFactory
     private static bool ColumnExists(PumpDbContext db, string table, string column)
     {
         using var cmd = db.Database.GetDbConnection().CreateCommand();
+        cmd.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
         var opened = cmd.Connection!.State != System.Data.ConnectionState.Open;
         if (opened) cmd.Connection.Open();
         try
