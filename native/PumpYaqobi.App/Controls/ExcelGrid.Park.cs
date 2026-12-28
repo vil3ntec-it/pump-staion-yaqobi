@@ -3,20 +3,16 @@ using Avalonia.VisualTree;
 
 namespace PumpYaqobi.App.Controls;
 
-/// <summary>
-/// ══ مهلتِ پارکِ جدول‌ها (۱۴۰۵/۰۷/۲۲، بندِ ۱ِ کندی‌ها) ══
-/// جدولی که پنهان شد ردیف‌هایش را ‎ParkGrace‎ نگه می‌دارد تا برگشتِ تند ارزان باشد؛ فقط آخرین
-/// صفحه، و تعویضِ تم همه را همان لحظه پارک می‌کند. شرحش بالای ‎OnShownChanged‎.
-/// </summary>
+/// <summary>Bounded retention for recently displayed grid viewports. Theme changes flush the cache.</summary>
 public partial class ExcelGrid
 {
     /// <summary>چند ثانیه پس از پنهان شدن، ردیف‌ها دور ریخته شوند (صفر ⇒ همان لحظه).</summary>
-    public static TimeSpan ParkGrace { get; set; } = TimeSpan.FromSeconds(8);
+    public static TimeSpan ParkGrace { get; set; } = TimeSpan.FromSeconds(30);
 
     private static readonly Dictionary<ExcelGrid, DateTime> _parkAt = new();
     // The timer only queues work. The collection and controls are accessed on the UI thread.
     private static readonly System.Threading.Timer ParkTimer = new(
-        _ => Dispatcher.UIThread.Post(() => ParkDue(PumpYaqobi.Domain.AppClock.Mono)),
+        _ => Dispatcher.UIThread.Post(() => ParkDue(PumpYaqobi.Domain.AppClock.Mono), DispatcherPriority.Background),
         null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
 
     private void ParkNow()
@@ -28,18 +24,28 @@ public partial class ExcelGrid
         SetCurrentValue(ItemsSourceProperty, null);
     }
 
-    /// <summary>شمارهٔ «موجِ» پنهان شدن — هر عوض شدنِ صفحه یک موج (‎NotifyPagesChanged‎).</summary>
-    private static int _wave;
-    private static readonly Dictionary<ExcelGrid, int> _parkWave = new();
+    // Count realized viewports, never the number of transactions in a ledger.
+    private static int ViewportBudget()
+    {
+        var memory = GC.GetGCMemoryInfo();
+        long high = memory.HighMemoryLoadThresholdBytes;
+        if (high > 0 && memory.MemoryLoadBytes >= high - high / 8) return 1;
+        const long GiB = 1024L * 1024 * 1024;
+        if (!Environment.Is64BitProcess || memory.TotalAvailableMemoryBytes < 5 * GiB) return 2;
+        return memory.TotalAvailableMemoryBytes < 10 * GiB ? 6 : 16;
+    }
 
     private static void ParkSoon(ExcelGrid g)
     {
-        //  ⛔ فقط **آخرین** صفحه‌ای که بسته شد مهلت دارد (سنجهٔ ‎perf-compare‎، ۱۴۰۵/۰۷/۲۲): ردیف‌های
-        //  زندهٔ پنهانِ چند صفحه، تعویضِ تم را ۴ برابر کند می‌کردند و پارکِ دیرشان وسطِ کارِ بعدی
-        //  می‌افتاد. جدول‌های موجِ پیشین همین حالا پارک می‌شوند — همان هزینه‌ای که همیشه سرِ رفتن بود.
-        foreach (var (old, w) in _parkWave.ToList())
-            if (w != _wave) { _parkAt.Remove(old); _parkWave.Remove(old); if (!old.IsEffectivelyVisible && !old.SectionShown()) old.ParkNow(); }
-        _parkWave[g] = _wave;
+        // Notifications for other pages must not extend a hidden grid's lifetime.
+        if (_parkAt.ContainsKey(g)) return;
+        int budget = ViewportBudget();
+        while (_parkAt.Count >= budget)
+        {
+            var oldest = _parkAt.MinBy(pair => pair.Value).Key;
+            _parkAt.Remove(oldest);
+            if (!oldest.IsEffectivelyVisible && !oldest.SectionShown()) oldest.ParkNow();
+        }
         _parkAt[g] = PumpYaqobi.Domain.AppClock.Mono + ParkGrace;
         ScheduleNextPark();
     }
@@ -62,7 +68,6 @@ public partial class ExcelGrid
         {
             if (at > now) continue;
             _parkAt.Remove(g);
-            _parkWave.Remove(g);
             if (g.GetVisualRoot() is null || g.IsEffectivelyVisible || g.SectionShown()) continue;
             g.ParkNow();
         }
