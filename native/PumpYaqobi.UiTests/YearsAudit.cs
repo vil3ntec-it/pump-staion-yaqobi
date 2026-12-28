@@ -185,7 +185,7 @@ internal static class YearsAudit
                 bool mounted = ReferenceEquals(vm.Current, section) && section.IsLoaded;
                 if (!mounted || total > 300) failures++;
                 int pending = PumpYaqobi.App.Controls.ExcelGrid.ParkPendingCount;
-                if (pending > 16) throw new InvalidOperationException("Hidden viewport budget exceeded");
+                if (pending > 8) throw new InvalidOperationException("Hidden viewport budget exceeded");
                 Console.WriteLine($"VIEWPORTS {section.Id} pass={pass} retained={pending} workingMiB={Process.GetCurrentProcess().WorkingSet64 / 1048576}");
                 Console.WriteLine(FormattableString.Invariant($"NAV {section.Id} pass={pass} mounted={mounted} dispatch={dispatch:F2} ready={ready:F2} settled={total:F2}"));
             }

@@ -10,6 +10,7 @@ public partial class ExcelGrid
     public static TimeSpan ParkGrace { get; set; } = TimeSpan.FromSeconds(8);
 
     private static readonly Dictionary<ExcelGrid, DateTime> _parkAt = new();
+    private DateTime _lastHidden;
     // The timer only queues work. The collection and controls are accessed on the UI thread.
     private static readonly System.Threading.Timer ParkTimer = new(
         _ => Dispatcher.UIThread.Post(() => ParkDue(PumpYaqobi.Domain.AppClock.Mono), DispatcherPriority.Background),
@@ -29,10 +30,14 @@ public partial class ExcelGrid
     {
         var memory = GC.GetGCMemoryInfo();
         long high = memory.HighMemoryLoadThresholdBytes;
-        if (high > 0 && memory.MemoryLoadBytes >= high - high / 8) return 1;
+        // HighMemoryLoadThresholdBytes already includes the GC safety margin.
+        // Applying a second percentage made a 16 GiB machine drop to one
+        // viewport even with several GiB still available.
+        if (high > 0 && memory.MemoryLoadBytes >= high) return 1;
         const long GiB = 1024L * 1024 * 1024;
         if (!Environment.Is64BitProcess || memory.TotalAvailableMemoryBytes < 5 * GiB) return 2;
-        return memory.TotalAvailableMemoryBytes < 10 * GiB ? 6 : 16;
+        if (high > 0 && high - memory.MemoryLoadBytes < GiB / 2) return 3;
+        return 8;
     }
 
     private static void ParkSoon(ExcelGrid g)
@@ -46,7 +51,13 @@ public partial class ExcelGrid
             _parkAt.Remove(oldest);
             if (!oldest.IsEffectivelyVisible && !oldest.SectionShown()) oldest.ParkNow();
         }
-        _parkAt[g] = PumpYaqobi.Domain.AppClock.Mono + ParkGrace;
+        var now = PumpYaqobi.Domain.AppClock.Mono;
+        // Give frequently revisited grids a longer lease only when there is room.
+        // Unrelated page changes never renew it. Keep explicit caller overrides.
+        bool reused = budget == 8 && ParkGrace == TimeSpan.FromSeconds(8)
+                      && now - g._lastHidden < TimeSpan.FromSeconds(45);
+        g._lastHidden = now;
+        _parkAt[g] = now + (reused ? TimeSpan.FromSeconds(24) : ParkGrace);
         ScheduleNextPark();
     }
 
