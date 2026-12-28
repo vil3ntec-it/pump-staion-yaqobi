@@ -42,6 +42,12 @@ public class ParchaChainTests : IDisposable
         await db.SaveChangesAsync();
         var rows = await db.Reports.AsNoTracking().Include(r => r.DayShift).Include(r => r.NightShift).ToListAsync();
         Assert.NotEmpty(rows);
+        foreach (var fuel in new[] { FuelType.Petrol, FuelType.Diesel })
+        {
+            var live = rows.Where(x => x.Fuel == fuel).ToList();
+            Assert.Equal(live.Count, await service.CountAsync(fuel));
+            Assert.Equal(live.Max(x => x.Id), (await service.CurrentAsync(fuel))!.Id);
+        }
         var shifts = rows.SelectMany(r => new[] { (r, s: r.DayShift, n: 0), (r, s: r.NightShift, n: 1) }).ToList();
         foreach (var cursor in rows)
         foreach (var pump in new[] { -1, 0, 1, 2, 3, 99 })

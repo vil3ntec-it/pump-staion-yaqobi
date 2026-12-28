@@ -64,9 +64,10 @@ internal static class YearsAudit
 
     public static int Run()
     {
+        if (Inventory && Console.IsOutputRedirected) Console.OutputEncoding = new System.Text.UTF8Encoding(false);
         if (Environment.GetEnvironmentVariable("PUMP_SCALE_ROWS") is { Length: > 0 } scale &&
-            (!int.TryParse(scale, out Sales) || Sales is not (100000 or 200000 or 1000000)))
-            throw new ArgumentException("PUMP_SCALE_ROWS must be 100000, 200000 or 1000000.");
+            (!int.TryParse(scale, out Sales) || Sales is not (100000 or 200000 or 1000000 or 10000000)))
+            throw new ArgumentException("PUMP_SCALE_ROWS must be 100000, 200000 or 1000000 or 10000000.");
         var dir = Path.Combine(Path.GetTempPath(), "pump-years-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         var file = Path.Combine(dir, "pump.db");
@@ -466,6 +467,8 @@ internal static class YearsAudit
         try { run(); }
         catch (Exception e) { Console.WriteLine($"{what,-48}  ✖ {e.GetType().Name}: {e.Message}"); Marks.Add((what + " (خطا)", Broken + 1)); return; }
         sw.Stop();
+        if (Sales > 0 && Inventory)
+            Console.WriteLine($"MEMORY workingMiB={Environment.WorkingSet / 1048576} heapMiB={GC.GetTotalMemory(false) / 1048576}");
         Marks.Add((what, sw.ElapsedMilliseconds));
         Console.WriteLine($"{what,-48}{sw.ElapsedMilliseconds,6:N0} ms");
         if (Budget.ElapsedMilliseconds > BudgetMs) { _outOfTime = true; Console.WriteLine("⛔ بودجهٔ زمان تمام شد"); }

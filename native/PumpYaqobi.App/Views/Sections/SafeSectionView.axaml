@@ -82,7 +82,7 @@
 
     <!-- جدول + ردیفِ «جمله»ی ته آن — همتای ‎<tfoot class="xls-foot">‎ی سایت -->
     <Grid RowDefinitions="*,Auto">
-    <c:ExcelGrid LimitRowOverscan="True" Grid.Row="0" IsEnabled="{Binding !ReadingPage}" ItemsSource="{Binding Rows}" GrowsOnEnter="True" x:CompileBindings="False"
+    <c:ExcelGrid Grid.Row="0" IsEnabled="{Binding !ReadingPage}" ItemsSource="{Binding Rows}" GrowsOnEnter="True" x:CompileBindings="False"
                 RowDeleteCommand="{Binding $parent[UserControl].DataContext.DeleteRowCommand}">
       <c:ExcelGrid.Resources>
         <ResourceDictionary>

@@ -53,9 +53,7 @@ public sealed class ParchaDataService
     public async Task<ParchaReport?> CurrentAsync(FuelType fuel, CancellationToken ct = default)
     {
         await using var db = _dbf.Create();
-        // On an empty fuel ledger avoid compiling and materializing the two
-        // shift joins. PrevEndAsync reuses this same indexed existence query.
-        if (!await db.Reports.AnyAsync(r => r.Fuel == fuel, ct)) return null;
+        if (await ReportCountAsync(db, fuel, firstOnly: true, ct) == 0) return null;
         return await db.Reports.AsNoTracking()
             .Include(r => r.DayShift).Include(r => r.NightShift)
             .Where(r => r.Fuel == fuel)
@@ -268,7 +266,7 @@ public sealed class ParchaDataService
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
         var reps = db.Reports.AsNoTracking().Where(r => r.Fuel == fuel && r.DateKey <= dateKey);
-        if (!await db.Reports.AnyAsync(r => r.Fuel == fuel, ct)) return null;
+        if (await ReportCountAsync(db, fuel, firstOnly: true, ct) == 0) return null;
         var num = Math.Max(0, pumpNum);
         // Walk the existing (Fuel, DateKey, rowid) index backwards. The first
         // eligible shift in (date, report, night-before-day) order is the same
@@ -416,7 +414,29 @@ public sealed class ParchaDataService
     {
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
-        return await db.Reports.AsNoTracking().CountAsync(r => r.Fuel == fuel, ct);
+        return await ReportCountAsync(db, fuel, firstOnly: false, ct);
+    }
+
+    // Cold entry can call this for the two cards and the report counter.
+    // Use the existing SQLite Fuel index. Match the Reports soft-delete
+    // filter and integer enum mapping in PumpDbContext exactly.
+    private static async Task<int> ReportCountAsync(Persistence.PumpDbContext db, FuelType fuel,
+                                                     bool firstOnly, CancellationToken ct)
+    {
+        await db.Database.OpenConnectionAsync(ct);
+        try
+        {
+            await using var command = db.Database.GetDbConnection().CreateCommand();
+            command.CommandText = firstOnly
+                ? "SELECT EXISTS(SELECT 1 FROM Reports WHERE Fuel = $fuel AND DeletedAt IS NULL)"
+                : "SELECT COUNT(*) FROM Reports WHERE Fuel = $fuel AND DeletedAt IS NULL";
+            var parameter = command.CreateParameter();
+            parameter.ParameterName = "$fuel";
+            parameter.Value = (int)fuel;
+            command.Parameters.Add(parameter);
+            return checked((int)(long)(await command.ExecuteScalarAsync(ct))!);
+        }
+        finally { await db.Database.CloseConnectionAsync(); }
     }
 
     public async Task<List<string>> MonthsAsync(FuelType fuel, CancellationToken ct = default)

@@ -626,11 +626,70 @@ public sealed partial class AccountSectionViewModel : SectionViewModel
     public bool TabBackups => Tab == "backups";
     partial void OnTabChanged(string v)
     {
+        CancelHistory();
         OnPropertyChanged(nameof(TabStaff)); OnPropertyChanged(nameof(TabHistory)); OnPropertyChanged(nameof(TabBackups));
         FillRows();
     }
 
-    [RelayCommand] private void SetTab(string t) => Tab = t;
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task SetTabAsync(string t)
+    {
+        if (t == Tab) return;
+        Tab = t;
+        if (TabHistory) await LoadHistoryAsync();
+    }
+
+    // The default staff tab must not scan every ledger. A late result from
+    // an old tab or session must never overwrite the active tab's rows.
+    private CancellationTokenSource? _historyRead;
+    [ObservableProperty] private bool _historyLoading;
+
+    private void CancelHistory()
+    {
+        var previous = _historyRead;
+        _historyRead = null;
+        previous?.Cancel();
+        HistoryLoading = false;
+        _historyRows.Clear();
+    }
+
+    public override void OnDeactivated()
+    {
+        CancelHistory();
+        if (TabHistory) Rows.Clear();
+        base.OnDeactivated();
+    }
+
+    private async Task LoadHistoryAsync()
+    {
+        CancelHistory();
+        Rows.Clear();
+        using var read = new CancellationTokenSource();
+        _historyRead = read;
+        HistoryLoading = true;
+        try
+        {
+            var kinds = await Task.Run(() => _host.History.CardsAsync(read.Token), read.Token);
+            if (_historyRead != read || !TabHistory) return;
+            _historyRows = kinds.Where(k => k.Count > 0).Select((k, i) => new ProfileRow(
+                k.Label, "ردیف", Shamsi.Money(k.Count), "آخرین", string.IsNullOrWhiteSpace(k.LatestDate) ? "—" : k.LatestDate, "",
+                Palette[i % Palette.Length])).ToList();
+            FillRows();
+        }
+        catch (OperationCanceledException) when (read.IsCancellationRequested) { }
+        catch
+        {
+            if (_historyRead == read) _host.Toast("خواندن تاریخچه ممکن نشد", ToastKind.Warn);
+        }
+        finally
+        {
+            if (_historyRead == read)
+            {
+                _historyRead = null;
+                HistoryLoading = false;
+            }
+        }
+    }
 
     private List<ProfileRow> _staffRows = new(), _historyRows = new(), _backupRows = new();
 
@@ -1781,15 +1840,6 @@ public sealed partial class AccountSectionViewModel : SectionViewModel
 
         try
         {
-            var kinds = await _host.History.CardsAsync();
-            _historyRows = kinds.Where(k => k.Count > 0).Select((k, i) => new ProfileRow(
-                k.Label, "ردیف", Shamsi.Money(k.Count), "آخرین", string.IsNullOrWhiteSpace(k.LatestDate) ? "—" : k.LatestDate, "",
-                Palette[i % Palette.Length])).ToList();
-        }
-        catch { _historyRows = new(); }
-
-        try
-        {
             var files = _host.Backup.List();
             _backupRows = files.Take(30).Select((b, i) => new ProfileRow(
                 "پشتیبانِ " + b.Day, "حجم", b.SizeText, "ساعت", b.TakenAt.ToString("HH:mm"), b.Path,
@@ -1821,6 +1871,7 @@ public sealed partial class AccountSectionViewModel : SectionViewModel
         //  (پیش از این یک JPEG بود و باید پیش از `LoadRowsAsync` خوانده
         //  می‌شد تا پشتِ سه پرس‌وجوی تب‌ها نماند.)
         await LoadRowsAsync();
+        if (TabHistory) await LoadHistoryAsync();
     }
 
     /// <summary>پوشهٔ پشتیبان‌ها را با فایل‌منیجرِ سیستم باز می‌کند.</summary>

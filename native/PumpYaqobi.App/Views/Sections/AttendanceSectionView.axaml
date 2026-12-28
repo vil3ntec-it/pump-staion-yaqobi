@@ -91,7 +91,7 @@
         </ItemsControl>
       </Panel>
 
-      <c:ExcelGrid LimitRowOverscan="True" Grid.Row="2" ItemsSource="{Binding Rows}" x:CompileBindings="False">
+      <c:ExcelGrid Grid.Row="2" ItemsSource="{Binding Rows}" x:CompileBindings="False">
         <c:ExcelGrid.Resources>
           <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>

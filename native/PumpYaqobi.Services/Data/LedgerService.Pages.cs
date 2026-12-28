@@ -24,11 +24,26 @@ public sealed partial class LedgerService<T>
     private static IQueryable<T> Window(PumpDbContext db, string? key)
     {
         var query = db.Set<T>().AsNoTracking();
-        if (string.IsNullOrWhiteSpace(key)) return query;
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            // ActiveHistory orders equal dates by ascending rowid but dates
+            // descending. Neither traversal satisfies DateKey, Id together.
+            // Use the existing date/rowid index in both directions, retaining
+            // the EF soft-delete predicate on the outer query.
+            return typeof(T) == typeof(Expense)
+                ? db.Set<T>().FromSqlRaw("SELECT * FROM Expenses INDEXED BY IX_Expenses_DateKey").AsNoTracking()
+                : query;
+        }
         if (!key.EndsWith('/')) return query.Where(x => x.MonthKey == key);
         // Keep the year picker equivalent to the existing prefix filter.
         if (key.Length == 5)
-            return query.Where(x => x.MonthKey != null && x.MonthKey.Substring(0, 5) == key);
+        {
+            // EF translates Substring(0, 5) to substr(MonthKey, 0 + 1, 5).
+            // SQLite needs the exact indexed expression, even for constants.
+            // Only the quoted EF table name is inserted. Bind the prefix.
+            var sql = "SELECT * FROM " + Table(db) + " WHERE substr(MonthKey,1,5) = {0}";
+            return db.Set<T>().FromSqlRaw(sql, key).AsNoTracking();
+        }
         return query.Where(x => x.MonthKey != null && x.MonthKey.StartsWith(key));
     }
 

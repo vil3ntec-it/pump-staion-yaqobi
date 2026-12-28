@@ -122,7 +122,7 @@
                        Foreground="{DynamicResource Pump.Ink.Accent}" />
           </Border>
 
-          <c:ExcelGrid LimitRowOverscan="True" Grid.Row="1" ItemsSource="{Binding Rows}" x:CompileBindings="False"
+          <c:ExcelGrid Grid.Row="1" ItemsSource="{Binding Rows}" x:CompileBindings="False"
                        IsReadOnly="True" BorderThickness="0" CornerRadius="0">
             <c:ExcelGrid.Resources>
               <ResourceDictionary>
