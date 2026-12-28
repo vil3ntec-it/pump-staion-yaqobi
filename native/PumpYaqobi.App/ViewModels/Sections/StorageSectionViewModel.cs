@@ -727,6 +727,8 @@ public sealed partial class StorageSectionViewModel : SectionViewModel
     /// موجودیِ پیشین را نشان می‌داد. فقط همان جمعِ فروش خوانده می‌شود
     /// (‎RecalcAsync‎)، با ترمزِ ‎Version‎.
     /// </summary>
+    public override bool ActivationRepeatsLoad => true;
+
     public override bool ActivationOnlyReadsDb => true;
 
     public override Task OnActivatedAsync() => IsLoaded ? RecalcAsync() : Task.CompletedTask;

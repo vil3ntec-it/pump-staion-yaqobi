@@ -285,48 +285,47 @@ public sealed class HistoryService
     }
 
     /// <summary>ضربِ اعشاری را به SQLite نمی‌دهیم (مبلغ‌ها متن‌اند)؛ همان قاعدهٔ ‎SumAsync‎.</summary>
+    // Only test for zero. All nonzero .NET decimal magnitudes (even 1e-28)
+    // stay nonzero in SQLite NUMERIC. Never sum, price or round money in SQL.
+    // Match Char.IsWhiteSpace, including NBSP, but not NUL or zero-width space.
+    // Keep the predicate identical to the partial indexes in PumpDbFactory.
+    private const string NoAmounts = """
+        CAST(Liters AS NUMERIC)=0 AND CAST(Rasid AS NUMERIC)=0
+        AND (ByMoney=0 OR CAST(Bardagi AS NUMERIC)=0)
+        """;
+    internal const string HiddenDebt = "DeletedAt IS NOT NULL OR (" + NoAmounts + ")";
+    internal const string HiddenRetail = "DeletedAt IS NOT NULL OR (" + NoAmounts + """
+         AND (Name IS NULL OR trim(Name,char(9,10,11,12,13,32,133,160,5760,
+             8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288))=''))
+        """;
+
     private static async Task<HistoryKind> LedgerCardAsync(Persistence.PumpDbContext db, string key,
                                                            string label, CancellationToken ct)
     {
-        // A nonzero liter quantity already counts. For a zero quantity only
-        // a manual money amount can add a sale. Keep decimal and whitespace
-        // semantics in .NET without allocating two full histories.
-        var rows = key == "debt"
-            ? db.DebtRows.AsNoTracking().Select(r => new
-                { r.DateShamsi, r.DateKey, r.ByMoney, r.Bardagi, r.Liters, r.Rasid, Name = (string?)null })
-            : db.RetailRows.AsNoTracking().Select(r => new
-                { r.DateShamsi, r.DateKey, r.ByMoney, r.Bardagi, r.Liters, r.Rasid, r.Name });
-        int count = 0, latest = 0;
-        string date = "";
-        // Keep EF's soft-delete filter and SQLite's decimal reader. Most sales
-        // qualify on liters alone. Avoid decoding every name, date and amount.
-        await using var command = rows.CreateDbCommand();
-        await db.Database.OpenConnectionAsync(ct);
-        try
-        {
-            await using var data = await command.ExecuteReaderAsync(ct);
-            var liters = data.GetOrdinal(nameof(RetailRow.Liters));
-            var received = data.GetOrdinal(nameof(RetailRow.Rasid));
-            var byMoney = data.GetOrdinal(nameof(RetailRow.ByMoney));
-            var amount = data.GetOrdinal(nameof(RetailRow.Bardagi));
-            var day = data.GetOrdinal(nameof(RetailRow.DateKey));
-            var text = data.GetOrdinal(nameof(RetailRow.DateShamsi));
-            var name = key == "debt" ? -1 : data.GetOrdinal(nameof(RetailRow.Name));
-            while (await data.ReadAsync(ct))
-            {
-                if (data.GetDecimal(liters) == 0m && data.GetDecimal(received) == 0m
-                    && (!data.GetBoolean(byMoney) || data.GetDecimal(amount) == 0m)
-                    && (name < 0 || data.IsDBNull(name) || string.IsNullOrWhiteSpace(data.GetString(name)))) continue;
-                var stamp = data.GetInt32(day);
-                if (count == 0 || stamp > latest)
-                {
-                    latest = stamp;
-                    date = data.IsDBNull(text) ? "" : data.GetString(text);
-                }
-                count++;
-            }
-        }
-        finally { await db.Database.CloseConnectionAsync(); }
+        // All three reads belong to one SQLite statement/snapshot. COUNT(*)
+        // can count b-tree pages. Only exceptions are scanned for visibility.
+        // Seek the latest day, then its first visible row in source ID order.
+        var table = key == "debt" ? "DebtRows" : "RetailRows";
+        var hidden = key == "debt" ? HiddenDebt : HiddenRetail;
+        await using var command = db.Database.GetDbConnection().CreateCommand();
+        command.CommandText = $"""
+            WITH totals(n) AS MATERIALIZED (
+                SELECT (SELECT count(*) FROM {table})
+                     - (SELECT count(*) FROM {table} WHERE {hidden})
+            )
+            SELECT n, CASE WHEN n > 0 THEN (
+                SELECT DateShamsi FROM {table}
+                WHERE DateKey = (
+                    SELECT DateKey FROM {table} WHERE NOT ({hidden})
+                    ORDER BY DateKey DESC LIMIT 1
+                ) AND NOT ({hidden})
+                ORDER BY Id LIMIT 1
+            ) END FROM totals
+            """;
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        await reader.ReadAsync(ct);
+        var count = checked((int)reader.GetInt64(0));
+        var date = reader.IsDBNull(1) ? "" : reader.GetString(1);
         return new HistoryKind(key, label, count, date);
     }
 

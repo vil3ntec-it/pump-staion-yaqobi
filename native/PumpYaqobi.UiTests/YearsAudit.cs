@@ -66,8 +66,20 @@ internal static class YearsAudit
     {
         if (Inventory && Console.IsOutputRedirected) Console.OutputEncoding = new System.Text.UTF8Encoding(false);
         if (Environment.GetEnvironmentVariable("PUMP_SCALE_ROWS") is { Length: > 0 } scale &&
-            (!int.TryParse(scale, out Sales) || Sales is not (100000 or 200000 or 1000000 or 10000000)))
-            throw new ArgumentException("PUMP_SCALE_ROWS must be 100000, 200000 or 1000000 or 10000000.");
+            (!int.TryParse(scale, out Sales) || Sales is not (100000 or 200000 or 1000000 or 10000000 or 25000000 or 50000000 or 100000000 or 500000000)))
+            throw new ArgumentException("Unsupported PUMP_SCALE_ROWS. Use 100k, 200k, 1M, 10M, 25M, 50M, 100M or 500M as an integer.");
+        if (Sales >= 10_000_000)
+        {
+            // Include WAL, indexes and temporary work, not only the final database.
+            long free = new DriveInfo(Path.GetPathRoot(Path.GetTempPath())!).AvailableFreeSpace;
+            long reserve = 15L * 1024 * 1024 * 1024 + 768L * Sales;
+            Console.WriteLine($"CAPACITY rows={Sales} freeBytes={free} reservedBytes={reserve}");
+            if (free < reserve)
+            {
+                Console.Error.WriteLine("NOT TESTED: insufficient space for an isolated fixture. No records created.");
+                return 2;
+            }
+        }
         var dir = Path.Combine(Path.GetTempPath(), "pump-years-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         var file = Path.Combine(dir, "pump.db");
@@ -154,6 +166,30 @@ internal static class YearsAudit
 
         // ══ هر بخش و هر زیربخش ═════════════════════════════════════════════
         //  ‎PUMP_YEARS_ONLY=debt,invoices‎ — فقط همین بخش‌ها (برای ریشه‌یابیِ یک کندی، بی دوازده دقیقه انتظار)
+        if (Environment.GetEnvironmentVariable("PUMP_NAV_AUDIT") == "1")
+        {
+            // Measure first visits AND returns, including the final layout pass.
+            // This is deliberately separate from the full years/scroll scenario.
+            int failures = 0;
+            for (int pass = 1; pass <= 3; pass++)
+            foreach (var section in vm.Sections.ToArray())
+            {
+                var watch = Stopwatch.StartNew();
+                var task = vm.GoAsync(section);
+                var dispatch = watch.Elapsed.TotalMilliseconds;
+                Wait(win, task, 120_000);
+                task.GetAwaiter().GetResult();
+                var ready = watch.Elapsed.TotalMilliseconds;
+                Settle(win);
+                var total = watch.Elapsed.TotalMilliseconds;
+                bool mounted = ReferenceEquals(vm.Current, section) && section.IsLoaded;
+                if (!mounted || total > 300) failures++;
+                Console.WriteLine(FormattableString.Invariant($"NAV {section.Id} pass={pass} mounted={mounted} dispatch={dispatch:F2} ready={ready:F2} settled={total:F2}"));
+            }
+            if (Sales > 0) CheckSales(file);
+            Console.WriteLine($"NAV-END overBudgetOrNotMounted={failures} parityBad={ParityBad}");
+            return failures == 0 && ParityBad == 0 ? 0 : 1;
+        }
         var only = (Environment.GetEnvironmentVariable("PUMP_YEARS_ONLY") ?? "")
                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         foreach (var sec in vm.Sections.ToList())
@@ -622,7 +658,37 @@ internal static class YearsAudit
                 exch.Run(); ledger++;
             }
             int nSales = Sales == 0 ? 6 : Sales / days.Count + (dayNo <= Sales % days.Count ? 1 : 0);
-            for (var i = 0; i < nSales; i++)
+            if (Sales >= 10_000_000)
+            {
+                // Generate the same day as the per-record fixture in one statement.
+                // Keep the real table, indexes, timestamps and individual sync IDs.
+                using var fill = conn.CreateCommand();
+                fill.Transaction = tx;
+                fill.CommandText = """
+                    WITH RECURSIVE seq(i) AS (
+                        VALUES(0) UNION ALL SELECT i+1 FROM seq WHERE i+1 < $n
+                    )
+                    INSERT INTO RetailRows
+                    (DateShamsi,DateKey,MonthKey,Name,Fuel,Liters,PricePerLiter,Rasid,
+                     ByMoney,Bardagi,Note,CreatedAt,UpdatedAt,SyncUid)
+                    SELECT $date,$day,$month,'چکنهٔ '||i,CASE WHEN i%3=0 THEN 2 ELSE 1 END,
+                           10+i%6,62,CASE WHEN i%2=0 THEN 400 ELSE 0 END,
+                           0,0,'',$now,$now,'scale-'||$number||'-'||i FROM seq
+                    """;
+                foreach (var (name, value) in new (string, object)[] {
+                    ("$n", nSales), ("$date", d.Date), ("$day", d.Key), ("$month", d.Month),
+                    ("$now", now), ("$number", dayNo) })
+                {
+                    var parameter = fill.CreateParameter();
+                    parameter.ParameterName = name;
+                    parameter.Value = value;
+                    fill.Parameters.Add(parameter);
+                }
+                if (fill.ExecuteNonQuery() != nSales) throw new InvalidOperationException("Incomplete scale fixture");
+                ledger += nSales;
+                if (dayNo % 200 == 0) Console.WriteLine($"SEED day={dayNo}/{days.Count}");
+            }
+            else for (var i = 0; i < nSales; i++)
             {
                 Base(retail, d, i, "چکنهٔ " + i); retail.Set("Fuel", i % 3 == 0 ? 2 : 1); retail.Set("Liters", 10 + i % 6);
                 if (Sales > 0) retail.Set("SyncUid", $"scale-{dayNo}-{i}");

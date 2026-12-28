@@ -259,6 +259,13 @@ public sealed class PumpDbFactory
             CREATE INDEX IF NOT EXISTS IX_Debtors_ActiveSearch
                 ON Debtors(IsNoInvoice,Name,Phone) WHERE DeletedAt IS NULL;
             """);
+            // Static predicates, shared with the history query. No user input.
+            const string historyIndexes =
+                "CREATE INDEX IF NOT EXISTS IX_RetailRows_HistoryHidden ON RetailRows(Id) WHERE "
+                + HistoryService.HiddenRetail + ";"
+                + "CREATE INDEX IF NOT EXISTS IX_DebtRows_HistoryHidden ON DebtRows(Id) WHERE "
+                + HistoryService.HiddenDebt + ";";
+            db.Database.ExecuteSqlRaw(historyIndexes);
             batch.Commit();
         }
         WriteStamp(db, typeof(PumpDbFactory).Assembly.ManifestModule.ModuleVersionId.ToString("N")

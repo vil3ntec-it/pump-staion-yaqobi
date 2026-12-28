@@ -114,6 +114,32 @@ internal static class ReceiptScale
             Console.WriteLine($"add1000={sw.Elapsed.TotalMilliseconds:F2} ms");
             count += 1000;
         }
+        if (args.Contains("totals"))
+        {
+            var row = page.Rows[0];
+            var original = (row.Liters, row.PricePerLiter, row.Rasid);
+            void CheckTotals()
+            {
+                var cells = page.TotalCells;
+                var expected = new[] {
+                    page.Rows.Sum(r => r.Liters),
+                    page.Rows.Sum(r => Math.Round(PumpYaqobi.Application.Services.PostingService.FuelBardagi(
+                        r.Liters, r.PricePerLiter), 0, MidpointRounding.AwayFromZero)),
+                    page.Rows.Sum(r => r.Rasid)
+                };
+                if (!cells.Select(c => c.Value).SequenceEqual(expected.Append(expected[1]-expected[2])
+                    .Select(v => PumpYaqobi.Application.Localization.Shamsi.Money(v))))
+                    throw new Exception("Stale receipt totals");
+            }
+            CheckTotals();
+            row.Liters = 12.375m; CheckTotals();
+            row.PricePerLiter = 31.5m; CheckTotals();
+            row.Rasid = 19.75m; CheckTotals();
+            (row.Liters, row.PricePerLiter, row.Rasid) = original;
+            Wait(row.FlushAsync()); CheckTotals();
+            Wait(page.RefreshAsync()); CheckTotals();
+            Console.WriteLine("PASS totals after edits, reversal and reload");
+        }
         using var check = factory.Create();
         if (check.ParchaReceipts.Count() != count || page.Rows.Count != count ||
             check.ParchaReceipts.Select(r => r.Id).Distinct().Count() != count ||

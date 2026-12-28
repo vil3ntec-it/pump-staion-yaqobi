@@ -267,6 +267,44 @@ public class HistoryTests : IDisposable
     }
 
     [Fact]
+    public async Task HiddenCardIndexesFollowEditsDeletesTiesAndUnicode()
+    {
+        var (h, factory) = Host();
+        await using var db = factory.Create();
+        var empty = new RetailRow { DateKey = 3, DateShamsi = "blank", Name = "\t\u2002\u2028\u3000" };
+        var first = new RetailRow { DateKey = 2, DateShamsi = "first", Name = "\u200b" };
+        var next = new RetailRow { DateKey = 2, DateShamsi = "second", Rasid = -0.0000000000000000000000000001m };
+        db.RetailRows.AddRange(empty, first, next);
+        var debt = new DebtRow { DateKey = 2, DateShamsi = "debt", Bardagi = 30m };
+        db.DebtRows.Add(debt);
+        await db.SaveChangesAsync();
+
+        async Task Check(int retailCount, string date, int debtCount)
+        {
+            var cards = await h.CardsAsync();
+            var retail = cards.Single(x => x.Key == "chakana");
+            Assert.Equal((retailCount, date), (retail.Count, retail.LatestDate));
+            Assert.Equal(debtCount, cards.Single(x => x.Key == "debt").Count);
+            Assert.Equal(retailCount, (await h.FeedAsync("chakana")).Count);
+            Assert.Equal(debtCount, (await h.FeedAsync("debt")).Count);
+        }
+
+        await Check(2, "first", 0);
+        first.DeletedAt = DateTime.UtcNow;
+        debt.ByMoney = true;
+        await db.SaveChangesAsync();
+        await Check(1, "second", 1);
+        empty.Liters = 1.25m;
+        debt.DeletedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        await Check(2, "blank", 0);
+        empty.Liters = 0;
+        next.Rasid = 0;
+        await db.SaveChangesAsync();
+        await Check(0, "", 0);
+    }
+
+    [Fact]
     public async Task LargeLedgerCardsPreserveMoneyPrecisionVisibilityAndDate()
     {
         var (h, factory) = Host();
