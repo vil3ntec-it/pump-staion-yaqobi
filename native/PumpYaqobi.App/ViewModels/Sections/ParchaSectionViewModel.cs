@@ -707,11 +707,23 @@ public sealed partial class ParchaSectionViewModel : SectionViewModel, ICtrlTabH
         }
     }
 
+    // CurrentAsync already includes both saved shifts. Refresh the prices
+    // before binding those shifts and avoid reading the same report and log
+    // again on first navigation. Returning to the page still uses the guarded
+    // activation path above, including its protection for unfinished edits.
+    public override bool ActivationRepeatsLoad => IsActive;
+
     protected override async Task LoadAsync()
     {
+        if (IsActive)
+        {
+            Services.Hints.DidYouKnow("parcha");
+            await RefreshBuyAsync();
+        }
         await LoadCurrentAsync();
         await ReloadLogAsync();
         if (ShowBaseHistory) await ReloadBaseHistoryAsync();
+        if (IsActive) RecheckBothCards();
     }
 
     // ══════════════════════════════════════════════════════════════════════
