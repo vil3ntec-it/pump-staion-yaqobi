@@ -257,9 +257,7 @@ public sealed partial class MainViewModel
                 //
                 // ‎CardAccountsAsync‎ همان جمع‌ها را از خودِ دیتابیس می‌گیرد (با همان
                 // خوددرمانیِ ردیف، داخلِ کوئری) و هیچ ردیفی نمی‌خواند.
-                var accounts = await host.Debtors.CardAccountsAsync();
-                decimal debt = 0;
-                foreach (var list in accounts.Values) debt += host.Debt.SumTotals(list).All.Albaqi;
+                var debt = (await host.Debtors.ActiveTotalsAsync()).All.Albaqi;
 
                 // ۳) مفادِ امروز — ⛔ از ۱۴۰۵/۰۷/۲۰ همان قاعدهٔ «مفاد و ضرر»: پولِ لیترِ
                 //    فروخته‌شدهٔ ورقِ امروز، پطرول و دیزل هر دو (نه فایدهٔ پارچه). فقط همان

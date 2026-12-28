@@ -87,7 +87,7 @@ public sealed partial class ExpenseSectionViewModel
 
     public string TotalText => Shamsi.Money(Total);
     public string TodayText => Shamsi.Money(TodayTotal);
-    public string GrandText => Shamsi.Money(GrandTotal);
+    public string GrandText => _grandMessage ?? Shamsi.Money(GrandTotal);
 
     partial void OnTotalChanged(decimal v) => OnPropertyChanged(nameof(TotalText));
     partial void OnTodayTotalChanged(decimal v) => OnPropertyChanged(nameof(TodayText));
@@ -116,6 +116,18 @@ public sealed partial class ExpenseSectionViewModel
     protected override long EntityIdOf(ExpenseRowViewModel r) => r.Entity.Id;
     protected override Expense EntityOf(ExpenseRowViewModel r) => r.Entity;
 
+    protected override Action CalculateFull(IEnumerable<Expense> source)
+    {
+        var today = Shamsi.Today();
+        decimal sum = 0, daily = 0;
+        foreach (var row in source)
+        {
+            sum += row.Amount;
+            if (Shamsi.SameDay(today, row.DateShamsi)) daily += row.Amount;
+        }
+        return () => { Total = sum; TodayTotal = daily; _ = RefreshGrandAsync(); };
+    }
+
     protected override void Recalc()
     {
         Total = _calc.Total(Rows.Select(r => r.Entity));
@@ -133,8 +145,43 @@ public sealed partial class ExpenseSectionViewModel
     /// ستون خوانده می‌شود و جمع در حافظه با ‎decimal‎ زده می‌شود؛ عدد مو‌به‌مو
     /// همان است.
     /// </summary>
-    private async Task RefreshGrandAsync() =>
-        GrandTotal = await _host.ExpenseLedger.SumAsync(e => e.Amount);
+    private string? _grandMessage;
+    private CancellationTokenSource? _grandRead;
+
+    protected override void OnVisibilityChanged(bool shown)
+    {
+        base.OnVisibilityChanged(shown);
+        if (!shown) _grandRead?.Cancel();
+        else if (_grandMessage != null && TotalsReady && _grandRead == null)
+            _ = RefreshGrandAsync();
+    }
+
+    private async Task RefreshGrandAsync()
+    {
+        _grandRead?.Cancel();
+        using var read = _grandRead = new CancellationTokenSource();
+        var gen = RowViewModel.LedgerGeneration;
+        _grandMessage = "…";
+        OnPropertyChanged(nameof(GrandText));
+        try
+        {
+            await Task.Delay(100, read.Token);
+            var result = await Task.Run(() => _host.ExpenseLedger.SumAsync(e => e.Amount, ct: read.Token), read.Token);
+            if (read.IsCancellationRequested || gen != RowViewModel.LedgerGeneration) return;
+            GrandTotal = result;
+            _grandMessage = null;
+            OnPropertyChanged(nameof(GrandText));
+        }
+        catch (OperationCanceledException) when (read.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            if (read.IsCancellationRequested || gen != RowViewModel.LedgerGeneration) return;
+            _grandMessage = "جمع در دسترس نیست";
+            OnPropertyChanged(nameof(GrandText));
+            SaveGuard.ReportFailure(ex.Message);
+        }
+        finally { if (_grandRead == read) _grandRead = null; }
+    }
 
     /// <summary>ردیفِ «جمله» — جمعِ همین ماه؛ همان عددی که «مفاد/ضرر» می‌خواند.</summary>
     protected override IReadOnlyList<TotalCell> BuildTotals() => new[]
@@ -145,12 +192,12 @@ public sealed partial class ExpenseSectionViewModel
 
     /// <summary>‎pdfExpenses(monthKey)‎ — ورقِ مصارفِ همین ماه.</summary>
     [RelayCommand]
-    private Task PdfAsync()
+    private async Task PdfAsync()
     {
-        var rows = Rows.Select(r => r.Entity).ToList();
+        var rows = await ReportRowsAsync();
         var input = new ExpenseReportInput(Shamsi.MonthLabel(Month), rows,
                                            Shamsi.Today(), DocDates.Line());
-        return Documents.ShowAsync(() => new ExpenseReport(input),
+        await Documents.ShowAsync(() => new ExpenseReport(input),
                                    "مصارف " + Shamsi.MonthLabel(Month));
     }
 }

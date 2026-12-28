@@ -11,7 +11,7 @@ namespace PumpYaqobi.Services.Data;
 /// همهٔ این بخش‌ها یک رفتار داشته باشند: همان فیلترِ ماه، همان مرتب‌سازیِ
 /// عددیِ تاریخ، همان اجازه‌ها و همان سطلِ زباله.
 /// </summary>
-public sealed class LedgerService<T> where T : EntityBase, ILedgerRow, new()
+public sealed partial class LedgerService<T> where T : EntityBase, ILedgerRow, new()
 {
     private readonly PumpDbFactory _dbf;
     private readonly PermissionService _perm;
@@ -84,7 +84,7 @@ public sealed class LedgerService<T> where T : EntityBase, ILedgerRow, new()
         }
 
         var sum = 0m;
-        foreach (var v in await q.Select(column).ToListAsync(ct)) sum += v;
+        await foreach (var v in q.Select(column).AsAsyncEnumerable().WithCancellation(ct)) sum += v;
         return sum;
     }
 
@@ -135,9 +135,7 @@ public sealed class LedgerService<T> where T : EntityBase, ILedgerRow, new()
     {
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
-        return await db.Set<T>().AsNoTracking()
-            .Where(x => x.MonthKey != null && x.MonthKey != "")
-            .Select(x => x.MonthKey!).Distinct().OrderByDescending(x => x).ToListAsync(ct);
+        return await MonthKeysAsync(db, ct);
     }
 
     public async Task<T> AddAsync(T row, CancellationToken ct = default)

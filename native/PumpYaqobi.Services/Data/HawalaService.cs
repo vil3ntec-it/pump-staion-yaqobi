@@ -95,12 +95,16 @@ public sealed class HawalaService
     /// ⚡ یک پرسش برای همهٔ حواله‌ها؛ ردیف‌ها فقط برای همان چند حسابی که حواله دارند.
     /// </summary>
     public async Task<HashSet<long>> AlertAccountsAsync(Func<long, DebtStatusInfo?> account,
-                                                        CancellationToken ct = default)
+                                                        CancellationToken ct = default, long[]? visible = null)
     {
         _perm.Require(Permission.ViewData);
         List<HawalaQuota> qs;
         await using (var db = _dbf.Create())
-            qs = await db.HawalaQuotas.AsNoTracking().ToListAsync(ct);
+        {
+            var query = db.HawalaQuotas.AsNoTracking();
+            if (visible != null) query = query.Where(q => visible.Contains(q.AccountId));
+            qs = await query.ToListAsync(ct);
+        }
         var hit = new HashSet<long>();
         foreach (var g in qs.GroupBy(q => q.AccountId))
         {

@@ -253,12 +253,7 @@ public partial class ExcelGrid
             // پیشنهادِ خودکار: فهرستِ نام‌دارِ ستون (اگر داشت) + مقدارهای همان ستون
             if (e.EditingElement is TextBox tb || (e.EditingElement?.GetVisualDescendants().OfType<TextBox>().FirstOrDefault() is { } tb2 && (tb = tb2) is not null))
             {
-                var named = Suggest.Of(Suggest.GetKey(e.Column));
-                //  ⛔ ستونِ عدد و تاریخ پیشنهاد نمی‌گیرد (۱۴۰۵/۰۷/۲۵) — «۵ زدم، ۵۰ شد»
-                var learned = NumericColumn(e.Column) ? (IReadOnlyList<string>)Array.Empty<string>() : PeerColumnValues(e.Column);
-                //  «/هارون» — نامِ حساب پس از خط‌کج (ستونِ نامِ ورق)
-                var slash = Suggest.Of(Suggest.GetSlashKey(e.Column));
-                if (named.Count + learned.Count + slash.Count > 0) Suggest.Attach(tb, named, learned, slash);
+                AttachSuggestions(tb, e.Column);
                 //  شورا، ث۲: راهنمای کم‌رنگ و «می‌دانستید؟»ِ نخستین بار
                 if (Suggest.GetHint(e.Column) is { Length: > 0 } hk)
                 {

@@ -460,25 +460,9 @@ public sealed partial class DashboardSectionViewModel : SectionViewModel
         var persons = await _host.Debtors.CountAsync();
         // ⚠️ جمع‌ها از دیتابیس، بی خواندنِ ردیف‌ها — داشبورد هم مثلِ نوارِ بالا
         // با هر باز شدن این را می‌خواهد.
-        var accounts = await _host.Debtors.CardAccountsAsync();
-        decimal all = 0, petrol = 0, diesel = 0;
-        foreach (var list in accounts.Values)
-        {
-            // ⚠️ این‌جا دیگر ‎NormalizeAccount‎ صدا زده نمی‌شود و **نباید** بشود:
-            // ردیف‌هایی که ‎CardAccountsAsync‎ می‌دهد «ردیفِ خلاصه»اند و
-            // خوددرمانی داخلِ خودِ کوئری انجام شده. اگر دوباره درمان شوند،
-            // بردگی‌شان از «لیتر × فی»ی نداشته دوباره حساب می‌شود و صفر
-            // می‌گردد — یعنی عددِ داشبورد خراب می‌شود.
-            var t = _host.Debt.SumTotals(list);
-            //  ⛔ هر سه جمع نگه داشته می‌شود: کلیدِ پطرول/دیزل فقط ‎Render‎ را
-            //  می‌زند (خواندنِ دوباره پشتِ ترمزِ ‎Version‎ است) و تا امروز عددِ
-            //  «همه» زیرِ کلیدِ «دیزل» می‌ماند.
-            all += t.All.Albaqi;
-            petrol += t.Petrol.Albaqi;
-            diesel += t.Diesel.Albaqi;
-        }
-        _debtByFuel = (all, petrol, diesel);
-        var total = all;
+        var balances = await _host.Debtors.ActiveTotalsAsync();
+        var total = balances.All.Albaqi;
+        _debtByFuel = (total, balances.Petrol.Albaqi, balances.Diesel.Albaqi);
 
         var companies = await _host.Companies.ListAsync();
         var comps = companies.Count(c => _host.Company.Summarize(c, c.Rows).AlbaqiAfn > 0);

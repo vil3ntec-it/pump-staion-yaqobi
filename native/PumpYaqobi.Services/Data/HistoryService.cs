@@ -369,7 +369,9 @@ public sealed class HistoryService
     private static async Task<List<HistoryRow>> SafeAsync(Persistence.PumpDbContext db, CancellationToken ct)
     {
         var list = new List<HistoryRow>();
-        await foreach (var e in db.SafeEntries.AsNoTracking().AsAsyncEnumerable().WithCancellation(ct))
+        await foreach (var e in db.SafeEntries.AsNoTracking()
+            .Select(x => new { x.Amount, x.Title, x.Kind, x.Note, x.Currency, x.DateShamsi, x.DateKey })
+            .AsAsyncEnumerable().WithCancellation(ct))
         {
             if (e.Amount == 0m && string.IsNullOrWhiteSpace(e.Title)) continue;
             // «بردگی» یعنی پول به گاوصندوق آمده — همان ‎isIn‎ی نسخهٔ وب.

@@ -95,6 +95,10 @@ public sealed partial class OldLoansSectionViewModel : SectionViewModel
     {
         foreach (var n in new[] { nameof(IsAll), nameof(IsFuel), nameof(IsMoney) })
             OnPropertyChanged(n);
+        // A previous fuel report must never appear under the money heading.
+        Rows.Clear();
+        TotalText = CountText = Stale30 = Stale60 = "—";
+        OnPropertyChanged(nameof(IsEmpty));
         _ = Services.CrashGuard.RunAsync("خواندنِ قرض‌های قدیمی", RefreshAsync);
     }
 
@@ -108,7 +112,9 @@ public sealed partial class OldLoansSectionViewModel : SectionViewModel
     /// در حالتِ «همه» ورق ستونِ «واحد» می‌گیرد و جمعِ کل «—» می‌ماند: لیتر و
     /// افغانی با هم جمع نمی‌شوند.
     /// </summary>
-    [RelayCommand]
+    private bool CanPrint() => _hasReport;
+
+    [RelayCommand(CanExecute = nameof(CanPrint))]
     private Task PdfAsync()
     {
         var rows = Rows.Select(r => r.Row).ToList();
@@ -135,9 +141,17 @@ public sealed partial class OldLoansSectionViewModel : SectionViewModel
     public override Task OnActivatedAsync() => RefreshAsync();
     public override bool ActivationRepeatsLoad => true;
 
+    private readonly LatestReportRead _report = new();
+    private bool _hasReport;
+
     private async Task RefreshAsync()
     {
-        var rows = await _host.Tools.AgingAsync(Filter);
+        var tools = _host.Tools;
+        var filter = Filter;
+        _hasReport = false;
+        PdfCommand.NotifyCanExecuteChanged();
+        var rows = await _report.ReadAsync(() => _host.DbPath, ct => tools.AgingAsync(filter, ct));
+        if (rows is null) return;
 
         using (Rows.Batch())
         {
@@ -159,5 +173,7 @@ public sealed partial class OldLoansSectionViewModel : SectionViewModel
         Stale30 = Shamsi.Money(rows.Count(r => r.DaysIdle >= 30));
         Stale60 = Shamsi.Money(rows.Count(r => r.DaysIdle >= 60));
         OnPropertyChanged(nameof(IsEmpty));
+        _hasReport = true;
+        PdfCommand.NotifyCanExecuteChanged();
     }
 }

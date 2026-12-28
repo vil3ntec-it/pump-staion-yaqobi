@@ -60,7 +60,14 @@ public abstract partial class LedgerSectionViewModel<TRow, TEntity> : SectionVie
     [ObservableProperty] private string _month;
     [ObservableProperty] private string _search = "";
 
-    partial void OnMonthChanged(string value) => _ = ReloadRowsAsync();
+    private bool _restoringSelection;
+    private string? _loadedKey;
+
+    partial void OnMonthChanged(string value)
+    {
+        if (!_restoringSelection)
+            _ = CrashGuard.RunAsync("خواندن ماه", ReloadRowsAsync);
+    }
 
     // ══ نیمه‌شبِ آخرِ ماه: خودِ بخش به ماهِ تازه می‌رود ═══════════════════════
     //
@@ -124,12 +131,44 @@ public abstract partial class LedgerSectionViewModel<TRow, TEntity> : SectionVie
     protected virtual IReadOnlyList<TotalCell> BuildTotals() => Array.Empty<TotalCell>();
 
     public IReadOnlyList<TotalCell> TotalCells => BuildTotals();
-    public bool HasTotals => TotalCells.Count > 0;
+    public bool HasTotals => TotalsReady && TotalCells.Count > 0;
 
     /// <summary>جمع‌های بالای صفحه + ردیفِ «جمله»، با هم و همیشه هم‌زمان.</summary>
+    private bool _hidden;
+    private bool _resumeTotals;
+
+    protected override void OnVisibilityChanged(bool shown)
+    {
+        _hidden = !shown;
+        if (!shown && _summing is not null)
+        {
+            _resumeTotals = true;
+            _summing.Cancel();
+        }
+        if (shown && _resumeTotals) RecalcAll();
+    }
+
     private void RecalcAll()
     {
+        _resumeTotals = _hidden;
+        if (_hidden) return;
+        _summing?.Cancel();
+        _summing = null;
+        if (IsPaged)
+        {
+            TotalsStatus = "محاسبهٔ جمع کل…";
+            _summaryVersion = DataVersion.Current;
+            _summing = new CancellationTokenSource();
+            TotalsTask = UpdateFullAsync(_summing);
+            return;
+        }
+        TotalsStatus = "";
         Recalc();
+        NotifyTotals();
+    }
+
+    private void NotifyTotals()
+    {
         OnPropertyChanged(nameof(TotalCells));
         OnPropertyChanged(nameof(HasTotals));
     }
@@ -139,6 +178,7 @@ public abstract partial class LedgerSectionViewModel<TRow, TEntity> : SectionVie
 
     protected override async Task LoadAsync()
     {
+        _totalsByFilter.Clear();
         Months.Clear();
         _dataMonths = await Service.MonthsAsync();
         foreach (var m in _dataMonths) Months.Add(m);
@@ -172,19 +212,182 @@ public abstract partial class LedgerSectionViewModel<TRow, TEntity> : SectionVie
         ? YearMonthPicker.AllOfYear(Month) is { Length: > 0 } y ? y + "/" : ""
         : Month;
 
-    protected async Task ReloadRowsAsync()
+    protected Task ReloadRowsAsync() => LoadWindowAsync(null, false, false);
+
+    [ObservableProperty] private bool _isPaged;
+    [ObservableProperty] private bool _hasPreviousPage;
+    [ObservableProperty] private bool _hasNextPage;
+    [ObservableProperty] private bool _readingPage;
+    [ObservableProperty] private string _totalsStatus = "";
+    public bool TotalsReady => TotalsStatus.Length == 0;
+    public Task TotalsTask { get; private set; } = Task.CompletedTask;
+    private CancellationTokenSource? _summing;
+    private int _request;
+    private string _selected = "";
+    private LedgerCursor? _first;
+    private LedgerCursor? _last;
+    private long _summaryVersion = -1;
+    private readonly Dictionary<string, Action> _totalsByFilter = new();
+    private (long Version, int Generation, string Today) _cacheKey;
+
+    partial void OnTotalsStatusChanged(string value)
     {
-        // ⛔ اول نوشته‌های در صفِ همین جدول: خواندنِ دوباره پیش از نشستنِ
-        // آخرین تایپ، مقدارِ کهنهٔ دیسک را جلوی چشم می‌گذاشت و ویرایشِ بعدیِ
-        // همان ردیف (که کلِ ردیف را می‌نویسد) تایپِ قبلی را پس می‌گرفت.
-        foreach (var r in Rows.ToList())
-            try { await r.FlushAsync(); } catch { /* نگهبانِ ذخیره می‌گوید */ }
-        var list = await Service.ListAsync(MonthFilter);
-        // یک‌جا، نه ردیف‌به‌ردیف — وگرنه جدول به ازای هر ردیف یک‌بار خودش را
-        // از نو می‌چیند و بخش هنگامِ باز شدن می‌ایستد.
-        Rows.ResetTo(list.Select(e => Track(Wrap(e))));
-        ApplyFilter();
-        RecalcAll();
+        OnPropertyChanged(nameof(TotalsReady));
+        OnPropertyChanged(nameof(HasTotals));
+    }
+
+    [RelayCommand] private Task FirstPageAsync() => LoadWindowAsync(null, false, true);
+    [RelayCommand] private Task LastPageAsync() => LoadWindowAsync(null, true, true);
+    [RelayCommand] private Task PreviousPageAsync() => HasPreviousPage ? LoadWindowAsync(_first, true, true) : Task.CompletedTask;
+    [RelayCommand] private Task NextPageAsync() => HasNextPage ? LoadWindowAsync(_last, false, true) : Task.CompletedTask;
+
+    private async Task FlushPageAsync()
+    {
+        if (!Rows.Any(row => row.IsDirty)) return;
+        foreach (var row in Rows.Where(r => r.IsDirty).ToArray())
+            await row.FlushAsync();
+        if (Rows.Any(row => row.IsDirty))
+            throw new InvalidOperationException("ذخیرهٔ ردیف کامل نشد. دوباره تلاش کنید.");
+    }
+
+    private async Task LoadWindowAsync(LedgerCursor? cursor, bool backwards, bool paging)
+    {
+        if (paging && ReadingPage) return;
+        var request = ++_request;
+        var generation = RowViewModel.LedgerGeneration;
+        var filter = MonthFilter;
+        try
+        {
+            // Do not restyle all grid cells twice for a synchronous read.
+            var flush = FlushPageAsync();
+            if (!flush.IsCompleted) ReadingPage = true;
+            await flush;
+            if (request != _request || generation != RowViewModel.LedgerGeneration) return;
+            var pending = Service.ReadPageAsync(filter, cursor, backwards);
+            if (!pending.IsCompleted) ReadingPage = true;
+            var page = await pending;
+            if (request != _request || generation != RowViewModel.LedgerGeneration) return;
+            if (cursor != null && page.Items.Count == 0)
+            {
+                // Another operator removed the rest of the range. Refresh from the start.
+                await ReloadRowsAsync();
+                return;
+            }
+            var items = page.Items.Select(e => Track(Wrap(e))).ToArray();
+            var same = paging && IsPaged && page.Paged && _selected == filter &&
+                       _summaryVersion == DataVersion.Current;
+            _loadedKey = Month;
+            _selected = filter;
+            HasPreviousPage = page.HasPrevious;
+            HasNextPage = page.HasNext;
+            IsPaged = page.Paged;
+            _first = page.Items.Count == 0 ? null : new(page.Items[0].DateKey, page.Items[0].Id);
+            _last = page.Items.Count == 0 ? null : new(page.Items[^1].DateKey, page.Items[^1].Id);
+            Rows.ResetTo(items);
+            ApplyFilter();
+            if (same) return;
+            if (IsPaged && _cacheKey == (DataVersion.Current, generation, Shamsi.Today()) &&
+                _totalsByFilter.TryGetValue(filter, out var repeat))
+            {
+                _summing?.Cancel();
+                _summing = null;
+                _summaryVersion = DataVersion.Current;
+                repeat();
+                TotalsStatus = "";
+                TotalsTask = Task.CompletedTask;
+                NotifyTotals();
+            }
+            else RecalcAll();
+        }
+        catch
+        {
+            // A failed flush/read must not label the old rows with a different month.
+            if (request == _request && generation == RowViewModel.LedgerGeneration &&
+                _loadedKey is { } previous && previous != Month)
+            {
+                _restoringSelection = true;
+                try { Month = previous; Picker.Adopt(previous); }
+                finally { _restoringSelection = false; }
+            }
+            throw;
+        }
+        finally { if (request == _request) ReadingPage = false; }
+    }
+
+    // The worker runs the original decimal calculators on every matching row.
+    // The UI only receives the completed result, never a page subtotal.
+    protected abstract Action CalculateFull(IEnumerable<TEntity> source);
+
+    private async Task UpdateFullAsync(CancellationTokenSource owner)
+    {
+        var token = owner.Token;
+        var generation = RowViewModel.LedgerGeneration;
+        var selected = _selected;
+        var key = (DataVersion.Current, generation, Shamsi.Today());
+        try
+        {
+            // Avoid starting a multi-million-row scan during navigation or typing.
+            // SaveEntityAsync schedules a fresh calculation after a successful edit.
+            await Task.Delay(RowViewModel.SaveDelayMs + 100, token);
+            if (generation != RowViewModel.LedgerGeneration || token.IsCancellationRequested) return;
+            if (Rows.Any(row => row.IsDirty))
+            {
+                TotalsStatus = "در انتظار ذخیرهٔ ردیف‌ها";
+                _summaryVersion = -1;
+                return;
+            }
+            var revision = DataVersion.FinancialSummary;
+            var publish = await Task.Run(() => Service.FoldSummary(selected, CalculateFull, token), token);
+            if (token.IsCancellationRequested || generation != RowViewModel.LedgerGeneration ||
+                _selected != selected || !IsPaged) return;
+            if (Rows.Any(row => row.IsDirty))
+            {
+                TotalsStatus = "در انتظار ذخیرهٔ ردیف‌ها";
+                _summaryVersion = -1;
+                return;
+            }
+            if (revision != DataVersion.FinancialSummary || key.Item3 != Shamsi.Today())
+            {
+                RecalcAll();
+                return;
+            }
+            if (key == (DataVersion.Current, generation, Shamsi.Today()))
+            {
+                if (_cacheKey != key || _totalsByFilter.Count >= 8) _totalsByFilter.Clear();
+                _cacheKey = key;
+                _totalsByFilter[selected] = publish;
+            }
+            publish();
+            TotalsStatus = "";
+            NotifyTotals();
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            if (!token.IsCancellationRequested && generation == RowViewModel.LedgerGeneration)
+            {
+                _summaryVersion = -1;
+                TotalsStatus = "محاسبهٔ جمع کامل نشد";
+                SaveGuard.ReportFailure(ex.Message);
+            }
+        }
+        finally
+        {
+            if (_summing == owner) _summing = null;
+            owner.Dispose();
+        }
+    }
+
+    protected async Task<IReadOnlyList<TEntity>> ReportRowsAsync()
+    {
+        if (ReadingPage) throw new InvalidOperationException("صبر کنید تا بارگذاری کامل شود.");
+        if (!IsPaged) return Rows.Select(EntityOf).ToList();
+        var request = _request;
+        var generation = RowViewModel.LedgerGeneration;
+        await FlushPageAsync();
+        if (request != _request || generation != RowViewModel.LedgerGeneration)
+            throw new InvalidOperationException("دفتر تغییر کرد. گزارش را دوباره باز کنید.");
+        return Service.ReportRows(_selected);
     }
 
     // ══ ماهِ تازه خالی است؛ ماهِ پیش سرِ جایش است ══════════════════════════
@@ -333,7 +536,8 @@ public abstract partial class LedgerSectionViewModel<TRow, TEntity> : SectionVie
             await Service.DeleteAsync(EntityIdOf(row));
         });
         Rows.Remove(row);
-        RecalcAll();
+        if (IsPaged && Rows.Count == 0) await ReloadRowsAsync();
+        else RecalcAll();
     }
 
     public int RowCount => Rows.Count;

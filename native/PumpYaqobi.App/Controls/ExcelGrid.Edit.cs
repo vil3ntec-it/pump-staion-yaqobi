@@ -8,6 +8,18 @@ namespace PumpYaqobi.App.Controls;
 //  ⛔ بخشی از ‎ExcelGrid‎ — «از ویرایش با فلش بیرون آمدن» و «ستونِ عددی پیشنهاد ندارد» (۱۴۰۵/۰۷/۲۵).
 public partial class ExcelGrid
 {
+    private void AttachSuggestions(TextBox tb, DataGridColumn column)
+    {
+        var named = Suggest.Of(Suggest.GetKey(column));
+        //  ⛔ ستونِ عدد و تاریخ پیشنهاد نمی‌گیرد (۱۴۰۵/۰۷/۲۵) — «۵ زدم، ۵۰ شد»
+        var learned = NumericColumn(column) ? (IReadOnlyList<string>)Array.Empty<string>() : PeerColumnValues(column);
+        //  «/هارون» — نامِ حساب پس از خط‌کج (ستونِ نامِ ورق)
+        var slash = Suggest.Of(Suggest.GetSlashKey(column));
+        var accountSlash = Suggest.GetSlashKey(column) == "debtor-acct";
+        if (named.Count + learned.Count + slash.Count > 0 || accountSlash)
+            Suggest.Attach(tb, named, learned, slash, accountSlash);
+    }
+
     /// <summary>
     /// ══ «حروفِ زیاد می‌نویسم، چپ/راست می‌زنم، وسطِ نوشته می‌رود» (۱۴۰۵/۰۷/۲۵) ══
     /// خانه‌ای که با دوبار-کلیک باز شد و کاربر <b>در آن تایپ کرد</b> دیگر «ویرایشِ

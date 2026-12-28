@@ -240,7 +240,7 @@ internal static partial class OldAccountProbe
     ///     oldacct &lt;live.json&gt; &lt;پوشه&gt; karcode [pass] real
     /// </summary>
     /// <summary>عکسِ زندهٔ پوشهٔ <paramref name="code"/> روی سرورِ خانگی (از پورتِ عمومی، با رمزِ خواندن) نشسته است؟</summary>
-    private static bool HomeLiveIn(string code, string readKey)
+    private static bool HomeLiveIn(string code, string readKey, string expectedDebtor)
     {
         if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(readKey)) return false;
         try
@@ -249,7 +249,14 @@ internal static partial class OldAccountProbe
                 .GetAwaiter().GetResult();
             if (!r.IsSuccessStatusCode) return false;
             var body = Task.Run(() => r.Content.ReadAsStringAsync()).GetAwaiter().GetResult();
-            return body.Contains("\"sections\"") || body.Contains("\"banner\"");
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            return root.GetProperty("code").GetString() == code &&
+                root.TryGetProperty("live", out var live) &&
+                live.TryGetProperty("tank", out _) &&
+                !live.TryGetProperty("sections", out _) && !live.TryGetProperty("banner", out _) &&
+                !live.TryGetProperty("gate", out _) &&
+                live.GetProperty("debtors").EnumerateArray().Any(d => d.GetProperty("name").GetString() == expectedDebtor);
         }
         catch { return false; }
     }
@@ -285,7 +292,20 @@ internal static partial class OldAccountProbe
         if (tag.Length > 0) SyncEngine.Disabled = false;
         var (win, vm, account) = Open(withPass ? "1405" : "");
         //  یک قرض‌دار، تا گوشی چیزی از **همین** پمپ ببیند (پس از ورود — اجازه می‌خواهد)
-        Wait(win, host.Debtors.AddDebtorAsync(debtor, "0700000001", false));
+        // A new account can still be read-only until the initial license
+        // arrives. Never silently swallow a failed seed or write during prime.
+        var readyBy = DateTime.UtcNow.AddSeconds(120);
+        while ((host.Sync.Priming || !host.Permissions.Can(PumpYaqobi.Application.Security.Permission.EditData))
+            && DateTime.UtcNow < readyBy) { Pump(win); Thread.Sleep(100); }
+        var add = host.Debtors.AddDebtorAsync(debtor, "0700000001", false);
+        Wait(win, add);
+        if (!add.IsCompletedSuccessfully)
+        {
+            Console.WriteLine("✖ Synthetic debtor not committed: " + (add.Exception?.GetBaseException().GetType().Name ?? add.Status.ToString()));
+            win.Close();
+            return 1;
+        }
+        Console.WriteLine("✔ Synthetic debtor committed");
         var pubLive = false;
         _until = () =>
         {
@@ -296,7 +316,7 @@ internal static partial class OldAccountProbe
             if (tag.Length > 0 && (f.ServerToken.Length == 0 || StationLink.NeedsMove(f))) return false;
             //  ⚠️ «جابه‌جا شد» با «عکسِ زنده در پوشهٔ تازه نشست» یکی نیست: پس از جابه‌جایی
             //  پوشهٔ تازه خالی است تا دورِ بعدِ ناشر — سنجه باید همان را هم ببیند.
-            if (tag.Length > 0 && !HomeLiveIn(f.StationCode, f.ServerReadKey)) return false;
+            if (tag.Length > 0 && !HomeLiveIn(f.StationCode, f.ServerReadKey, debtor)) return false;
             //  و سرورِ حساب هم همان پوشه را به گوشی بگوید — همان «کدِ پمپ ⇒ پوشهٔ خانگی»
             if (tag.Length > 0 && JoinHome(f.CloudAccessCode) != f.StationCode) return false;
             if (pubLive) return true;

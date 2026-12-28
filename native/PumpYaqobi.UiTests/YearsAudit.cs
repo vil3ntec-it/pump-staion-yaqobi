@@ -231,13 +231,39 @@ internal static class YearsAudit
                 if (debt.Search != "بزرگ") throw new InvalidOperationException("Search input lost");
                 debt.Search = ""; Settle(win);
             }
-            Mark("جست‌وجوی نام در فهرستِ کارت‌ها", () => { debt.Search = "بزرگ"; Pump(win); debt.Search = ""; Pump(win); });
+            // The comparator also builds this fixture against releases where
+            // filtering is synchronous and ReadingCards doesn't exist.
+            var reading = debt.GetType().GetProperty("ReadingCards");
+            bool IsReading() => reading?.GetValue(debt) is true;
+            void FinishSearch()
+            {
+                var sw = Stopwatch.StartNew();
+                while (IsReading() && sw.ElapsedMilliseconds < 30_000)
+                {
+                    Pump(win);
+                    Thread.Sleep(1);
+                }
+                Pump(win);
+                if (IsReading()) throw new TimeoutException("Debtor search did not settle");
+            }
+            long largeId = 0;
+            Mark("جست‌وجوی نام در فهرستِ کارت‌ها", () =>
+            {
+                debt.Search = "بزرگ"; FinishSearch();
+                largeId = debt.Cards.Single(c => c.Name == "قرض‌دارِ بزرگ").Entity.Id;
+                debt.Search = ""; FinishSearch();
+            });
+            long expectedId;
+            using (var db = host.Db.Create())
+                expectedId = db.Debtors.AsNoTracking().Where(x => !x.IsNoInvoice && x.DeletedAt == null)
+                    .OrderBy(x => x.Name).ThenBy(x => x.Phone).ThenBy(x => x.Id)
+                    .Select(x => x.Id).Skip(299).First();
             Mark($"باز کردنِ حسابی با {RowsPerPerson * 5:N0} ردیفِ {Years}ساله", () =>
             {
-                var open = Sales == 0 ? debt.OpenByNumberAsync(1)
-                    : debt.OpenPersonAsync(debt.Cards.Single(c => c.Name == "قرض‌دارِ بزرگ").Entity.Id);
+                var open = debt.OpenPersonAsync(largeId);
                 Wait(win, open); SettleLong(win);
-                if (Sales > 0 && (debt.Person?.Current?.Rows.Count ?? 0) < RowsPerPerson * 5)
+                if (!debt.PersonOpen || debt.Person?.Entity.Id != largeId ||
+                    (debt.Person?.Current?.Rows.Count ?? 0) < RowsPerPerson * 5)
                     throw new InvalidOperationException("Large ledger did not load");
             });
             if (debt.Person?.Current is { } acct && acct.Rows.Count > 0)
@@ -247,7 +273,13 @@ internal static class YearsAudit
                 Mark("رسیدِ سربرگ در حسابِ بزرگ", () => { acct.RasidFuelPetrolText = "500"; SettleLong(win); });
             }
             Mark("بستنِ حساب", () => { debt.PersonOpen = false; Pump(win); });
-            Mark("باز کردنِ حسابِ معمولی (شمارهٔ ۳۰۰)", () => { Wait(win, debt.OpenByNumberAsync(300)); Settle(win); });
+            Mark("باز کردنِ حسابِ معمولی (شمارهٔ ۳۰۰)", () =>
+            {
+                Wait(win, debt.OpenByNumberAsync(300)); Settle(win);
+                if (!debt.PersonOpen || debt.Person?.Entity.Id != expectedId)
+                    throw new InvalidOperationException("Card 300 did not open on the expected person");
+            });
+            Console.WriteLine($"VERIFIED_HEAVY_AND_ORDINAL rows={RowsPerPerson * 5} ordinal=300");
             debt.PersonOpen = false; Pump(win);
         }
 

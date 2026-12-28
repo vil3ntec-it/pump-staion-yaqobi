@@ -32,7 +32,7 @@ public readonly record struct AccountUnitRow(
 ///   • ساختنِ حسابِ فرعی باید فوراً در فهرست دیده شود — همان باگی که در
 ///     نسخهٔ وب گزارش شد و ریشه‌اش این بود که فهرست از نو کشیده نمی‌شد.
 /// </summary>
-public sealed class DebtorService
+public sealed partial class DebtorService
 {
     private readonly PumpDbFactory _dbf;
     private readonly PermissionService _perm;
@@ -125,6 +125,13 @@ public sealed class DebtorService
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim();
+            if (DebtorSearch.Phrase(s) is { } phrase)
+            {
+                await db.Database.OpenConnectionAsync(ct);
+                if (DebtorSearch.Ready((Microsoft.Data.Sqlite.SqliteConnection)db.Database.GetDbConnection()))
+                    q = db.Debtors.FromSqlInterpolated($"SELECT d.* FROM FbNames1 CROSS JOIN Debtors d ON d.Id=FbNames1.rowid WHERE FbNames1 MATCH {phrase}")
+                        .AsNoTracking().Where(d => d.IsNoInvoice == noInvoice);
+            }
             q = q.Where(d => d.Name!.Contains(s) || (d.Phone != null && d.Phone.Contains(s)));
         }
         return await q.OrderBy(d => d.Name).ToListAsync(ct);
@@ -224,6 +231,12 @@ public sealed class DebtorService
         var ids = await db.Debtors.AsNoTracking()
             .Where(d => d.IsNoInvoice == noInvoice).Select(d => d.Id).ToListAsync(ct);
 
+        return await SummariesAsync(db, ids, false, ct);
+    }
+
+    private static async Task<Dictionary<long, List<DebtAccount>>> SummariesAsync(
+        PumpDbContext db, List<long> ids, bool window, CancellationToken ct)
+    {
         if (ids.Count == 0) return new();
 
         // حساب‌ها بدونِ هیچ ردیفی
@@ -239,7 +252,7 @@ public sealed class DebtorService
         foreach (var a in mains) { map[a.MainOfDebtorId!.Value].Add(a); byId[a.Id] = a; }
         foreach (var a in subs) { map[a.DebtorId!.Value].Add(a); byId[a.Id] = a; }
 
-        foreach (var g in await RollupsAsync(db, ct))
+        await foreach (var g in RollupsAsync(db, ct, window ? byId.Keys : null))
         {
             if (!byId.TryGetValue(g.AccountId, out var acc)) continue;
             var row = new DebtRow
@@ -328,10 +341,34 @@ public sealed class DebtorService
     }
 
     /// <summary>جمعِ هر (حساب × دفتر × سوخت) — یک‌بار، از خودِ دیتابیس.</summary>
-    private static async Task<List<AccountRollup>> RollupsAsync(
-        PumpDbContext db, CancellationToken ct)
+    // The dashboard and banner need only the two balances. Keep the same
+    // grouped rows and rounding, without allocating cards for every customer.
+    public async Task<SplitTotals> ActiveTotalsAsync(CancellationToken ct = default)
     {
-        const string sql = @"
+        _perm.Require(Permission.ViewData);
+        await using var db = _dbf.Create();
+        FuelTotals petrol = default, diesel = default;
+        await foreach (var group in RollupsAsync(db, ct, null, activeOnly: true))
+        {
+            if (group.Fuel == FuelType.Diesel) diesel += group.Totals;
+            else petrol += group.Totals;
+        }
+        return new SplitTotals(petrol, diesel);
+    }
+
+    private static async IAsyncEnumerable<AccountRollup> RollupsAsync(
+        PumpDbContext db, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct,
+        ICollection<long>? accounts, bool activeOnly = false)
+    {
+        if (accounts?.Count == 0) yield break;
+        var filter = accounts is null ? "" :
+            " AND (r.FuelAccountId IN (SELECT value FROM json_each($ids)) OR r.MoneyAccountId IN (SELECT value FROM json_each($ids)))";
+        if (activeOnly)
+            filter = @" AND EXISTS (SELECT 1 FROM DebtAccounts a
+                JOIN Debtors d ON d.Id = COALESCE(a.MainOfDebtorId,a.DebtorId)
+                WHERE a.Id = COALESCE(r.FuelAccountId,r.MoneyAccountId)
+                AND a.DeletedAt IS NULL AND d.DeletedAt IS NULL AND d.IsNoInvoice = 0)";
+        var sql = @"
             SELECT AccountId, Money, Fuel,
                    SUM(Liters)          AS SumLiters,
                    SUM(Rasid)           AS SumRasid,
@@ -350,11 +387,11 @@ public sealed class DebtorService
                      " + BardagiSql + @" AS Bardagi
               FROM DebtRows r
               WHERE r.DeletedAt IS NULL
-                AND (r.FuelAccountId IS NOT NULL OR r.MoneyAccountId IS NOT NULL)
+                AND (r.FuelAccountId IS NOT NULL OR r.MoneyAccountId IS NOT NULL)" + filter + @"
             )
             GROUP BY AccountId, Money, Fuel;";
 
-        var list = new List<AccountRollup>();
+
         var conn = db.Database.GetDbConnection();
         var opened = conn.State != System.Data.ConnectionState.Open;
         if (opened) await conn.OpenAsync(ct);
@@ -362,21 +399,27 @@ public sealed class DebtorService
         {
             await using var cmd = conn.CreateCommand();
             cmd.CommandText = sql;
+            if (accounts is not null)
+            {
+                var param = cmd.CreateParameter();
+                param.ParameterName = "$ids";
+                param.Value = System.Text.Json.JsonSerializer.Serialize(accounts);
+                cmd.Parameters.Add(param);
+            }
             await using var r = await cmd.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct))
             {
                 var totals = new FuelTotals(
                     Liters: Dec(r, 3), Rasid: Dec(r, 4), RasidFuel: Dec(r, 5),
                     Albaqi: Dec(r, 7), Bardagi: Dec(r, 6));
-                list.Add(new AccountRollup(
+                yield return new AccountRollup(
                     r.GetInt64(0),
                     r.GetInt64(1) == 1,
                     r.GetInt64(2) == (long)FuelType.Diesel ? FuelType.Diesel : FuelType.Petrol,
-                    totals));
+                    totals);
             }
         }
         finally { if (opened) await conn.CloseAsync(); }
-        return list;
 
         static decimal Dec(System.Data.Common.DbDataReader r, int i) =>
             r.IsDBNull(i) ? 0m : (decimal)Convert.ToDouble(r.GetValue(i));

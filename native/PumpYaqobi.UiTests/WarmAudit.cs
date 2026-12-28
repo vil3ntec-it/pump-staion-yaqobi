@@ -133,7 +133,7 @@ internal static class WarmAudit
         Console.WriteLine($"   ناوبری‌ای رخ داد؟               {Yn(strayedDuringSplash)}   (باید «نه» باشد)");
         Console.WriteLine($"   صفحهٔ قفل پشتش دیده شد؟         {Yn(lockDuringSplash)}   (باید «نه» باشد)");
         Console.WriteLine($"   پس از لودینگ رفت به            {vm.Phase}");
-        Console.WriteLine($"   چند صفحه گرم شد                {vm.Warm.Warmed} از {all.Count}");
+        Console.WriteLine($"   چند صفحه گرم شد                {all.Count(p => p.PresentedPage != null)} از {all.Count}");
         Console.WriteLine($"   چقدر طول کشید                  {sw.ElapsedMilliseconds:N0} ms");
 
         if (!sawSplash) bad.Add("پردهٔ لودینگ اصلاً نیامد");
@@ -143,21 +143,10 @@ internal static class WarmAudit
         if (lockDuringSplash) bad.Add("صفحهٔ قفل حینِ لودینگ دیده می‌شد");
         if (vm.Phase != MainViewModel.AppPhase.Locked) bad.Add($"پس از لودینگ به {vm.Phase} رفت، نه قفل");
         // پرده فقط بخشِ آغازین را گرم می‌کند (کوتاه بماند)؛ بقیه پشتِ قفل
-        if (vm.Warm.Warmed < 1) bad.Add("پرده هیچ صفحه‌ای را گرم نکرد");
-        var splashWarmed = vm.Warm.Warmed;
-
-        // ── بقیه پشتِ صفحهٔ قفل، همان چند ثانیه‌ای که کاربر رمز می‌زند ──────
-        var target = vm.Warm.PreloadAllPages ? all.Count : 4;
-        var sw2 = Stopwatch.StartNew();
-        while (sw2.ElapsedMilliseconds < 120_000)
-        {
-            Dispatcher.UIThread.RunJobs();
-            win.UpdateLayout();
-            if (vm.Warm.Warmed >= target) break;
-            Thread.Sleep(1);
-        }
-        Console.WriteLine($"   پشتِ قفل گرم شد                {vm.Warm.Warmed - splashWarmed} صفحهٔ دیگر در {sw2.ElapsedMilliseconds:N0} ms");
-        if (vm.Warm.Warmed != target) bad.Add($"صفحه‌های آماده: {vm.Warm.Warmed}؛ انتظار: {target}");
+        Dispatcher.UIThread.RunJobs();
+        win.UpdateLayout();
+        if (!vm.Warm.Done || all.Any(p => p.PresentedPage != null || p.IsLoaded))
+            bad.Add("پیش از ورود نباید صفحه‌ای ساخته یا خوانده شود");
         if (vm.Phase != MainViewModel.AppPhase.Locked) bad.Add("گرم کردنِ پشتِ قفل حالت را عوض کرد");
         if (vm.Current is not null) bad.Add("گرم کردنِ پشتِ قفل ناوبری کرد");
 
@@ -255,7 +244,7 @@ internal static class WarmAudit
         if (splashAgain) bad.Add("جابه‌جایی بینِ بخش‌ها لودینگِ سراسری آورد");
 
         // ── ۵) خروج و ورودِ دوباره ────────────────────────────────────────
-        var warmedBefore = vm.Warm.Warmed;
+        var warmedBefore = all.Count(p => p.PresentedPage != null);
         { var so = vm.SignOutCommand.ExecuteAsync(null); for (var i = 0; i < 200 && !so.IsCompleted; i++) Pump(win); }
         Pump(win);
         var lockedAfterSignOut = vm.Phase == MainViewModel.AppPhase.Locked;
@@ -268,10 +257,10 @@ internal static class WarmAudit
         Console.WriteLine("۵) خروج و ورودِ دوباره");
         Console.WriteLine($"   پس از خروج در                  {(lockedAfterSignOut ? "قفل" : "جای دیگر")}");
         Console.WriteLine($"   پس از ورودِ دوباره در          {vm.Phase}");
-        Console.WriteLine($"   گرم کردن دوباره اجرا شد؟       {Yn(vm.Warm.Warmed != warmedBefore)}   (باید «نه» باشد)");
+        Console.WriteLine($"   گرم کردن دوباره اجرا شد؟       {Yn(all.Count(p => p.PresentedPage != null) != warmedBefore)}   (باید «نه» باشد)");
         if (!lockedAfterSignOut) bad.Add("خروج به صفحهٔ قفل برنگشت");
         if (vm.Phase != MainViewModel.AppPhase.Ready) bad.Add("ورودِ دوباره کار نکرد");
-        if (vm.Warm.Warmed != warmedBefore) bad.Add("گرم کردن دوباره اجرا شد — یعنی هر ورود حافظه می‌گیرد");
+        if (all.Count(p => p.PresentedPage != null) != warmedBefore) bad.Add("گرم کردن دوباره اجرا شد — یعنی هر ورود حافظه می‌گیرد");
 
         Console.WriteLine();
         Console.WriteLine("مسیرِ حالت‌ها: " + string.Join(" ← ", phases));

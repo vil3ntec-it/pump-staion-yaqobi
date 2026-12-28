@@ -13,6 +13,11 @@ public sealed class ViewLocator : IDataTemplate
 {
     private readonly Dictionary<object, Control> _cache = new();
 
+    // Only the configured landing template. It is not connected to a
+    // view model or added to the visual tree until navigation is permitted.
+    private Views.Sections.DashboardSectionView? _landing;
+    internal void PrepareLanding() => _landing ??= new();
+
     public Control Build(object? data)
     {
         if (data is null) return new TextBlock { Text = "" };
@@ -22,7 +27,13 @@ public sealed class ViewLocator : IDataTemplate
             .Replace("ViewModels", "Views")
             .Replace("ViewModel", "View");
         var type = Type.GetType(name) ?? data.GetType().Assembly.GetType(name);
-        Control view = type is not null
+        Control view;
+        if (_landing != null && data is ViewModels.Sections.DashboardSectionViewModel)
+        {
+            view = _landing;
+            _landing = null;
+        }
+        else view = type is not null
             ? (Control)Activator.CreateInstance(type)!
             : new Views.PlaceholderView();
         view.DataContext = data;

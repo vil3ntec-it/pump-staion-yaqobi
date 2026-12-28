@@ -108,17 +108,17 @@ public sealed class ToolsDataService
         // پس جمع همان‌جا که بود می‌ماند (‎decimal‎، دقیق)، ولی از دیتابیس فقط
         // **هشت ستونِ لازم** خوانده می‌شود، نه رکوردِ کاملِ ردیف با بیست‌وچند
         // ستون و ساختِ شیءِ موجودیت. همان کارِ قبلی، با کسری از هزینه.
-        var slim = await db.DebtRows.AsNoTracking()
+        var slim = db.DebtRows.AsNoTracking()
             .Select(r => new
             {
                 r.FuelAccountId, r.MoneyAccountId, r.DateKey,
                 r.Liters, r.Rasid, r.RasidFuel, r.Albaqi, r.Bardagi,
-            }).ToListAsync(ct);
+            }).AsAsyncEnumerable();
 
         // حساب ⇦ جمع‌ها و دو تاریخ (تیل و پول جدا، مثلِ ‎AccountTotals‎)
         var agg = new Dictionary<(long Account, bool Money), Roll>();
 
-        foreach (var r in slim)
+        await foreach (var r in slim.WithCancellation(ct))
         {
             var money = r.FuelAccountId is null;
             var id = r.FuelAccountId ?? r.MoneyAccountId;
@@ -230,13 +230,13 @@ public sealed class ToolsDataService
         // مرجع (‎MembershipService.FirstDate‎) هم ‎Shamsi.Key(DateShamsi)‎ است.
         // ⛔ و ردیفی که هم حسابِ تیل دارد هم حسابِ پول در **هر دو** شمرده
         // می‌شود — ‎LoadFullAsync‎ هم آن را در هر دو دفتر می‌گذارد.
-        var dates = await db.DebtRows.AsNoTracking()
+        var dates = db.DebtRows.AsNoTracking()
             .Where(r => r.DateShamsi != null && r.DateShamsi != "")
             .Select(r => new { r.FuelAccountId, r.MoneyAccountId, r.DateShamsi })
-            .Distinct().ToListAsync(ct);
+            .Distinct().AsAsyncEnumerable();
 
         var firsts = new Dictionary<long, int>();
-        foreach (var d in dates)
+        await foreach (var d in dates.WithCancellation(ct))
         {
             var k = Shamsi.Key(d.DateShamsi);
             if (k == 0) continue;

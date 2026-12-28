@@ -38,6 +38,12 @@ jobs:
       - name: ساختن (هر دو)
         shell: bash
         run: |
+          # One test fixture for both binaries. Older audits opened the first
+          # alphabetical card (100 rows) under the 500-row label. Leave all
+          # application sources, iteration counts and comparison limits intact.
+          fixture=native/PumpYaqobi.UiTests/YearsAudit.cs
+          cp "$fixture" "../base/$fixture"
+          cmp "$fixture" "../base/$fixture"
           dotnet build native/PumpYaqobi.UiTests -c Release
           dotnet build ../base/native/PumpYaqobi.UiTests -c Release
 
@@ -55,7 +61,11 @@ jobs:
 
       - name: مقایسه
         shell: bash
-        run: python3 native/tools/perf-compare.py base1.log base2.log base3.log -- head1.log head2.log head3.log
+        run: |
+          for log in base{1,2,3}.log head{1,2,3}.log; do
+            grep -q 'VERIFIED_HEAVY_AND_ORDINAL rows=500 ordinal=300' "$log" || { echo "::error::Missing verified accounts in $log"; exit 1; }
+          done
+          python3 native/tools/perf-compare.py base1.log base2.log base3.log -- head1.log head2.log head3.log
 
       - uses: actions/upload-artifact@v4
         if: always()

@@ -161,6 +161,9 @@ public static class Suggest
     //  «تکمیل» یعنی ادامهٔ چیزی که تایپ شده. جست‌وجوی «شامل» جایش در فهرست
     //  بود، نه این‌جا.
 
+    internal static Func<string, bool, CancellationToken, string?>? Lookup;
+    private static bool _accountSlash;
+    private static CancellationTokenSource? _lookup;
     private static TextBox? _box;
     private static List<string> _all = new();
     /// <summary>نام‌های حساب برای پسِ «/» — خالی یعنی این کادر «/» ندارد.</summary>
@@ -192,9 +195,10 @@ public static class Suggest
 
     /// <summary>به یک کادرِ تایپ وصل می‌شود: نام‌دار + آموخته‌ها.</summary>
     public static void Attach(TextBox box, IReadOnlyList<string> named, IReadOnlyList<string> learned,
-                              IReadOnlyList<string>? slash = null)
+                              IReadOnlyList<string>? slash = null, bool accountSlash = false)
     {
         Detach();
+        _accountSlash = accountSlash;
         _all = named.Concat(learned).Where(s => !string.IsNullOrWhiteSpace(s))
                     .Select(s => s.Trim()).Distinct()
                     // کوتاه‌ترین اول: تکمله‌ای که زودتر تمام شود کم‌آزارتر است
@@ -204,7 +208,7 @@ public static class Suggest
                     .Select(s => s.Trim()).Distinct()
                     .OrderBy(s => s.Length).ThenBy(s => s, StringComparer.OrdinalIgnoreCase)
                     .ToList();
-        if (_all.Count == 0 && _slash.Count == 0) return;
+        if (_all.Count == 0 && _slash.Count == 0 && !accountSlash && GetKey(box) != "debtor") return;
 
         _box = box;
         _typed = box.Text ?? "";
@@ -216,6 +220,7 @@ public static class Suggest
 
     private static void Detach()
     {
+        _lookup?.Cancel();
         Ghostly(false);
         if (_box is { } b)
         {
@@ -250,6 +255,7 @@ public static class Suggest
     private static void OnBoxText(object? s, AvaloniaPropertyChangedEventArgs e)
     {
         if (e.Property != TextBox.TextProperty || _busy || _box is null) return;
+        _lookup?.Cancel();
         _ghost = "";
         Ghostly(false);
         _typed = _box.Text ?? "";
@@ -278,8 +284,38 @@ public static class Suggest
         var hit = SlashHit(typed)
                   ?? _all.FirstOrDefault(v => v.Length > typed.Length
                                            && v.StartsWith(typed, StringComparison.CurrentCultureIgnoreCase));
-        if (hit is null) return;
+        if (hit is null)
+        {
+            var slash = _accountSlash && typed.Contains('/');
+            if (slash || GetKey(box) == "debtor") _ = CompleteAsync(box, typed, slash);
+            return;
+        }
+        ShowHit(box, typed, hit);
+    }
 
+    private static async Task CompleteAsync(TextBox box, string typed, bool slash)
+    {
+        if (Lookup is not { } lookup) return;
+        var prefix = slash ? typed[(typed.LastIndexOf('/') + 1)..].TrimStart() : typed;
+        if (prefix.Length == 0 || slash && !char.IsLetter(prefix[0])) return;
+        _lookup?.Cancel();
+        using var request = _lookup = new CancellationTokenSource();
+        try
+        {
+            await Task.Delay(30, request.Token);
+            var name = await Task.Run(() => lookup(prefix, slash, request.Token), request.Token);
+            if (!request.IsCancellationRequested && name != null && ReferenceEquals(_box, box)
+                && box.Text == typed && box.CaretIndex == typed.Length && box.SelectionStart == box.SelectionEnd
+                && box.IsFocused && _ghost.Length == 0)
+                ShowHit(box, typed, slash ? typed + name[prefix.Length..] : name);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Completion unavailable ({0})", ex.GetType().Name); }
+        finally { if (ReferenceEquals(_lookup, request)) _lookup = null; }
+    }
+
+    private static void ShowHit(TextBox box, string typed, string hit)
+    {
         _busy = true;
         try
         {
