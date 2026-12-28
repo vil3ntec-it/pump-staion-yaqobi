@@ -67,6 +67,43 @@ public class HistoryTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task Shift_pages_keep_both_shifts_and_skip_empty_reports_without_losing_print_rows()
+    {
+        var (history, factory) = Host();
+        using (var db = factory.Create())
+        {
+            for (int i = 0; i < 275; i++)
+                db.Reports.Add(new ParchaReport
+                {
+                    DateKey = 14040202, DateShamsi = "1404/02/02", ReportNum = i,
+                    DayShift = i == 1 ? null : new ShiftData { Money = i + 0.25m },
+                    NightShift = i < 2 ? null : new ShiftData { Money = i + 0.75m }
+                });
+            await db.SaveChangesAsync();
+        }
+        var all = await history.FeedAsync("shift");
+        Assert.Equal(547, all.Count);
+        var first = (await history.TryPageAsync("shift", opening: false))!;
+        Assert.Equal(511, first.Rows.Count);
+        var second = (await history.TryPageAsync("shift", anchor: first.Last, opening: false))!;
+        static void Check(List<HistoryRow> expected, List<HistoryRow> actual)
+        {
+            Assert.Equal(expected.Count, actual.Count);
+            for (int i = 0; i < expected.Count; i++)
+            {
+                // HistoryRow is a record, but Cells is an independently allocated array.
+                Assert.Equal(expected[i] with { Cells = null }, actual[i] with { Cells = null });
+                Assert.Equal(expected[i].Cells!.ToArray(), actual[i].Cells!.ToArray());
+            }
+        }
+        Check(first.Rows, (await history.TryPageAsync("shift", anchor: second.First, reverse: true, opening: false))!.Rows);
+        Check(all, first.Rows.Concat(second.Rows).ToList());
+        var output = new List<HistoryRow>();
+        history.ForEachHistoryPage("shift", 14040201, 14040231, output.AddRange);
+        Check(all, output);
+    }
+
     private (HistoryService H, PumpDbFactory Db) Host()
     {
         var dbf = new PumpDbFactory(_file);

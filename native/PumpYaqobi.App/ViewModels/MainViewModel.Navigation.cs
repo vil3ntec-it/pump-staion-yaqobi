@@ -166,7 +166,7 @@ public sealed partial class MainViewModel
             // «قرض‌های کهنه» جلویش می‌ماند.
             s.OpenSub = null;
             await s.OnActivatedAsync();
-            await QueueBannerRefreshAsync();
+            await RefreshAfterNavigationAsync();
             return;
         }
         if (Current is not null)
@@ -198,7 +198,17 @@ public sealed partial class MainViewModel
         if (!(fresh && s.ActivationRepeatsLoad) && !s.ActivationCanBeSkipped)
             await s.OnActivatedAsync();
         s.MarkActivationSeen();
-        await QueueBannerRefreshAsync();
+        await RefreshAfterNavigationAsync();
+    }
+
+    // A section's own data must be ready before GoAsync completes. The shared
+    // company/debt rollup can finish independently on a large ledger.
+    private Task RefreshAfterNavigationAsync()
+    {
+        var work = QueueBannerRefreshAsync();
+        if (work.IsCompleted) return work;
+        var file = new System.IO.FileInfo(AppHost.Current.DbPath);
+        return file.Exists && file.Length >= 256L * 1024 * 1024 ? Task.CompletedTask : work;
     }
 
     /// <summary>

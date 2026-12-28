@@ -21,6 +21,42 @@ public sealed class CompanyDataService
     public CompanyDataService(PumpDbFactory dbf, PermissionService perm, TrashService trash)
     { _dbf = dbf; _perm = perm; _trash = trash; }
 
+    public (int Positive, decimal Balance) DashboardBalances(CompanyService calculator, CancellationToken ct)
+    {
+        _perm.Require(Permission.ViewData);
+        using var db = _dbf.Create();
+        db.Database.OpenConnection();
+        var connection = (Microsoft.Data.Sqlite.SqliteConnection)db.Database.GetDbConnection();
+        using var snapshot = connection.BeginTransaction(deferred: true);
+        using var enlist = db.Database.UseTransaction(snapshot);
+        int positive = 0;
+        decimal balance = 0;
+        var companies = db.TilCompanies.AsNoTracking().OrderBy(c => c.Name).Select(c => new TilCompany
+        {
+            Id = c.Id, UsdRate = c.UsdRate
+        });
+        foreach (var company in companies)
+        {
+            ct.ThrowIfCancellationRequested();
+            var value = calculator.SummarizeReplayable(company, Read(company.Id)).AlbaqiAfn;
+            if (value > 0) positive++;
+            balance += value;
+        }
+        return (positive, balance);
+
+        IEnumerable<CompanyRow> Read(long id)
+        {
+            var q = db.CompanyRows.AsNoTracking().Where(r => r.CompanyId == id).OrderBy(r => r.Id)
+                .Select(r => new { r.Kg, r.Ton, r.Usd, r.Rate, r.Poul, r.PayRate, r.PoulCurrency });
+            foreach (var r in q)
+            {
+                ct.ThrowIfCancellationRequested();
+                yield return new CompanyRow { Kg = r.Kg, Ton = r.Ton, Usd = r.Usd, Rate = r.Rate,
+                    Poul = r.Poul, PayRate = r.PayRate, PoulCurrency = r.PoulCurrency };
+            }
+        }
+    }
+
     public async Task<List<TilCompany>> ListAsync(CancellationToken ct = default)
     {
         _perm.Require(Permission.ViewData);

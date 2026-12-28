@@ -371,7 +371,80 @@ public sealed partial class DashboardSectionViewModel : SectionViewModel
     /// <summary>نسخهٔ داده و روزی که این عددها برایش حساب شده‌اند.</summary>
     private (long Version, string Day) _shownFor = (-1, "");
 
+    private IReadOnlyList<ParchaReport>? _latest;
+    private CancellationTokenSource? _dashboardRead;
+    private Task? _activeRead;
+    private string? _activeLedger;
+
+    protected override void OnVisibilityChanged(bool shown)
+    {
+        if (!shown) _dashboardRead?.Cancel();
+    }
+
     public async Task RefreshAsync()
+    {
+        var ledger = _host.DbPath;
+        if (new FileInfo(ledger).Length < 256L * 1024 * 1024)
+        {
+            _latest = null;
+            await RefreshInlineAsync();
+            return;
+        }
+        if (_activeRead != null && ledger == _activeLedger && _dashboardRead?.IsCancellationRequested == false)
+        {
+            var pending = _dashboardRead;
+            try { await _activeRead; }
+            catch (OperationCanceledException) when (pending.IsCancellationRequested) { }
+            return;
+        }
+        var stamp = (PumpYaqobi.Services.Data.DataVersion.Current, Shamsi.Today());
+        if (_shownFor == stamp && ledger == _activeLedger) return;
+        _dashboardRead?.Cancel();
+        using var cancel = _dashboardRead = new CancellationTokenSource();
+        _activeLedger = ledger;
+        try { await (_activeRead = ReadLargeAsync(ledger, stamp, cancel.Token)); }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+        finally
+        {
+            if (_dashboardRead == cancel) { _dashboardRead = null; _activeRead = null; }
+        }
+    }
+
+    private async Task ReadLargeAsync(string ledger, (long Version, string Day) stamp, CancellationToken ct)
+    {
+        var year = int.Parse(Shamsi.Of(AppClock.Now)[..4]);
+        var (storage, companies, company, debtors, invoices) =
+            (_host.StorageData, _host.Companies, _host.Company, _host.Debtors, _host.Invoices);
+        var threshold = _host.Settings.GetDecimal(PumpYaqobi.Services.Data.SettingsService.LowStockThreshold, 1000m);
+        var result = await Task.Run(async () =>
+        {
+            var data = storage.ReadDashboard(year, threshold, ct);
+            var pt = await storage.TankLevelsAsync(FuelType.Petrol, ct);
+            var dt = await storage.TankLevelsAsync(FuelType.Diesel, ct);
+            var active = await debtors.ActiveTotalsAsync(ct);
+            var total = active.All.Albaqi;
+            var summary = companies.DashboardBalances(company, ct);
+            var info = new DashDebtInfo(total, await debtors.CountAsync(ct: ct), await invoices.CountAsync(ct), summary.Positive);
+            return (data, pt, dt, active, info);
+        }, ct);
+        if (ct.IsCancellationRequested || ledger != _host.DbPath) return;
+        _db = result.data.Charts;
+        _latest = result.data.Recent;
+        _threshold = threshold;
+        (_petrolStock, _dieselStock) = (result.data.Petrol, result.data.Diesel);
+        (_petrolTanks, _dieselTanks) = (result.pt, result.dt);
+        _petrolCap = _host.Settings.GetDecimal("tankCapacity_petrol", 0m);
+        _dieselCap = _host.Settings.GetDecimal("tankCapacity_diesel", 0m);
+        _debtByFuel = (result.active.All.Albaqi, result.active.Petrol.Albaqi, result.active.Diesel.Albaqi);
+        _debt = result.info;
+        FootNote = (_host.Settings.GetString(PumpYaqobi.Services.Data.SettingsService.StationName)
+                    is { Length: > 0 } sn ? sn : "سامانهٔ مدیریتِ پمپ بنزین")
+                   + " — نسخهٔ " + Update.AppVersion.Current;
+        Render();
+        _shownFor = stamp;
+    }
+
+    private async Task RefreshInlineAsync()
     {
         // «بازگشت به صفحهٔ اصلی» با پنج سال داده ۱٫۴ ثانیه بود — هر بار همهٔ
         // گزارش‌ها و دو سال مصرف از نو. تا چیزی ذخیره نشده و روز عوض نشده،
@@ -748,7 +821,7 @@ public sealed partial class DashboardSectionViewModel : SectionViewModel
     private void BuildRecent()
     {
         var rows = new List<DashRecentViewModel>();
-        foreach (var r in _db.Reports)
+        foreach (var r in _latest ?? _db.Reports)
         {
             if (r.DateShamsi is null or "") continue;
             var isPetrol = r.Fuel == FuelType.Petrol;

@@ -16,7 +16,7 @@ namespace PumpYaqobi.Services.Data;
 ///   ۱) «فی لیترِ خرید» همان سوخت به‌روز می‌شود.
 ///   ۲) همان خرید در حسابِ شرکتِ هم‌نامِ فروشنده هم ثبت می‌شود.
 /// </summary>
-public sealed class StorageDataService
+public sealed partial class StorageDataService
 {
     private readonly PumpDbFactory _dbf;
     private readonly PermissionService _perm;
@@ -319,7 +319,7 @@ public sealed class StorageDataService
         await using var db = _dbf.Create();
         var q = db.Reports.AsNoTracking().Where(r => r.Fuel == fuel);
         if (keys is { } k) q = q.Where(r => r.DateKey >= k.Lo && r.DateKey <= k.Hi);
-        var rows = await q
+        var rows = q
                            .Select(r => new
                            {
                                DaySale = (decimal?)r.DayShift!.Sale,
@@ -327,9 +327,9 @@ public sealed class StorageDataService
                                NightSale = (decimal?)r.NightShift!.Sale,
                                NightProfit = (decimal?)r.NightShift!.Profit,
                            })
-                           .ToListAsync(ct);
+                           .AsAsyncEnumerable();
         decimal sale = 0, profit = 0;
-        foreach (var r in rows)
+        await foreach (var r in rows.WithCancellation(ct))
         {
             sale += (r.DaySale ?? 0m) + (r.NightSale ?? 0m);
             profit += (r.DayProfit ?? 0m) + (r.NightProfit ?? 0m);

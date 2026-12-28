@@ -32,6 +32,68 @@ public class CompanyArchiveTests : IDisposable
         return (companies, storage, dbf);
     }
 
+    [Fact]
+    public async Task Streaming_dashboard_matches_shifts_cash_expenses_inventory_and_company_totals()
+    {
+        var (co, service, factory) = Host();
+        var company = await co.AddAsync("نمونه");
+        var day = PumpYaqobi.Application.Localization.Shamsi.Today();
+        int year = int.Parse(day[..4]);
+        var calc = new DashboardService();
+        var storage = new StorageService();
+        using var db = factory.Create();
+        foreach (var fuel in new[] { FuelType.Petrol, FuelType.Diesel })
+        {
+            for (int i=1; i<=12; i++)
+            {
+                db.Reports.Add(new ParchaReport
+                {
+                    Fuel = fuel, DateShamsi = day, ReportNum = i,
+                    DayShift = new ShiftData { Sale = i + .125m, Money = 7.123m * i, Profit = -.25m },
+                    NightShift = i % 2 == 0 ? new ShiftData { Sale = .75m, Money = 32.80m } : null
+                });
+                db.Expenses.Add(new Expense { DateShamsi = day, MonthKey = day[..7], Amount = 1.125m });
+                db.SafeEntries.Add(new SafeEntry { DateShamsi = day, Kind = i % 2 == 0 ? SafeEntryKind.Bardagi : SafeEntryKind.Mandagi,
+                    Currency = i % 3 == 0 ? Currency.Usd : Currency.Afn, Amount = i * 8.375m });
+            }
+            db.FuelPurchases.Add(new FuelPurchase { Fuel = fuel, Liters = 1_000_000.875m });
+            db.TankDips.Add(new TankDip { Fuel = fuel, BookAdjust = -1.875m });
+        }
+        db.CompanyRows.Add(Row(company.Id, FuelType.Petrol, day, 12.125m, 78.50m, 65.125m, 0));
+        db.CompanyRows.Add(new CompanyRow { CompanyId = company.Id, Poul = 1.125m, PoulCurrency = Currency.Usd });
+        await db.SaveChangesAsync();
+        var actual = service.ReadDashboard(year, 1000m, default);
+        var reports = new List<ParchaReport>();
+        foreach (var fuel in new[] { FuelType.Petrol, FuelType.Diesel })
+        {
+            var list = await service.ReportsAsync(fuel);
+            reports.AddRange(list);
+            var tank = storage.Tank(await service.PurchasesAsync(fuel), list, 1000m, await service.DipsAsync(fuel));
+            Assert.Equal(tank.Current, fuel == FuelType.Petrol ? actual.Petrol : actual.Diesel);
+            Assert.Equal(list.Take(6).Select(r => r.DayShift!.Sale),
+                actual.Recent.Where(r=>r.Fuel == fuel).Select(r => r.DayShift!.Sale));
+        }
+        var input = new DashInput { Reports = reports, Expenses = db.Expenses.ToList(), SafeEntries = db.SafeEntries.ToList() };
+        foreach (var range in Enum.GetValues<DashRange>())
+        {
+            var before = calc.Series(range, input);
+            var after = calc.Series(range, actual.Charts);
+            Assert.Equal(before.Today, after.Today);
+            Assert.Equal(before.Slot, after.Slot);
+            Assert.Equal(before.Buckets.Count, after.Buckets.Count);
+            for (int i = 0; i < before.Buckets.Count; i++)
+                Assert.Equivalent(before.Buckets[i], after.Buckets[i], strict: true);
+        }
+        Assert.Equal(calc.ExpQuick(input.Expenses), calc.ExpQuick(actual.Charts.Expenses));
+        Assert.Equal(DashboardService.SafeBalance(input.SafeEntries), DashboardService.SafeBalance(actual.Charts.SafeEntries));
+        var companyCalc = new CompanyService();
+        var expected = (await co.ListAsync()).Select(c => companyCalc.Summarize(c, c.Rows).AlbaqiAfn).ToArray();
+        Assert.Equal((expected.Count(v => v > 0), expected.Sum()), co.DashboardBalances(companyCalc, default));
+        using var cancel = new CancellationTokenSource();
+        cancel.Cancel();
+        Assert.Throws<OperationCanceledException>(() => service.ReadDashboard(year, 1000m, cancel.Token));
+    }
+
     private static CompanyRow Row(long cid, FuelType fuel, string date, decimal ton, decimal usd, decimal rate, int i, string? src = null) =>
         new() { CompanyId = cid, Fuel = fuel, SortIndex = i, DateShamsi = date, Name = "ردیف " + i, Ton = ton, Usd = usd, Rate = rate, SourcePurchaseId = src };
 

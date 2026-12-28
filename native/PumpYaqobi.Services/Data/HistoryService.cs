@@ -386,7 +386,7 @@ public sealed partial class HistoryService
             "expense" => await ExpenseAsync(db, ct, ids),
             "waraq"   => await WaraqAsync(db, ct),
             "invoice" => await InvoiceAsync(db, ct, ids),
-            "shift"   => await ShiftAsync(db, ct),
+            "shift"   => await ShiftAsync(db, ct, ids),
             "attend"  => await AttendanceAsync(db, ct, ids),
             _         => new List<HistoryRow>(),
         };
@@ -843,9 +843,9 @@ public sealed partial class HistoryService
     /// آدم بفهمد چی به چیه.» — هر کدام ستونِ خودش. ⛔ هیچ منطقی دست نخورد: همان
     /// دو ردیف برای هر پارچه (روز و شب) و همان پول و لیترِ خودِ پارچه.
     /// </summary>
-    private static async Task<List<HistoryRow>> ShiftAsync(Persistence.PumpDbContext db, CancellationToken ct)
+    private static async Task<List<HistoryRow>> ShiftAsync(Persistence.PumpDbContext db, CancellationToken ct, long[]? ids)
     {
-        var reports = await db.Reports.AsNoTracking()
+        var reports = await Slice(db.Reports.AsNoTracking(), ids)
             .Include(r => r.DayShift).Include(r => r.NightShift).ToListAsync(ct);
 
         var list = new List<HistoryRow>();

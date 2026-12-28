@@ -27,6 +27,7 @@ public sealed partial class HistoryService
             "invoice" => ("Invoices", live),
             "storage" => ("FuelPurchases", live),
             "attend" => ("Attendance", live),
+            "shift" => ("Reports", $"{live} AND (EXISTS (SELECT 1 FROM ShiftDataSet s WHERE s.Id=Reports.DayShiftId AND s.DeletedAt IS NULL) OR EXISTS (SELECT 1 FROM ShiftDataSet s WHERE s.Id=Reports.NightShiftId AND s.DeletedAt IS NULL))"),
             _ => null
         };
     }
@@ -128,7 +129,10 @@ public sealed partial class HistoryService
         if (more) keys.RemoveAt(size);
         if (reverse) keys.Reverse();
         var rows = await ProjectAsync(db, kind, keys.Select(k => k.Id).ToArray(), ct);
-        if (rows.Count != keys.Count) throw new InvalidDataException("History visibility mismatch");
+        // Both day and night belong on the same page, including in printed output.
+        if (kind == "shift"
+            ? !rows.Select(row => row.ShiftRef!.ReportId).Distinct().SequenceEqual(keys.Select(k => k.Id))
+            : rows.Count != keys.Count) throw new InvalidDataException("History visibility mismatch");
         return new(rows, months.ToArray(), keys.Count > 0 ? keys[0] : null, keys.Count > 0 ? keys[^1] : null,
             reverse ? more : anchor.HasValue, reverse ? anchor.HasValue : more);
     }
