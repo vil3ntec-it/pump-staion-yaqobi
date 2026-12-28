@@ -75,6 +75,10 @@ internal static class YearsAudit
         var sw = Stopwatch.StartNew();
         var stats = Seed(file);
         sw.Stop();
+        // A multi-million-row fixture can take longer to create than the
+        // entire UI budget. Keep setup time visible, but time the product
+        // separately. Do not change the measured operation thresholds.
+        if (Sales > 0) Budget.Restart();
         Console.WriteLine($"{Years} سال داده ساخته شد در {sw.ElapsedMilliseconds:N0} ms — {new FileInfo(file).Length / 1_048_576.0:0.0} MB");
         foreach (var (k, v) in stats) Console.WriteLine($"   {k,-28}{v,10:N0}");
 
@@ -154,10 +158,12 @@ internal static class YearsAudit
                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         foreach (var sec in vm.Sections.ToList())
         {
+            if (_outOfTime) break;
             if (only.Length > 0 && !only.Contains(sec.Id)) continue;
             Mark("بخشِ " + sec.Id + " — رفتن (داده + اولین چیدمان)", () => Wait(win, vm.GoAsync(sec)));
             Mark("  " + sec.Id + ": ته‌نشین شدنِ چیدمان", () => Settle(win));
             InventoryPage(win, sec.Id, ReferenceEquals(vm.Current, sec));
+            if (_outOfTime) break;
             if (Sales > 0) MeasurePage(win, sec.Id);
             Console.WriteLine($"     ({LastPasses} پاس · {GridDiag(win)})");
             foreach (var sub in sec.SubSections.ToList())
@@ -166,6 +172,7 @@ internal static class YearsAudit
                 // ‎MainViewModel‎ می‌کند — نه یک ‎OnActivatedAsync‎ی اضافه از این‌جا.
                 Mark("  زیربخشِ " + sub.Id, () => { sec.ShowSub(sub); Wait(win, vm.LastSubOpen ?? Task.CompletedTask); Settle(win); });
                 InventoryPage(win, sec.Id + "/" + sub.Id, ReferenceEquals(vm.Current, sec) && ReferenceEquals(sec.OpenSub, sub));
+                if (_outOfTime) break;
                 if (Sales > 0) MeasurePage(win, sec.Id + "/" + sub.Id);
                 Console.WriteLine($"     ({LastPasses} پاس · {GridDiag(win)})");
                 sec.CloseSub();
