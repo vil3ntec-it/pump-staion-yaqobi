@@ -327,10 +327,14 @@ public sealed partial class StorageDataService
                                NightSale = (decimal?)r.NightShift!.Sale,
                                NightProfit = (decimal?)r.NightShift!.Profit,
                            })
-                           .AsAsyncEnumerable();
+                           .AsEnumerable();
+        // The SQLite provider reads synchronously. Avoid the asynchronous
+        // iterator state machine per row while retaining bounded memory.
         decimal sale = 0, profit = 0;
-        await foreach (var r in rows.WithCancellation(ct))
+        ct.ThrowIfCancellationRequested();
+        foreach (var r in rows)
         {
+            ct.ThrowIfCancellationRequested();
             sale += (r.DaySale ?? 0m) + (r.NightSale ?? 0m);
             profit += (r.DayProfit ?? 0m) + (r.NightProfit ?? 0m);
         }
@@ -350,10 +354,14 @@ public sealed partial class StorageDataService
             .Select(r => r.DateKey).Distinct().OrderByDescending(k => k).Take(days).ToListAsync(ct);
         if (keys.Count == 0) return 0m;
         var lo = keys.Min();
-        var rows = await db.Reports.AsNoTracking().Where(r => r.Fuel == fuel && r.DateKey >= lo)
-            .Select(r => new { D = (decimal?)r.DayShift!.Sale, N = (decimal?)r.NightShift!.Sale })
-            .ToListAsync(ct);
-        var sum = rows.Sum(r => (r.D ?? 0m) + (r.N ?? 0m));
+        var rows = db.Reports.AsNoTracking().Where(r => r.Fuel == fuel && r.DateKey >= lo)
+            .Select(r => new { D = (decimal?)r.DayShift!.Sale, N = (decimal?)r.NightShift!.Sale });
+        decimal sum = 0;
+        foreach (var r in rows)
+        {
+            ct.ThrowIfCancellationRequested();
+            sum += (r.D ?? 0m) + (r.N ?? 0m);
+        }
         return sum <= 0m ? 0m : sum / keys.Count;
     }
 
