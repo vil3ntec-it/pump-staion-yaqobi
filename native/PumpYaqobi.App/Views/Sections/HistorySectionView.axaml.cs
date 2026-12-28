@@ -58,6 +58,9 @@ public partial class HistorySectionView : UserControl
         var editable = cols.Any(c => c.Edit);
         var g = new ExcelGrid
         {
+            // Eager construction of an extra half-screen is expensive for the wide history grids.
+            // The scroll extent and the collection used for export stay unchanged.
+            LimitRowOverscan = true,
             IsReadOnly = !editable,
             BorderThickness = new Avalonia.Thickness(0),
             CornerRadius = new Avalonia.CornerRadius(0),

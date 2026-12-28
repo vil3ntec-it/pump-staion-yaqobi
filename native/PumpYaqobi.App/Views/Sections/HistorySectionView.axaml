@@ -114,7 +114,7 @@
           </Border.IsVisible>
           <!-- ⛔ سرستون با اسکرول همراه نمی‌آید (خواستهٔ ۱۴۰۵/۰۷/۱۲: «سرِ جدول‌ها
                توی اسکرول تا ته صفحه با من می‌آید») — شرحش ‎ExcelGrid.HeaderFollows‎. -->
-          <c:ExcelGrid ItemsSource="{Binding GenericRows}" x:CompileBindings="False" HeaderFollows="False"
+          <c:ExcelGrid LimitRowOverscan="True" ItemsSource="{Binding GenericRows}" x:CompileBindings="False" HeaderFollows="False"
                        IsReadOnly="True" BorderThickness="0" CornerRadius="0">
             <DataGrid.Columns>
               <DataGridTextColumn Header="تاریخ" Binding="{Binding DateText}" Width="Auto" />

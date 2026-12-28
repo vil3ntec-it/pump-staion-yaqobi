@@ -70,6 +70,9 @@ public partial class ExcelGrid
             _parkAt.Remove(g);
             if (g.GetVisualRoot() is null || g.IsEffectivelyVisible || g.SectionShown()) continue;
             g.ParkNow();
+            // Yield between expired viewports. Explicit flushes for a theme change
+            // or diagnostics must still release everything synchronously.
+            if (now != DateTime.MaxValue) break;
         }
         ScheduleNextPark();
     }
