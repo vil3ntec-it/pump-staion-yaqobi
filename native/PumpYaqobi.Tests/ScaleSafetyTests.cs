@@ -120,6 +120,7 @@ public class ScaleSafetyTests : IDisposable
             db.Database.ExecuteSqlRaw("""
                 DROP INDEX IX_Expenses_SyncUid;
                 DROP INDEX IX_Expenses_DateKey;
+                DROP INDEX IX_Expenses_ActiveHistory;
                 UPDATE Expenses SET SyncUid = '' WHERE Id = 2;
                 """);
         }
@@ -135,6 +136,16 @@ public class ScaleSafetyTests : IDisposable
         using var command = read.Database.GetDbConnection().CreateCommand();
         command.CommandText = "SELECT count(*) FROM sqlite_master WHERE type='index' AND name IN ('IX_Expenses_SyncUid','IX_Expenses_DateKey')";
         Assert.Equal(2L, command.ExecuteScalar());
+        // SQLite appends rowid in ascending order to break ties in this index.
+        command.CommandText = """
+            EXPLAIN QUERY PLAN SELECT DateShamsi FROM Expenses
+            WHERE DeletedAt IS NULL ORDER BY DateKey DESC, Id ASC LIMIT 1
+            """;
+        using var reader = command.ExecuteReader();
+        var plan = new List<string>();
+        while (reader.Read()) plan.Add(reader.GetString(3));
+        Assert.Contains(plan, line => line.Contains("IX_Expenses_ActiveHistory"));
+        Assert.DoesNotContain(plan, line => line.Contains("TEMP B-TREE"));
     }
 
     [Fact]
