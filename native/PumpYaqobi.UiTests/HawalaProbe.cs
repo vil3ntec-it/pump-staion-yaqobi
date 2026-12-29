@@ -176,6 +176,34 @@ internal static class HawalaProbe
         Check("حسابِ دیگر با همان شماره: برداشتِ صفر", page2.Items.Count == 1 && page2.Items[0].UsedText.StartsWith("0"), page2.Items.FirstOrDefault()?.UsedText);
         Wait(win, page2.CloseCommand.ExecuteAsync(null));
 
+        // Exercise the deferred-card path in this throwaway ledger with a sparse high ID.
+        Wait(win, debt.BackCommand.ExecuteAsync(null));
+        using (var db = AppHost.Current.Db.Create())
+        {
+            db.DebtRows.Add(new PumpYaqobi.Domain.Entities.DebtRow
+            {
+                Id = 100001, FuelAccountId = acct2.Entity.Id, Liters = 1.25m,
+                PricePerLiter = 50m, DateShamsi = "1403/01/01"
+            });
+            db.SaveChanges();
+        }
+        var first = debt.RefreshAsync();
+        Wait(win, debt.RefreshAsync());
+        Wait(win, first);
+        var card = debt.Cards.Single(c => c.Entity.Id == freshId);
+        var until = DateTime.UtcNow.AddSeconds(10);
+        while ((card.TotalsPending || !card.HawalaAlert) && DateTime.UtcNow < until)
+        {
+            Pump(win, 1);
+            Thread.Sleep(5);
+        }
+        var expectedPage = AppHost.Current.Debtors.PageAsync(false).GetAwaiter().GetResult();
+        var expected = new DebtorCardViewModel(card.Entity, expectedPage.Accounts[freshId], AppHost.Current.Debt);
+        Check("Deferred cards preserve money and fuel totals after overlapping refreshes",
+            !card.TotalsPending && card.MoneyText == expected.MoneyText && card.PetrolText == expected.PetrolText
+            && card.DieselText == expected.DieselText && card.Meter == expected.Meter);
+        Check("Deferred card restores quota alert", card.HawalaAlert);
+
         Console.WriteLine(_bad == 0 ? "✅ همه سبز" : $"❌ {_bad} ایراد");
         return _bad == 0 ? 0 : 1;
     }

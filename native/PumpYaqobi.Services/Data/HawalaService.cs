@@ -34,13 +34,18 @@ public sealed class HawalaService
     {
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
-        var rows = await db.DebtRows.AsNoTracking()
-                           .Where(r => (r.FuelAccountId == accountId || r.MoneyAccountId == accountId)
-                                       && r.Hawala != null && r.Hawala != "")
-                           .ToListAsync(ct);
+        var rows = await LiveRows(db, accountId).ToListAsync(ct);
         await AddArchivedAsync(db, accountId, rows.Add, ct);
         return rows;
     }
+
+    // Both endpoints equal the requested account. Equality alone can cause
+    // a full scan when the other ledger column is almost entirely NULL.
+    private static IQueryable<DebtRow> LiveRows(PumpDbContext db, long id) =>
+        db.DebtRows.AsNoTracking()
+            .Where(r => ((r.FuelAccountId >= id && r.FuelAccountId <= id)
+                      || (r.MoneyAccountId >= id && r.MoneyAccountId <= id))
+                     && r.Hawala != null && r.Hawala != "");
 
     // Only materialize matches for this read. Do not retain every active entity or archive JSON.
     public async Task<HawalaCalc.TakeIndex> ReadTakesAsync(long accountId, IEnumerable<HawalaQuota> quotas,
@@ -49,9 +54,7 @@ public sealed class HawalaService
         _perm.Require(Permission.ViewData);
         var index = new HawalaCalc.TakeIndex(quotas.Select(q => q.Number));
         await using var db = _dbf.Create();
-        var query = db.DebtRows.AsNoTracking()
-            .Where(r => (r.FuelAccountId == accountId || r.MoneyAccountId == accountId)
-                        && r.Hawala != null && r.Hawala != "")
+        var query = LiveRows(db, accountId)
             .Select(r => new DebtRow
             {
                 DateShamsi = r.DateShamsi, Name = r.Name, Liters = r.Liters, DateKey = r.DateKey,

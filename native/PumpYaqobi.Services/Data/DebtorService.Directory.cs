@@ -10,7 +10,10 @@ public sealed partial class DebtorService
     public const int DirectorySize = 192;
     public sealed record Cursor(string Name, string? Phone, long Id);
     public sealed record DirectoryPage(List<Debtor> People,
-        Dictionary<long, List<DebtAccount>> Accounts, Cursor? Next);
+        Dictionary<long, List<DebtAccount>> Accounts, Cursor? Next)
+    {
+        public bool TotalsPending { get; init; }
+    }
 
     public async Task PrepareSearchAsync(CancellationToken ct = default)
     {
@@ -25,6 +28,30 @@ public sealed partial class DebtorService
         Cursor? after = null, CancellationToken ct = default) =>
         ReadDirectoryAsync(noInvoice, search, after, ct, null);
 
+    // Keep the existing complete PageAsync contract for reports and non-UI readers.
+    public Task<DirectoryPage> DirectoryCardsAsync(bool noInvoice, string search, Cursor? after, CancellationToken ct) =>
+        ReadDirectoryAsync(noInvoice, search, after, ct, null, deferLarge: true);
+
+    public async Task<Dictionary<long, List<DebtAccount>>> CardTotalsAsync(List<long> people, CancellationToken ct)
+    {
+        _perm.Require(Permission.ViewData);
+        await using var db = _dbf.Create();
+        await db.Database.OpenConnectionAsync(ct);
+        var conn = (SqliteConnection)db.Database.GetDbConnection();
+        using var tx = conn.BeginTransaction(deferred: true);
+        await db.Database.UseTransactionAsync(tx, ct);
+        using var interrupt = ct.Register(() => SQLitePCL.raw.sqlite3_interrupt(conn.Handle));
+        try
+        {
+            ct.ThrowIfCancellationRequested();
+            var result = await SummariesAsync(db, people, true, ct);
+            ct.ThrowIfCancellationRequested();
+            tx.Commit();
+            return result;
+        }
+        catch (SqliteException) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
+    }
+
     // Keyboard jumps use the same matching and ordering as the visible cards.
     // Keep page navigation cursor-based. Only an explicit jump uses an ordinal.
     public async Task<Debtor?> AtNumberAsync(bool noInvoice, string search, int number, CancellationToken ct)
@@ -34,7 +61,7 @@ public sealed partial class DebtorService
     }
 
     private async Task<DirectoryPage> ReadDirectoryAsync(bool noInvoice, string search,
-        Cursor? after, CancellationToken ct, int? number)
+        Cursor? after, CancellationToken ct, int? number, bool deferLarge = false)
     {
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
@@ -122,11 +149,14 @@ public sealed partial class DebtorService
         var rows = await db.Debtors.AsNoTracking().Where(d => ids.Contains(d.Id))
             .ToDictionaryAsync(d => d.Id, ct);
         var people = ids.Select(id => rows[id]).ToList();
+        // A primary-key probe, not a count. Sparse IDs can defer a small ledger as well.
+        var pending = deferLarge && ids.Count != 0 &&
+            await db.DebtRows.IgnoreQueryFilters().AnyAsync(r => r.Id > 100000, ct);
         var accounts = number.HasValue ? new Dictionary<long, List<DebtAccount>>()
-            : await SummariesAsync(db, ids, true, ct);
+            : await SummariesAsync(db, ids, true, ct, metadataOnly: pending);
         tx.Commit();
         var last = people.LastOrDefault();
-        return new(people, accounts, more ? new(last!.Name!, last.Phone, last.Id) : null);
+        return new(people, accounts, more ? new(last!.Name!, last.Phone, last.Id) : null) { TotalsPending = pending };
     }
 
     public async Task<Debtor?> FindPersonAsync(bool noInvoice, long id)

@@ -15,6 +15,57 @@ public class DebtorDirectoryTests
     private static string TempFile() => Path.Combine(Directory.CreateTempSubdirectory("fb-cards-").FullName, "test.db");
 
     [Fact]
+    public async Task LargeCardsUsePlaceholdersUntilOriginalRollupIsAvailable()
+    {
+        var host = new AppHost(TempFile());
+        if (host.Auth.NeedsFirstRun()) host.Auth.CreateFirstAdmin("1234");
+        host.Auth.SignIn("admin", "1234");
+        var person = await host.Debtors.AddDebtorAsync("First", "", false);
+        var sub = await host.Debtors.AddSubAccountAsync(person.Id, "Second");
+        await host.Debtors.SaveRowAsync(new DebtRow { FuelAccountId = person.MainAccount.Id,
+            Liters = 20.25m, PricePerLiter = 61.5m, DateShamsi = "1403/02/01" });
+        Assert.False((await host.Debtors.DirectoryCardsAsync(false, "", null, default)).TotalsPending);
+        await using (var db = host.Db.Create())
+        {
+            db.DebtRows.Add(new DebtRow { Id = 100001, MoneyAccountId = sub.Id, ByMoney = true,
+                Bardagi = 110.75m, Rasid = 0.25m });
+            await db.SaveChangesAsync();
+        }
+
+        var page = await host.Debtors.DirectoryCardsAsync(false, "", null, default);
+        Assert.True(page.TotalsPending);
+        Assert.Equal(2, page.Accounts[person.Id].Count);
+        var pending = new DebtorCardViewModel(person, page.Accounts[person.Id], host.Debt, pending: true);
+        Assert.True(pending.TotalsPending);
+        Assert.Contains("…", pending.MoneyText);
+        Assert.Equal("…", pending.MeterText);
+        Assert.False(pending.IsAlarm);
+
+        await using (var db = host.Db.Create())
+        {
+            // Include a row matching both arms. The previous OR admitted it only once.
+            db.DebtRows.Add(new DebtRow { FuelAccountId = person.MainAccount.Id, MoneyAccountId = sub.Id,
+                Liters = 2.75m, PricePerLiter = 55.5m, DateShamsi = "1403/02/01" });
+            await db.SaveChangesAsync();
+        }
+        var rows = await host.Debtors.CardTotalsAsync(new() { person.Id }, default);
+        var all = await host.Debtors.CardAccountsAsync();
+        var unfiltered = new DebtorCardViewModel(person, all[person.Id], host.Debt);
+        var complete = await host.Debtors.PageAsync(false);
+        Assert.False(complete.TotalsPending);
+        var expected = new DebtorCardViewModel(person, complete.Accounts[person.Id], host.Debt);
+        var actual = new DebtorCardViewModel(person, rows[person.Id], host.Debt);
+        Assert.Equal((unfiltered.MoneyText, unfiltered.PetrolText, unfiltered.DieselText, unfiltered.Meter, unfiltered.Status),
+                     (actual.MoneyText, actual.PetrolText, actual.DieselText, actual.Meter, actual.Status));
+        Assert.Equal((expected.MoneyText, expected.PetrolText, expected.DieselText, expected.Meter, expected.Status),
+                     (actual.MoneyText, actual.PetrolText, actual.DieselText, actual.Meter, actual.Status));
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            host.Debtors.CardTotalsAsync(new() { person.Id }, stop.Token));
+    }
+
+    [Fact]
     public async Task RapidReportChangesKeepUnitsAndExcludeNoInvoiceAccounts()
     {
         var host = new AppHost(TempFile());

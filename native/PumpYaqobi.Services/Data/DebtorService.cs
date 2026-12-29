@@ -186,9 +186,10 @@ public sealed partial class DebtorService
             if (a.Id == 0) { a.FuelRows = new(); a.MoneyRows = new(); a.RasidLog = new(); continue; }
             var aid = a.Id;
             a.FuelRows = await db.DebtRows.AsNoTracking()
-                .Where(r => r.FuelAccountId == aid).ToListAsync(ct);
+                .Where(r => r.FuelAccountId >= aid && r.FuelAccountId <= aid).ToListAsync(ct);
             a.MoneyRows = await db.DebtRows.AsNoTracking()
-                .Where(r => r.MoneyAccountId == aid).ToListAsync(ct);
+                // An all-NULL money column can make SQLite plan equality as a full scan.
+                .Where(r => r.MoneyAccountId >= aid && r.MoneyAccountId <= aid).ToListAsync(ct);
             // دفترِ رسیدهای سربرگ — بی این، سربرگ و جدول دو حقیقتِ جدا می‌شدند
             a.RasidLog = await db.RasidEntries.AsNoTracking()
                 .Where(r => r.AccountId == aid).ToListAsync(ct);
@@ -235,7 +236,7 @@ public sealed partial class DebtorService
     }
 
     private static async Task<Dictionary<long, List<DebtAccount>>> SummariesAsync(
-        PumpDbContext db, List<long> ids, bool window, CancellationToken ct)
+        PumpDbContext db, List<long> ids, bool window, CancellationToken ct, bool metadataOnly = false)
     {
         if (ids.Count == 0) return new();
 
@@ -252,6 +253,7 @@ public sealed partial class DebtorService
         foreach (var a in mains) { map[a.MainOfDebtorId!.Value].Add(a); byId[a.Id] = a; }
         foreach (var a in subs) { map[a.DebtorId!.Value].Add(a); byId[a.Id] = a; }
 
+        if (metadataOnly) return map;
         await foreach (var g in RollupsAsync(db, ct, window ? byId.Keys : null))
         {
             if (!byId.TryGetValue(g.AccountId, out var acc)) continue;
@@ -362,7 +364,15 @@ public sealed partial class DebtorService
     {
         if (accounts?.Count == 0) yield break;
         var filter = accounts is null ? "" :
-            " AND (r.FuelAccountId IN (SELECT value FROM json_each($ids)) OR r.MoneyAccountId IN (SELECT value FROM json_each($ids)))";
+            // The account columns can be almost entirely NULL. Seek each ID using a
+            // closed range even when ANALYZE predicts equality matches the whole table.
+            // Outer IN preserves the original OR semantics if both IDs match.
+            @" AND r.Id IN (
+                SELECT f.Id FROM json_each($ids) j CROSS JOIN DebtRows f
+                WHERE f.FuelAccountId BETWEEN j.value AND j.value
+                UNION ALL
+                SELECT m.Id FROM json_each($ids) k CROSS JOIN DebtRows m
+                WHERE m.MoneyAccountId BETWEEN k.value AND k.value)";
         if (activeOnly)
             filter = @" AND EXISTS (SELECT 1 FROM DebtAccounts a
                 JOIN Debtors d ON d.Id = COALESCE(a.MainOfDebtorId,a.DebtorId)
