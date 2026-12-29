@@ -672,7 +672,10 @@ public sealed partial class HistoryService
             companies = companies.Where(c => db.CompanyRows.Where(r => ids.Contains(r.Id)).Select(r => r.CompanyId).Contains(c.Id));
         var names = await companies.ToDictionaryAsync(c => c.Id, c => c.Name ?? "", ct);
         var list = new List<HistoryRow>();
-        await foreach (var r in Slice(db.CompanyRows.AsNoTracking(), ids).AsAsyncEnumerable().WithCancellation(ct))
+        // The owner index can return interleaved owners in a different order.
+        // Both print and navigation use insertion order within a tied date.
+        var rows = Slice(db.CompanyRows.AsNoTracking(), ids).OrderBy(r => r.Id);
+        await foreach (var r in rows.AsAsyncEnumerable().WithCancellation(ct))
         {
             var usd = _company.TotalUsd(r);
             if (usd == 0m && r.Poul == 0m) continue;

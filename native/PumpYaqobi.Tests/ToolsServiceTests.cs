@@ -219,6 +219,46 @@ public class ToolsServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Streamed_shortages_match_split_graph_for_ties_nights_and_legacy_amounts()
+    {
+        var (tools, _, factory) = Host();
+        await using var db = factory.Create();
+        for (int i = 0; i < 267; i++)
+        {
+            var entry = new WaraqEntry { DateKey = i < 237 ? 14050610 : 14050702,
+                DateShamsi = i < 237 ? "1405/06/10" : "1405/07/02" };
+            foreach (var kind in new[] { ShiftKind.Night, ShiftKind.Day })
+            {
+                var shift = new WaraqShift { Kind = kind, WorkerName = i % 4 == 0 ? " " : i % 2 == 0 ? " کريم " : "کریم",
+                    PricePerLiter = 60.25m, FabricDebt = 1.25m };
+                shift.Pumps.Add(new WaraqPump { Num = 1, Debt = i % 5 == 0 ? 300m : 4m, Fuel = FuelType.Petrol });
+                shift.Transactions.Add(new WaraqTransaction { Type = WaraqTxnType.Debt, Name = "A",
+                    AmountAuto = i % 3 == 0 ? null : i % 2 == 0, Liters = .75m, Amount = 13.126m });
+                shift.Transactions.Add(new WaraqTransaction { Type = WaraqTxnType.Expense, Amount = 1.001m,
+                    Name = "B", DeletedAt = i % 6 == 0 ? DateTime.UtcNow : null });
+                entry.Shifts.Add(shift);
+            }
+            db.WaraqEntries.Add(entry);
+        }
+        await db.SaveChangesAsync();
+        var staff = new StaffShortService(new WaraqService());
+        foreach (var period in new[] { ProfitPeriod.All, ProfitPeriod.FromKey("1405/06"), ProfitPeriod.FromKey("1405/07") })
+        {
+            var q = db.WaraqEntries.AsNoTracking().AsSplitQuery()
+                .Include(w => w.Shifts).ThenInclude(s => s.Pumps)
+                .Include(w => w.Shifts).ThenInclude(s => s.Transactions).AsQueryable();
+            if (period.Keys is { } k) q = q.Where(w => w.DateKey >= k.Lo && w.DateKey <= k.Hi);
+            var full = await q.OrderByDescending(w => w.DateKey).ToListAsync();
+            var result = await tools.StaffShortPeriodAsync(period);
+            Assert.NotEmpty(result.Lines);
+            Assert.Equal(staff.RowsFor(full, result.Settles, period), result.Rows);
+            Assert.Equal(staff.Lines(full), result.Lines);
+        }
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            tools.StaffShortPeriodAsync(ProfitPeriod.All, new CancellationToken(true)));
+    }
+
+    [Fact]
     public async Task Settle_ReducesTheRemainder_AndComesBackWhenDeleted()
     {
         var (tools, _, dbf) = Host();

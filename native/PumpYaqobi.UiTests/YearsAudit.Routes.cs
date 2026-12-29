@@ -84,6 +84,122 @@ internal static partial class YearsAudit
         return failures == 0 ? 0 : 1;
     }
 
+    // Isolated fixture only. Open the month containing the generated rows, not just today's small month.
+    private static void AuditLedger(Window win, SectionViewModel section, string path,
+        Func<string, Func<Task>, Func<bool>, Func<int>?, bool> visit)
+    {
+        var table = Environment.GetEnvironmentVariable("PUMP_DENSE_TABLE");
+        switch (section)
+        {
+            case ExpenseSectionViewModel e when table == "Expenses": Check(e, r => r.Entity); break;
+            case SafeSectionViewModel s when table == "SafeEntries": Check(s, r => r.Entity); break;
+            case ExchangeSectionViewModel x when table == "ExchangeRows": Check(x, r => r.Entity); break;
+            case RetailSectionViewModel r when table == "RetailRows": Check(r, x => x.Entity); break;
+        }
+
+        void Check<TRow, T>(LedgerSectionViewModel<TRow,T> vm, Func<TRow,T> value)
+            where TRow : RowViewModel
+            where T : PumpYaqobi.Domain.Entities.EntityBase, PumpYaqobi.Domain.Entities.ILedgerRow, new()
+        {
+            using var db = AppHost.Current.Db.Create();
+            var last = db.Set<T>().AsNoTracking().First(x => x.SyncUid == "q-0000000001");
+            var month = last.MonthKey ?? "";
+            if (month.Length != 7) throw new InvalidOperationException("Missing month for " + path);
+            var selectedYear = month[..4];
+            Console.WriteLine($"FIXTURE {path} fixture_id={last.Id} test_month={month}");
+            Task Select(string year, string selection)
+            {
+                var picker = vm.Picker;
+                picker.Year = picker.Years.First(y => y.Key == year);
+                picker.Selected = picker.Months.First(m => m.Key == selection);
+                var timer = Stopwatch.StartNew();
+                while (vm.ReadingPage && timer.ElapsedMilliseconds < 60000) { Pump(win); Thread.Sleep(1); }
+                return Task.CompletedTask;
+            }
+            bool Ready() => !vm.ReadingPage && vm.Rows.Count > 0 &&
+                win.GetVisualDescendants().OfType<DataGrid>().Any(g => g.IsEffectivelyVisible && g.ItemsSource == vm.Rows);
+            if (!visit(path + "/month", () => Select(selectedYear, month),
+                () => Ready() && vm.Month == month && vm.Rows.All(r => value(r).MonthKey == month),
+                () => vm.Rows.Count)) return;
+            if (!vm.IsPaged) throw new InvalidOperationException("Expected dense page for " + path);
+            if (vm.IsPaged)
+            {
+                foreach (var (key, command) in new[] { ("next", vm.NextPageCommand),
+                    ("previous", vm.PreviousPageCommand), ("last", vm.LastPageCommand), ("first", vm.FirstPageCommand) })
+                {
+                    var old = value(vm.Rows[0]).Id;
+                    visit(path + "/" + key, () => command.ExecuteAsync(null),
+                        () => Ready() && value(vm.Rows[0]).Id != old &&
+                            vm.Rows.All(r => value(r).MonthKey == month), () => vm.Rows.Count);
+                    Console.WriteLine($"CURSOR {path}/{key} from={old} to={value(vm.Rows[0]).Id} totalsReady={vm.TotalsReady}");
+                }
+            }
+            if (section is ExpenseSectionViewModel ex)
+                EditExpense(ex);
+            visit(path + "/year", () => Select(selectedYear, selectedYear + YearMonthPicker.AllMark),
+                () => Ready() && vm.Month == selectedYear + YearMonthPicker.AllMark &&
+                    vm.Rows.All(r => value(r).MonthKey?.StartsWith(selectedYear + "/") == true),
+                () => vm.Rows.Count);
+            visit(path + "/all", () => Select("", ""), () => Ready() && vm.Month == "", () => vm.Rows.Count);
+            Console.WriteLine($"TOTALS {path} complete={vm.TotalsReady}");
+        }
+
+        void EditExpense(ExpenseSectionViewModel ex)
+        {
+            var grid = win.GetVisualDescendants().OfType<DataGrid>().First(g => g.IsEffectivelyVisible && g.ItemsSource == ex.Rows);
+            var row = ex.Rows.First(r => r.Entity.SyncUid?.StartsWith("q-") == true);
+            var id = row.Entity.Id;
+            var original = row.Entity.DateShamsi!;
+            var nextDate = original[..8] + (original.EndsWith("11") ? "12" : "11");
+            foreach (var (header,input) in new[] { ("عنوان","آزمون"), ("مبلغ","117.35"), ("یادداشت","ثبت"), ("تاریخ",nextDate) })
+            {
+                visit(path + "/write/" + header, () =>
+                {
+                    var col = grid.Columns.First(c => c.Header?.ToString() == header);
+                    grid.Focus();
+                    grid.SelectedItem = row;
+                    grid.CurrentColumn = col;
+                    grid.ScrollIntoView(row, col);
+                    Settle(win);
+                    grid.BeginEdit();
+                    Settle(win);
+                    var editor = grid.GetVisualDescendants().OfType<TextBox>().First(t => t.IsEffectivelyVisible && t.DataContext == row);
+                    editor.Focus();
+                    editor.SelectAll();
+                    var worst = 0d;
+                    foreach (var c in input)
+                    {
+                        var sw = Stopwatch.StartNew();
+                        win.KeyTextInput(c.ToString());
+                        Settle(win);
+                        var delay = sw.Elapsed.TotalMilliseconds;
+                        worst = Math.Max(worst, delay);
+                        Console.WriteLine(FormattableString.Invariant($"TYPING index={col.DisplayIndex} elapsed={delay:F2}"));
+                    }
+                    var clock = Stopwatch.StartNew();
+                    grid.CommitEdit(DataGridEditingUnit.Cell, true);
+                    grid.CommitEdit(DataGridEditingUnit.Row, true);
+                    Settle(win);
+                    Wait(win, row.FlushAsync(), 15000);
+                    var save = clock.Elapsed.TotalMilliseconds;
+                    using var verify = AppHost.Current.Db.Create();
+                    var saved = verify.Expenses.AsNoTracking().Single(e => e.Id == id);
+                    var match = !row.IsDirty && (header switch
+                    {
+                        "عنوان" => saved.Title == input,
+                        "یادداشت" => saved.Note == input,
+                        "مبلغ" => saved.Amount == 117.35m,
+                        "تاریخ" => Shamsi.Key(saved.DateShamsi) == Shamsi.Key(input) && saved.DateKey == Shamsi.Key(input),
+                        _ => false
+                    });
+                    Console.WriteLine(FormattableString.Invariant($"PERSIST row={id} field={header} verified={match} max_key_ms={worst:F2} commit_ms={save:F2}"));
+                    if (!match) throw new InvalidOperationException("Reload mismatch: " + header);
+                    return Task.CompletedTask;
+                }, () => !row.IsDirty, () => ex.Rows.Count);
+            }
+        }
+    }
+
     private static int QueryAudit(AppHost host)
     {
         if (Environment.GetEnvironmentVariable("PUMP_RECEIPT_PRESSURE") == "1")
@@ -137,6 +253,7 @@ internal static partial class YearsAudit
     // Measure awaited navigation through final layout. Scroll is a separate operation.
     private static int Routes(MainWindow win, MainViewModel vm, string filter)
     {
+        var dense = Environment.GetEnvironmentVariable("PUMP_DENSE_FIXTURE") == "1";
         var wanted = filter.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         bool Include(string id) => wanted.Contains("*") || wanted.Any(k => k == id || id.StartsWith(k + "/") || k.StartsWith(id + "/"));
         var failures = 0;
@@ -187,9 +304,72 @@ internal static partial class YearsAudit
                     if (!Include(path)) continue;
                     Visit(path, () => { sec.ShowSub(sub); return vm.LastSubOpen ?? Task.CompletedTask; },
                         () => Active() && ReferenceEquals(sec.OpenSub, sub) && sub.IsLoaded);
+                    if (dense)
+                        AuditLedger(win, sub, path, Visit);
+                    if (dense && sub is RateHistorySectionViewModel rates && rates.HasOlder && rates.Rows.Count > 0)
+                    {
+                        var head = rates.Rows[0].Entity.Id;
+                        Visit(path + "/older", () => rates.OlderCommand.ExecuteAsync(null),
+                            () => rates.Rows.Count > 0 && rates.Rows[0].Entity.Id < head && rates.HasNewer, () => rates.Rows.Count);
+                        var older = rates.Rows[0].Entity.Id;
+                        Visit(path + "/newer", () => rates.NewerCommand.ExecuteAsync(null),
+                            () => rates.Rows.Count > 0 && rates.Rows[0].Entity.Id == head && !rates.HasNewer, () => rates.Rows.Count);
+                        Console.WriteLine($"RATE head={head} older={older} back={rates.Rows[0].Entity.Id}");
+                    }
+                    if (dense && sub is TankerSectionViewModel tank && tank.NextVisible && tank.Rows.Count > 0)
+                    {
+                        var first = tank.Rows[0].Entity.Id;
+                        Visit(path + "/older", () => tank.OlderCommand.ExecuteAsync(null),
+                            () => tank.Rows.Count > 0 && tank.Rows[0].Entity.Id != first && tank.PreviousVisible, () => tank.Rows.Count);
+                        Visit(path + "/newer", () => tank.NewerCommand.ExecuteAsync(null),
+                            () => tank.Rows.Count > 0 && tank.Rows[0].Entity.Id == first && !tank.PreviousVisible, () => tank.Rows.Count);
+                        Console.WriteLine($"TANKER head={first} back={tank.Rows[0].Entity.Id} totalCells={tank.TotalCells.Count}");
+                    }
                     sec.CloseSub();
                     Settle(win);
                 }
+                if (dense) AuditLedger(win, sec, sec.Id, Visit);
+                if (sec is AttendanceSectionViewModel att && dense && Environment.GetEnvironmentVariable("PUMP_DENSE_TABLE") == "Attendance")
+                {
+                    Console.WriteLine($"ATT month={att.Month} rows={att.Rows.Count} months={att.Months.Count} next={att.NextVisible}");
+                    Visit("attendance/dense-month", () => { att.Month = "1401/01"; return att.MonthLoad; },
+                        () => att.Rows.Count > 0 && att.NextVisible && att.Rows[0].Entity.DateKey == 14010101, () => att.Rows.Count);
+                    if (att.Rows.Count > 0 && att.NextVisible)
+                    {
+                        var head = att.Rows[0].Entity.Id;
+                        Visit("attendance/next", () => att.NextCommand.ExecuteAsync(null),
+                            () => att.PreviousVisible && att.Rows[0].Entity.Id > head, () => att.Rows.Count);
+                        var second = att.Rows[0].Entity.Id;
+                        Visit("attendance/previous", () => att.PreviousCommand.ExecuteAsync(null),
+                            () => !att.PreviousVisible && att.Rows[0].Entity.Id == head, () => att.Rows.Count);
+                        Console.WriteLine($"ATT head={head} second={second} back={att.Rows[0].Entity.Id} totalCells={att.TotalCells.Count}");
+                    }
+                    Visit("attendance/current", () => { att.Month = PumpYaqobi.Application.Localization.Shamsi.ThisMonth(); return att.MonthLoad; },
+                        () => att.Rows.Count == 0 || att.Rows[0].Entity.DateKey != 14010101, () => att.Rows.Count);
+                }
+                if (sec is StorageSectionViewModel storage && dense && Environment.GetEnvironmentVariable("PUMP_DENSE_TABLE") == "TankDips")
+                {
+                    Console.WriteLine($"DIP fuel={storage.Fuel} book={storage.Current} rows={storage.Dips.Count} older={storage.OlderDipsVisible}");
+                    Visit("storage/dip", () => { storage.OpenDipCommand.Execute(null); return Task.CompletedTask; },
+                        () => storage.IsDipOpen && storage.Dips.Count > 0, () => storage.Dips.Count);
+                    if (storage.OlderDipsVisible && storage.Dips.Count != 0)
+                    {
+                        var head = storage.Dips[0].Entity.Id;
+                        var current = storage.Current;
+                        Visit("storage/dip/older", () => storage.OlderDipsCommand.ExecuteAsync(null),
+                            () => storage.NewerDipsVisible && storage.Dips[0].Entity.Id != head && current == storage.Current,
+                            () => storage.Dips.Count);
+                        var tail = storage.Dips[0].Entity.Id;
+                        Visit("storage/dip/newer", () => storage.NewerDipsCommand.ExecuteAsync(null),
+                            () => !storage.NewerDipsVisible && storage.Dips[0].Entity.Id == head && current == storage.Current,
+                            () => storage.Dips.Count);
+                        Console.WriteLine($"DIP head={head} older={tail} back={storage.Dips[0].Entity.Id} book={storage.Current} totalCells={storage.DipTotalCells.Count}");
+                    }
+                    storage.CloseDipCommand.Execute(null);
+                    Settle(win);
+                }
+                if (dense && sec is CompanySectionViewModel companyList)
+                    Console.WriteLine($"COMPANY cards={companyList.Cards.Count} pending={companyList.Cards.Count(x => x.IsPending)} head={companyList.Cards.FirstOrDefault()?.Entity.Id}");
                 if (sec is InvoiceSectionViewModel invoices)
                 {
                     foreach (var pane in new[] { "pending", "approved", "all" })

@@ -274,19 +274,37 @@ public sealed partial class ToolsDataService
         StaffShortPeriodAsync(ProfitPeriod period, CancellationToken ct = default)
     {
         _perm.Require(Permission.ViewData);
-        await using var db = _dbf.Create();
-        // ⚠️ ‎AsSplitQuery‎: «پمپ‌ها» و «تراکنش‌ها» دو مجموعهٔ کنارِ هم زیرِ یک
-        // شیفت‌اند؛ در یک کوئری، هر پمپ در هر تراکنش ضرب می‌شود.
-        var q = db.WaraqEntries.AsNoTracking().AsSplitQuery()
-            .Include(w => w.Shifts).ThenInclude(s => s.Pumps)
-            .Include(w => w.Shifts).ThenInclude(s => s.Transactions)
-            .AsQueryable();
-        if (period.Keys is { } k) q = q.Where(w => w.DateKey >= k.Lo && w.DateKey <= k.Hi);
-        var entries = await q.OrderByDescending(w => w.DateKey).ToListAsync(ct);
-        var settles = (await db.StaffShortSettles.AsNoTracking().ToListAsync(ct))
-                      .Where(s => StaffShortService.SettleIn(s, period))
-                      .OrderByDescending(s => s.Id).ToList();
-        return (_staff.RowsFor(entries, settles, period), _staff.Lines(entries), settles);
+        return await Task.Run(() =>
+        {
+            using var db = _dbf.Create();
+            db.Database.OpenConnection();
+            var connection = (Microsoft.Data.Sqlite.SqliteConnection)db.Database.GetDbConnection();
+            using var snapshot = connection.BeginTransaction(deferred: true);
+            using var enlist = db.Database.UseTransaction(snapshot);
+            var q = db.WaraqEntries.AsNoTracking();
+            if (period.Keys is { } k) q = q.Where(w => w.DateKey >= k.Lo && w.DateKey <= k.Hi);
+            var lines = new List<StaffShortLine>();
+            // Preserve the old split query's order for equal balances and
+            // name aliases. Never materialize the full transaction graph.
+            var ids = q.OrderByDescending(w => w.DateKey).ThenBy(w => w.Id).Select(w => w.Id);
+            foreach (var group in ids.AsEnumerable().Chunk(128))
+            {
+                ct.ThrowIfCancellationRequested();
+                var pages = WaraqSummary.Read(snapshot, _staff.Calculator, group, 0, ct)
+                    .ToDictionary(p => p.Entry.Id);
+                foreach (var id in group)
+                {
+                    var page = pages[id];
+                    foreach (var shift in page.Shifts)
+                        if (_staff.Line(page.Entry, shift.Shift, shift.Totals) is { } line)
+                            lines.Add(line);
+                }
+            }
+            var settles = db.StaffShortSettles.AsNoTracking().OrderByDescending(s => s.Id)
+                .AsEnumerable().Where(s => StaffShortService.SettleIn(s, period)).ToList();
+            var rows = _staff.RowsFromLines(lines.Where(l => period.Contains(l.DateKey)), settles);
+            return (rows, lines.OrderBy(l => l.DateKey).ThenBy(l => l.Kind).ToList(), settles);
+        }, ct);
     }
 
     /// <summary>فروشِ هر کارمند و هر پایه در همان دوره (۳.۱.۲۶۸) — ‎WaraqService.SalesBy‎.</summary>

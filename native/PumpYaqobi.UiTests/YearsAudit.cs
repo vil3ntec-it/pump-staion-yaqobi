@@ -86,6 +86,19 @@ internal static partial class YearsAudit
 
         var sw = Stopwatch.StartNew();
         var stats = Seed(file);
+        // Only the opt-in stress driver uses this barrier. It can populate
+        // the freshly seeded fixture, never supply a path to an existing book.
+        bool dense = Environment.GetEnvironmentVariable("PUMP_DENSE_FIXTURE") == "1";
+        if (dense)
+        {
+            if (!Console.IsInputRedirected || Sales != 100000 ||
+                string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PUMP_ROUTE_AUDIT")))
+                throw new InvalidOperationException("Use dense_routes.py with a private temp directory.");
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            Console.WriteLine("DENSE-SEED " + Path.GetFileName(dir));
+            Console.Out.Flush();
+            if (Console.ReadLine() != "READY") return 2;
+        }
         if (Environment.GetEnvironmentVariable("PUMP_ROUTE_AUDIT") != null || Environment.GetEnvironmentVariable("PUMP_QUERY_AUDIT") == "1")
         {
             // The original seed contains exclusively approved invoices. Exercise
@@ -126,19 +139,27 @@ internal static partial class YearsAudit
         Console.WriteLine("کار                                              زمان");
         Console.WriteLine(new string('-', 58));
 
-        Mark("خواندنِ فهرستِ قرض‌داران (بی صفحه)", () => host.Debtors.ListAsync(false).GetAwaiter().GetResult());
-        Mark("جمع‌های همهٔ حساب‌ها (بی صفحه)", () => host.Debtors.CardAccountsAsync(false).GetAwaiter().GetResult());
-        if (Sales < 1000000)
-            Mark("عکسِ زندهٔ ایستگاه (StationSnapshot)", () => StationSnapshot.BuildAsync(host).GetAwaiter().GetResult());
-        else Console.WriteLine("NOT TESTED StationSnapshot: unbounded retail ledger");
-        //  ⛔ شورا، الف۳: سنجهٔ برابری روی همین دادهٔ چندساله باید صفر ناجور بدهد
-        var parity = new List<PumpYaqobi.Services.Data.ParityMismatch>();
-        Mark("سنجهٔ برابری (همهٔ حساب‌ها، فقط خواندن)", () => parity = host.Parity.CheckAsync(fix: false).GetAwaiter().GetResult());
-        Console.WriteLine($"   ناجورِ عددهای مشتق: {parity.Count}");
-        foreach (var m in parity.Take(5)) Console.WriteLine($"     · حساب {m.AccountId} ردیف {m.RowId} {m.Field}: {m.Stored} ≠ {m.Truth}");
-        if (parity.Count > 0) ParityBad = parity.Count;
-        Mark("قرض‌های کهنه (همهٔ ردیف‌ها)", () =>
-            host.Tools.AgingAsync(PumpYaqobi.Application.Services.AgingFilter.All).GetAwaiter().GetResult());
+        if (dense)
+            Console.WriteLine("NOT TESTED: separate whole-book checks are outside the dense navigation probe.");
+        else RunBookChecks();
+
+        void RunBookChecks()
+        {
+            Mark("خواندنِ فهرستِ قرض‌داران (بی صفحه)", () => host.Debtors.ListAsync(false).GetAwaiter().GetResult());
+            Mark("جمع‌های همهٔ حساب‌ها (بی صفحه)", () => host.Debtors.CardAccountsAsync(false).GetAwaiter().GetResult());
+            if (Sales < 1000000)
+                Mark("عکسِ زندهٔ ایستگاه (StationSnapshot)", () => StationSnapshot.BuildAsync(host).GetAwaiter().GetResult());
+            else Console.WriteLine("NOT TESTED StationSnapshot: unbounded retail ledger");
+            //  ⛔ شورا، الف۳: سنجهٔ برابری روی همین دادهٔ چندساله باید صفر ناجور بدهد
+            var parity = new List<PumpYaqobi.Services.Data.ParityMismatch>();
+            Mark("سنجهٔ برابری (همهٔ حساب‌ها، فقط خواندن)", () => parity = host.Parity.CheckAsync(fix: false).GetAwaiter().GetResult());
+            Console.WriteLine($"   ناجورِ عددهای مشتق: {parity.Count}");
+            foreach (var m in parity.Take(5)) Console.WriteLine($"     · حساب {m.AccountId} ردیف {m.RowId} {m.Field}: {m.Stored} ≠ {m.Truth}");
+            if (parity.Count > 0) ParityBad = parity.Count;
+            Mark("قرض‌های کهنه (همهٔ ردیف‌ها)", () =>
+                host.Tools.AgingAsync(PumpYaqobi.Application.Services.AgingFilter.All).GetAwaiter().GetResult());
+
+        }
 
         AppBuilder.Configure<PumpYaqobi.App.App>()
             .UseSkia()

@@ -26,7 +26,15 @@ public sealed partial class StaffViewModel : ObservableObject
         ShortageText = Shamsi.Money(m.Shortage);
     }
 
-    public StaffMember Entity { get; }
+    public StaffMember Entity { get; private set; }
+    internal bool TryRefresh(StaffMember person, StaffMonth summary, bool pending)
+    {
+        if (Entity.Id != person.Id || Entity.Name != person.Name || Entity.Salary != person.Salary ||
+            Paid != summary.Paid || ShortageText != Shamsi.Money(summary.Shortage)) return false;
+        Entity = person;
+        SetHours(pending ? 0 : summary.Days, pending ? 0 : summary.Hours, pending);
+        return true;
+    }
     public string Name { get; }
     public string SalaryText { get; }
     public int Days { get; private set; }
@@ -34,9 +42,12 @@ public sealed partial class StaffViewModel : ObservableObject
     public string HoursText { get; private set; } = "";
     internal void SetHours(int days, decimal hours, bool pending = false)
     {
+        var daysText = pending ? "…" : days.ToString();
+        var hoursText = pending ? "…" : Shamsi.Money(Math.Round(hours, 2));
+        if (DaysText == daysText && HoursText == hoursText && Days == days) return;
         Days = days;
-        DaysText = pending ? "…" : days.ToString();
-        HoursText = pending ? "…" : Shamsi.Money(Math.Round(hours, 2));
+        DaysText = daysText;
+        HoursText = hoursText;
         OnPropertyChanged(nameof(Days));
         OnPropertyChanged(nameof(DaysText));
         OnPropertyChanged(nameof(HoursText));
@@ -156,7 +167,8 @@ public sealed partial class AttendanceSectionViewModel : SectionViewModel
     [ObservableProperty] private string _newName = "";
     [ObservableProperty] private string _newSalary = "";
 
-    partial void OnMonthChanged(string v) => _ = Services.CrashGuard.RunAsync("خواندنِ حاضری", LoadAsync);
+    public Task MonthLoad { get; private set; } = Task.CompletedTask;
+    partial void OnMonthChanged(string v) => MonthLoad = Services.CrashGuard.RunAsync("خواندنِ حاضری", LoadAsync);
 
     /// <summary>
     /// ⛔ پیش از هر کارِ دیتابیسیِ این صفحه: ذخیرهٔ تأخیریِ ردیفی که همین حالا
@@ -257,18 +269,22 @@ public sealed partial class AttendanceSectionViewModel : SectionViewModel
         _reading?.Cancel();
         _reading = null;
         _summary = null;
+        if (_ledger != ledger) Staff.Clear();
         _ledger = ledger;
         _loadedMonth = month;
         NextVisible = more;
         PreviousVisible = false;
-        Staff.Clear();
-        foreach (var s in staff)
+        while (Staff.Count > staff.Count) Staff.RemoveAt(Staff.Count - 1);
+        for (int i = 0; i < staff.Count; i++)
         {
+            var s = staff[i];
             var m = Calc.Month(s, rows, pays, Array.Empty<StaffShortage>(), Month);
             m = m with { Shortage = shortBy.TryGetValue(PostingService.NormFa(s.Name ?? ""), out var sh) ? sh : 0m };
+            if (i < Staff.Count && Staff[i].TryRefresh(s, m, more)) continue;
             var card = new StaffViewModel(s, m, this);
             if (more) card.SetHours(0, 0, pending: true);
-            Staff.Add(card);
+            if (i < Staff.Count) Staff[i] = card;
+            else Staff.Add(card);
         }
 
         _names = staff.ToDictionary(s => s.Id, s => s.Name ?? "");
