@@ -109,6 +109,18 @@ public class ProFeaturesTests : IDisposable
         // آخرین ۱۴ روز (۷ تا ۲۰): هر روز ۱۵۰۰ — روزهای کهنهٔ ۹۹۹۹۹ بیرون می‌مانند
         Assert.Equal(1500m, await svc.AvgDailySaleAsync(FuelType.Petrol));
         Assert.Equal(0m, await svc.AvgDailySaleAsync(FuelType.Diesel));
+        await using (var db = dbf.Create())
+        {
+            db.Reports.AddRange(
+                new ParchaReport { Fuel = FuelType.Petrol, DateKey = 14050720, NightShift = new ShiftData { Sale = 1.125m } },
+                new ParchaReport { Fuel = FuelType.Petrol, DateKey = 14050725, DeletedAt = DateTime.UtcNow,
+                    DayShift = new ShiftData { Sale = 555m } },
+                new ParchaReport { Fuel = FuelType.Diesel, DateKey = 14050726, DayShift = new ShiftData { Sale = 888m } });
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal(1501.125m, await svc.AvgDailySaleAsync(FuelType.Petrol, 1));
+        Assert.Equal(1500.5625m, await svc.AvgDailySaleAsync(FuelType.Petrol, 2));
+        Assert.Equal(0m, await svc.AvgDailySaleAsync(FuelType.Petrol, 0));
     }
 
     // ── ۴ و ۱) آبِ تهِ مخزن و روندِ کسر و اضافه ─────────────────────────────

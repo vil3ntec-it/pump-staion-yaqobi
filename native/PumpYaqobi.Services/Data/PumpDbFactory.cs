@@ -249,6 +249,7 @@ public sealed class PumpDbFactory
             db.Database.ExecuteSqlRaw("""
             CREATE INDEX IF NOT EXISTS IX_RetailRows_ActiveMonthDate ON RetailRows(MonthKey, DateKey) WHERE DeletedAt IS NULL;
             CREATE INDEX IF NOT EXISTS IX_RetailRows_ActiveYearDate ON RetailRows(substr(MonthKey,1,5), DateKey) WHERE DeletedAt IS NULL;
+            CREATE INDEX IF NOT EXISTS IX_Expenses_LiveAmount ON Expenses(Amount) WHERE DeletedAt IS NULL;
             CREATE INDEX IF NOT EXISTS IX_Expenses_ActiveMonthDate ON Expenses(MonthKey, DateKey) WHERE DeletedAt IS NULL;
             CREATE INDEX IF NOT EXISTS IX_ShiftDataSet_LivePump ON ShiftDataSet(PumpNum) WHERE DeletedAt IS NULL;
             CREATE INDEX IF NOT EXISTS IX_Reports_LiveFuel ON Reports(Fuel) WHERE DeletedAt IS NULL;

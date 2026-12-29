@@ -350,10 +350,32 @@ public sealed partial class StorageDataService
     {
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
-        var keys = await db.Reports.AsNoTracking().Where(r => r.Fuel == fuel && r.DateKey > 0)
-            .Select(r => r.DateKey).Distinct().OrderByDescending(k => k).Take(days).ToListAsync(ct);
-        if (keys.Count == 0) return 0m;
-        var lo = keys.Min();
+        // DISTINCT with ORDER BY can select a fuel-only index, sort all
+        // matching reports and only then apply LIMIT. Seek once per day,
+        // skipping all the other reports with the same date.
+        await db.Database.OpenConnectionAsync(ct);
+        var connection = (Microsoft.Data.Sqlite.SqliteConnection)db.Database.GetDbConnection();
+        using var snapshot = connection.BeginTransaction(deferred: true);
+        using var enlist = db.Database.UseTransaction(snapshot);
+        using var cmd = connection.CreateCommand();
+        cmd.Transaction = snapshot;
+        cmd.CommandText = """
+            SELECT DateKey FROM Reports INDEXED BY IX_Reports_Fuel_DateKey
+            WHERE Fuel=$fuel AND DeletedAt IS NULL AND DateKey>0 AND DateKey<$before
+            ORDER BY DateKey DESC LIMIT 1
+            """;
+        cmd.Parameters.AddWithValue("$fuel", (int)fuel);
+        var before = cmd.Parameters.AddWithValue("$before", (long)int.MaxValue + 1);
+        int lo = 0, count = 0;
+        while (days < 0 || count < days)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (cmd.ExecuteScalar() is not long day) break;
+            lo = checked((int)day);
+            before.Value = day;
+            count++;
+        }
+        if (count == 0) return 0m;
         var rows = db.Reports.AsNoTracking().Where(r => r.Fuel == fuel && r.DateKey >= lo)
             .Select(r => new { D = (decimal?)r.DayShift!.Sale, N = (decimal?)r.NightShift!.Sale });
         decimal sum = 0;
@@ -362,7 +384,7 @@ public sealed partial class StorageDataService
             ct.ThrowIfCancellationRequested();
             sum += (r.D ?? 0m) + (r.N ?? 0m);
         }
-        return sum <= 0m ? 0m : sum / keys.Count;
+        return sum <= 0m ? 0m : sum / count;
     }
 
     /// <summary>ماه‌هایی که پارچه دارند («1405/07») — فقط برای کشوی دورهٔ مفاد/ضرر.</summary>

@@ -72,6 +72,13 @@ public class MonthPurchaseTests
         cmd.CommandText = "UPDATE Expenses SET Amount='1234.00012345' WHERE DeletedAt IS NULL";
         Assert.Equal(1, cmd.ExecuteNonQuery());
         Assert.Equal(1234.00012345m, await ledger.SumAsync(e => e.Amount));
+        db.Expenses.AddRange(Enumerable.Range(1, 230).Select(i =>
+            new Expense { DateShamsi = "1405/01/02", Amount = i % 2 == 0 ? 1.000000001m : -.000000001m }));
+        await db.SaveChangesAsync();
+        Assert.Equal(1349.00012345m, await ledger.SumAsync(e => e.Amount));
+        db.Expenses.Add(new Expense { DateShamsi = "1405/01/02", Amount = -.000000000000000000000001m });
+        await db.SaveChangesAsync();
+        Assert.Equal(1349.00012345m - .000000000000000000000001m, await ledger.SumAsync(e => e.Amount));
     }
 
     [Fact]

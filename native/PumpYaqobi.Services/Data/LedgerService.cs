@@ -18,6 +18,33 @@ public sealed partial class LedgerService<T> where T : EntityBase, ILedgerRow, n
     private readonly TrashService _trash;
     private readonly string _kind;
     private readonly Func<T, string> _label;
+    private static decimal? TryAmountGroups(Microsoft.Data.Sqlite.SqliteCommand command, CancellationToken ct)
+    {
+        // Fall back to the original row-order decimal addition if grouping
+        // could change intermediate precision or the values are mostly unique.
+        // <=1e9 rows * <=1e9 per row * <=1e9 scale fits the 96-bit mantissa.
+        command.CommandText = """
+            SELECT Amount, COUNT(*) FROM Expenses
+            WHERE DeletedAt IS NULL GROUP BY Amount LIMIT 4097
+            """;
+        using var reader = command.ExecuteReader();
+        int groups = 0;
+        long rows = 0;
+        decimal total = 0;
+        while (reader.Read())
+        {
+            ct.ThrowIfCancellationRequested();
+            var amount = reader.GetDecimal(0);
+            var count = reader.GetInt64(1);
+            if (++groups > 4096 || count > 1_000_000_000 - rows ||
+                amount is < -1_000_000_000m or > 1_000_000_000m || amount.Scale > 9)
+                return null;
+            rows += count;
+            total += amount * count;
+        }
+        return total;
+    }
+
     private sealed record ExpenseTotal(ReadSnapshot Read, decimal Amount);
     private volatile ExpenseTotal? _expenses;
 
@@ -95,6 +122,13 @@ public sealed partial class LedgerService<T> where T : EntityBase, ILedgerRow, n
             if (previous != null && previous.Read.Matches(read)) return previous.Amount;
             using var command = connection.CreateCommand();
             command.Transaction = snapshot;
+            // Repeated amounts are common. Count identical TEXT values on
+            // the covering index, never cast financial amounts to SQLite REAL.
+            if (TryAmountGroups(command, ct) is decimal grouped)
+            {
+                _expenses = new ExpenseTotal(read, grouped);
+                return grouped;
+            }
             command.CommandText = "SELECT Amount FROM Expenses NOT INDEXED WHERE DeletedAt IS NULL";
             using var reader = command.ExecuteReader();
             decimal total = 0m;
