@@ -542,19 +542,20 @@ public sealed partial class CompanyPageViewModel : ObservableObject, IRowBatchHo
 public sealed class CompanyCardViewModel
 {
     public CompanyCardViewModel(TilCompany c, CompanyService calc, int index)
+        : this(c, calc.Summarize(c, c.Rows), c.Rows.Count, index) { }
+
+    internal CompanyCardViewModel(TilCompany c, CompanySummary s, int count, int index)
     {
         Entity = c;
         Name = c.Name is { Length: > 0 } ? c.Name : "—";
         Index = index;
-        var all = c.Rows;
-        var s = calc.Summarize(c, all);
         TotalAfnText = Shamsi.Money(Math.Round(s.TotalAfn, 0));
         // ‎sumUsd.toFixed(1)‎ در نسخهٔ وب — همیشه یک رقمِ اعشار، حتی وقتی صفر است
         UsdText = Shamsi.Money(Math.Round(s.TotalUsd, 1), 1) + " $";
         AlbaqiAfnText = Shamsi.Money(Math.Round(s.AlbaqiAfn, 0));
-        RowCount = all.Count;
+        RowCount = count;
         // ‎settled = albaqi <= 0 && rows.length > 0‎
-        IsSettled = s.AlbaqiAfn <= 0 && all.Count > 0;
+        IsSettled = s.AlbaqiAfn <= 0 && count > 0;
         // عددِ ساده، بی «الباقی:» و بی «AFN» — برچسب زیرش می‌آید (خواستهٔ صاحب ریپو با عکس)
         AlbaqiText = IsSettled ? "✅ تسویه" : AlbaqiAfnText;
     }
@@ -756,14 +757,22 @@ public sealed partial class CompanySectionViewModel : SectionViewModel, ICardGri
         await AfterUndoAsync();
     }
 
+    private long _directoryRead;
     public async Task RefreshAsync()
     {
+        var request = ++_directoryRead;
         var version = PumpYaqobi.Services.Data.DataVersion.Current;
         var ledger = _host.DbPath;
-        var list = await _host.Companies.ListAsync();
+        var service = _host.Companies;
+        var calc = _host.Company;
+        var cards = new System.IO.FileInfo(ledger).Length >= 256L * 1024 * 1024
+            ? await Task.Run(() => service.DirectoryBalances(calc, default)
+                .Select((x, i) => new CompanyCardViewModel(x.Company, x.Summary, x.Count, i + 1)).ToList())
+            : (await service.ListAsync()).Select((c, i) => new CompanyCardViewModel(c, calc, i + 1)).ToList();
+        if (request != _directoryRead || _host.DbPath != ledger) return;
         _cardsVersion = version;
         _cardsLedger = ledger;
-        _all = list.Select((c, i) => new CompanyCardViewModel(c, _host.Company, i + 1)).ToList();
+        _all = cards;
         ApplyFilter();
     }
 

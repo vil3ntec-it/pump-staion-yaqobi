@@ -448,9 +448,10 @@ public sealed partial class ProfitSectionViewModel : SectionViewModel
         _filling = false;
 
         //  💰 سودِ واقعی (۱۴۰۵/۰۷/۱۸): همان لیترها × قیمتِ خریدِ واقعیِ مخزن، منهای مصارف
-        var prices = await _host.StorageData.BuyPricesAsync();
+        var storage = _host.StorageData;
+        var prices = await Task.Run(() => storage.EffectiveBuyPrices());
+        if (period != _period || !ReferenceEquals(storage, _host.StorageData)) return;
         _prices = prices;
-        if (period != _period) return;
         _real = RealProfitService.Compute(lines, prices,
             _host.Settings.GetDecimal(PumpYaqobi.Services.Data.SettingsService.BuyPerLiterPetrol),
             _host.Settings.GetDecimal(PumpYaqobi.Services.Data.SettingsService.BuyPerLiterDiesel),

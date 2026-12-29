@@ -33,6 +33,78 @@ public class CompanyArchiveTests : IDisposable
     }
 
     [Fact]
+    public async Task Purchase_window_matches_all_totals_print_and_order_through_date_ties_and_deletions()
+    {
+        var (_, service, factory) = Host();
+        using var db = factory.Create();
+        const FuelType fuel = FuelType.Petrol;
+        for (int i = 0; i < 601; i++)
+            db.FuelPurchases.Add(new FuelPurchase
+            {
+                Fuel = i % 7 == 0 ? FuelType.Diesel : fuel,
+                DateShamsi = i % 4 == 0 ? "1404/10/12" : "1405/01/03",
+                Liters = .125m * i, TotalAfn = 123.456m * i, TotalUsd = i / 100m
+            });
+        await db.SaveChangesAsync();
+        db.FuelPurchases.Remove(db.FuelPurchases.OrderBy(p => p.Id).First(p => p.Fuel == fuel));
+        await db.SaveChangesAsync();
+        var full = await service.PurchasesAsync(fuel);
+        var book = service.ReadPurchaseBook(fuel);
+        var head = book.Head;
+        var tail = book.Tail;
+        Assert.Equal(StorageDataService.PurchaseWindow, head.Count);
+        Assert.Equal(full.Count, head.Count + tail.Count);
+        var calc = new StorageService();
+        var expected = calc.Tank(full, 13.875m, 50m);
+        Assert.Equal(expected, calc.Tank(tail.WithHead(head), 13.875m, 50m));
+        while (tail.Count != 0)
+        {
+            var page = service.OlderPurchases(fuel, head[^1].DateKey, head[^1].Id, 12);
+            Assert.NotEmpty(page);
+            foreach (var p in page) { tail = tail.Remove(p); head.Add(p); }
+            Assert.Equal(expected, calc.Tank(tail.WithHead(head), 13.875m, 50m));
+        }
+        Assert.Equal(default(PurchaseTail), tail);
+        Assert.Equal(full.Select(p => p.Id), head.Select(p => p.Id));
+        var report = service.ReportPurchases(fuel, full.Count, DataVersion.Purchases);
+        Assert.Equal(full.Select(p => p.Id), report.Select(p => p.Id));
+        db.FuelPurchases.Add(new FuelPurchase { Fuel = fuel, Liters = 1m });
+        await db.SaveChangesAsync();
+        Assert.Throws<InvalidOperationException>(() => report.ToList());
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        Assert.Throws<OperationCanceledException>(() => service.ReadPurchaseBook(fuel, cancelled.Token));
+    }
+
+    [Fact]
+    public async Task Ordered_price_uses_both_shifts_and_adjustments_for_only_the_selected_fuel()
+    {
+        var (_, svc, factory) = Host();
+        using var db = factory.Create();
+        const FuelType petrol = FuelType.Petrol;
+        db.FuelPurchases.AddRange(
+            new FuelPurchase { Fuel = petrol, DateKey = 14050202, Liters = 1m, PerLiter = 55m },
+            new FuelPurchase { Fuel = petrol, DateKey = 14050101, Liters = 10.125m, PerLiter = 42.625m },
+            new FuelPurchase { Fuel = petrol, DateKey = 14050101, Liters = 10m, PerLiter = 44.75m },
+            new FuelPurchase { Fuel = FuelType.Diesel, DateKey = 14050101, Liters = 50m, PerLiter = 79m });
+        db.Reports.Add(new ParchaReport { Fuel = petrol, DayShift = new ShiftData { Sale = 7.250m },
+            NightShift = new ShiftData { Sale = 3m } });
+        var dip = new TankDip { Fuel = petrol, BookAdjust = .125m };
+        db.TankDips.Add(dip);
+        await db.SaveChangesAsync();
+        var prices = svc.EffectiveBuyPrices();
+        var all = await svc.BuyPricesAsync();
+        foreach (var day in new[] { -1, 0, 14040101, 14050101, 14050102, 14050202, 14051230 })
+        foreach (var fuel in new[] { petrol, FuelType.Diesel })
+            Assert.Equal(RealProfitService.PriceAt(all, fuel, day), RealProfitService.PriceAt(prices, fuel, day));
+        Assert.Equal(44.75m, await svc.RefreshBuyPerLiterAsync(petrol));
+        Assert.Equal(79m, await svc.RefreshBuyPerLiterAsync(FuelType.Diesel));
+        dip.BookAdjust += .001m;
+        await db.SaveChangesAsync();
+        Assert.Equal(42.625m, await svc.RefreshBuyPerLiterAsync(petrol));
+    }
+
+    [Fact]
     public async Task Streaming_dashboard_matches_shifts_cash_expenses_inventory_and_company_totals()
     {
         var (co, service, factory) = Host();
@@ -87,7 +159,13 @@ public class CompanyArchiveTests : IDisposable
         Assert.Equal(calc.ExpQuick(input.Expenses), calc.ExpQuick(actual.Charts.Expenses));
         Assert.Equal(DashboardService.SafeBalance(input.SafeEntries), DashboardService.SafeBalance(actual.Charts.SafeEntries));
         var companyCalc = new CompanyService();
-        var expected = (await co.ListAsync()).Select(c => companyCalc.Summarize(c, c.Rows).AlbaqiAfn).ToArray();
+        await co.AddAsync("خالی");
+        var originalCards = await co.ListAsync();
+        var cards = co.DirectoryBalances(companyCalc, default).ToList();
+        Assert.Equal(originalCards.Select(c => (c.Id, c.Name, c.Rows.Count, companyCalc.Summarize(c, c.Rows))),
+            cards.Select(c => (c.Company.Id, c.Company.Name, c.Count, c.Summary)));
+        Assert.All(cards, c => Assert.Empty(c.Company.Rows));
+        var expected = originalCards.Select(c => companyCalc.Summarize(c, c.Rows).AlbaqiAfn).ToArray();
         Assert.Equal((expected.Count(v => v > 0), expected.Sum()), co.DashboardBalances(companyCalc, default));
         using var cancel = new CancellationTokenSource();
         cancel.Cancel();

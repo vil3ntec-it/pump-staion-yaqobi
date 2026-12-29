@@ -231,9 +231,13 @@ public sealed partial class StorageSectionViewModel : SectionViewModel
     public ObservableCollection<PurchaseRowViewModel> PurchaseCards { get; } = new();
 
     private int _purchaseLimit = PurchasePage;
+    private PumpYaqobi.Services.Data.PurchaseTail _tail;
+    private CancellationTokenSource? _purchaseRead;
+    private (int Date, long Id) _purchaseAnchor;
+    private long _bookRevision;
 
     /// <summary>چند خرید پشتِ دکمهٔ «قدیمی‌تر» مانده.</summary>
-    public int HiddenPurchaseCount => Math.Max(0, Purchases.Count - PurchaseCards.Count);
+    public int HiddenPurchaseCount => Math.Max(0, Purchases.Count + _tail.Count - PurchaseCards.Count);
     public bool HasHiddenPurchases => HiddenPurchaseCount > 0;
     public string MorePurchasesText =>
         "⬇️ " + Shamsi.Money(Math.Min(PurchasePage, HiddenPurchaseCount)) + " خریدِ قدیمی‌تر (" +
@@ -262,6 +266,30 @@ public sealed partial class StorageSectionViewModel : SectionViewModel
     [RelayCommand]
     private void ShowMorePurchases()
     {
+        if (_tail.Count != 0 && _purchaseLimit + PurchasePage > Purchases.Count)
+        {
+            if (_bookRevision != PumpYaqobi.Services.Data.DataVersion.Purchases)
+            {
+                _ = CrashGuard.RunAsync("خواندن دوبارهٔ خریدها", LoadAsync);
+                return;
+            }
+            var rows = _host.StorageData.OlderPurchases(Fuel, _purchaseAnchor.Date, _purchaseAnchor.Id,
+                Math.Min(_tail.Count, PurchasePage));
+            if (rows.Count != Math.Min(_tail.Count, PurchasePage) ||
+                _bookRevision != PumpYaqobi.Services.Data.DataVersion.Purchases)
+            {
+                _ = CrashGuard.RunAsync("خواندن دوبارهٔ خریدها", LoadAsync);
+                return;
+            }
+            foreach (var p in rows)
+            {
+                var card = Track(new PurchaseRowViewModel(p, this));
+                card.Index = _tail.Count;
+                _tail = _tail.Remove(p);
+                _purchaseAnchor = (p.DateKey, p.Id);
+                Purchases.Add(card);
+            }
+        }
         _purchaseLimit += PurchasePage;
         SyncPurchaseCards();
     }
@@ -688,7 +716,9 @@ public sealed partial class StorageSectionViewModel : SectionViewModel
     [RelayCommand]
     private Task PdfAsync()
     {
-        var buys = Purchases.Select(p => p.Entity).ToList();
+        IReadOnlyCollection<FuelPurchase> buys = _tail.Count == 0
+            ? Purchases.Select(p => p.Entity).ToList()
+            : _host.StorageData.ReportPurchases(Fuel, Purchases.Count + _tail.Count, _bookRevision);
         var input = new StorageReportInput(Fuel, buys, _tank, DocDates.Line());
         return Documents.ShowAsync(() => new StorageReport(input, Calc), "مخزن " + FuelLabel);
     }
@@ -696,11 +726,28 @@ public sealed partial class StorageSectionViewModel : SectionViewModel
     protected override async Task LoadAsync()
     {
         _soldCache = null;   // تیلِ دیگر ⇒ فروشِ دیگر؛ تا حسابِ کاملِ بعدی از دیتابیس
-        var buys = await _host.StorageData.PurchasesAsync(Fuel);
+        _purchaseRead?.Cancel();
+        using var read = _purchaseRead = new CancellationTokenSource();
+        var (service, fuel, ledger) = (_host.StorageData, Fuel, _host.DbPath);
+        var revision = PumpYaqobi.Services.Data.DataVersion.Purchases;
+        PumpYaqobi.Services.Data.PurchaseBook book;
+        try
+        {
+            book = new System.IO.FileInfo(ledger).Length >= 32L * 1024 * 1024
+                ? await Task.Run(() => service.ReadPurchaseBook(fuel, read.Token), read.Token)
+                : service.ReadPurchaseBook(fuel, read.Token);
+        }
+        catch (OperationCanceledException) when (read.IsCancellationRequested) { return; }
+        finally { if (_purchaseRead == read) _purchaseRead = null; }
+        if (read.IsCancellationRequested || ledger != _host.DbPath || fuel != Fuel) return;
+        var buys = book.Head;
+        _bookRevision = revision;
+        _tail = book.Tail;
+        _purchaseAnchor = buys.Count == 0 ? default : (buys[^1].DateKey, buys[^1].Id);
         Purchases.Clear();
         foreach (var p in buys) Purchases.Add(Track(new PurchaseRowViewModel(p, this)));
 
-        for (var i = 0; i < Purchases.Count; i++) Purchases[i].Index = Purchases.Count - i;
+        for (var i = 0; i < Purchases.Count; i++) Purchases[i].Index = Purchases.Count + _tail.Count - i;
         //  تیلِ دیگر یا خواندنِ دوباره ⇒ پنجره از سر: تازه‌ترین‌ها
         _purchaseLimit = PurchasePage;
         SyncPurchaseCards();
@@ -785,8 +832,9 @@ public sealed partial class StorageSectionViewModel : SectionViewModel
         var threshold = _host.Settings.GetDecimal(
             PumpYaqobi.Services.Data.SettingsService.LowStockThreshold, 1000m);
         // میله‌زنی‌ها هم به موجودی می‌رسند: «برابر کردنِ دفتر با عددِ واقعی»
-        var t = Calc.Tank(Purchases.Select(p => p.Entity), sold, threshold,
-                          Dips.Select(d => d.Entity));
+        var t = _tail.Count == 0
+            ? Calc.Tank(Purchases.Select(p => p.Entity), sold, threshold, Dips.Select(d => d.Entity))
+            : Calc.Tank(_tail.WithHead(Purchases.Select(p => p.Entity)), sold, threshold, Dips.Select(d => d.Entity));
 
         Current = Shamsi.Money(Math.Round(t.Display, 0, MidpointRounding.AwayFromZero));
         TotalIn = Shamsi.Money(Math.Round(t.In, 0, MidpointRounding.AwayFromZero));

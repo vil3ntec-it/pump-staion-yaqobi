@@ -505,9 +505,10 @@ public sealed partial class StorageDataService
     public async Task<decimal?> RefreshBuyPerLiterAsync(FuelType fuel, CancellationToken ct = default)
     {
         await using var db = _dbf.Create();
-        var purchases = await db.FuelPurchases.AsNoTracking().Where(p => p.Fuel == fuel)
-                                .Select(p => new { p.Id, p.DateKey, p.Liters, p.PerLiter }).ToListAsync(ct);
-        if (purchases.Count == 0) return null;
+        var purchases = db.FuelPurchases.AsNoTracking().Where(p => p.Fuel == fuel);
+        if (!await purchases.AnyAsync(ct)) return null;
+        var lots = purchases.OrderBy(p => p.DateKey).ThenBy(p => p.Id)
+            .Select(p => new DrawIn(p.DateKey, p.Id, p.Liters, p.PerLiter));
         var sales = db.Reports.AsNoTracking().Where(r => r.Fuel == fuel)
             .Select(r => new { Day = (decimal?)r.DayShift!.Sale, Night = (decimal?)r.NightShift!.Sale });
         var adjust = db.TankDips.AsNoTracking().Where(d => d.Fuel == fuel && d.BookAdjust != 0m)
@@ -518,7 +519,15 @@ public sealed partial class StorageDataService
         await foreach (var change in adjust.AsAsyncEnumerable().WithCancellation(ct))
             adjustment += change;
         var consumed = sold - adjustment;
-        var ins = purchases.Select(p => new DrawIn(p.DateKey, p.Id, p.Liters, p.PerLiter)).ToList();
+        IEnumerable<DrawIn> OrderedLots()
+        {
+            foreach (var lot in lots)
+            {
+                ct.ThrowIfCancellationRequested();
+                yield return lot;
+            }
+        }
+        IEnumerable<DrawIn> ins = OrderedLots();
 
         var tanks = await db.FuelTanks.AsNoTracking().Where(t => t.Fuel == fuel)
                             .Select(t => new { t.Id, t.Num }).ToListAsync(ct);
@@ -533,18 +542,19 @@ public sealed partial class StorageDataService
                     .Select(f => new { f.PurchaseId, f.TankId, f.Liters }).ToListAsync(ct);
                 var byPurchase = fills.ToLookup(f => f.PurchaseId);
                 var mine = new List<DrawIn>();
-                foreach (var p in purchases)
+                foreach (var p in OrderedLots())
                 {
-                    var fs = byPurchase[p.Id];
+                    var fs = byPurchase[p.PurchaseId];
                     var l = fs.Where(f => f.TankId == act.Id).Sum(f => f.Liters);
                     if (act.Id == first) l += p.Liters - fs.Sum(f => f.Liters);
-                    if (l > 0m) mine.Add(new DrawIn(p.DateKey, p.Id, l, p.PerLiter));
+                    if (l > 0m) mine.Add(new DrawIn(p.DateKey, p.PurchaseId, l, p.PerLiter));
                 }
                 if (mine.Count > 0) { ins = mine; consumed = mine.Sum(i => i.Liters) - act.Current; }
             }
         }
 
-        var price = DrawPriceService.Current(ins, consumed);
+        var price = DrawPriceService.FromOldest(ins, consumed);
+        ct.ThrowIfCancellationRequested();
         if (price is not { } v) return null;
         var key = fuel == FuelType.Diesel ? SettingsService.BuyPerLiterDiesel : SettingsService.BuyPerLiterPetrol;
         if (_settings.GetDecimal(key) != v) _settings.Set(key, v);
