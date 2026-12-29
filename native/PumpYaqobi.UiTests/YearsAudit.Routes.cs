@@ -31,6 +31,32 @@ internal static partial class YearsAudit
         var last = section.Rows.First().Entity.Id;
         if (!section.IsPaged || first == last) throw new InvalidOperationException("Need two receipt pages");
 
+        return PagePressure(toFirst =>
+        {
+            var command = toFirst ? section.FirstPageCommand : section.LastPageCommand;
+            command.ExecuteAsync(null).GetAwaiter().GetResult();
+            return section.Rows.Count == 256 && section.Rows[0].Entity.Id == (toFirst ? first : last);
+        });
+    }
+
+    private static int DipPressure(AppHost host)
+    {
+        var section = new StorageSectionViewModel(host);
+        section.EnsureLoadedAsync().GetAwaiter().GetResult();
+        var first = section.Dips.First().Entity.Id;
+        section.OlderDipsCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+        var second = section.Dips.First().Entity.Id;
+        if (!section.NewerDipsVisible || first == second) throw new InvalidOperationException("Need two dip pages");
+        return PagePressure(toFirst =>
+        {
+            var command = toFirst ? section.NewerDipsCommand : section.OlderDipsCommand;
+            command.ExecuteAsync(null).GetAwaiter().GetResult();
+            return section.Dips.Count > 0 && section.Dips[0].Entity.Id == (toFirst ? first : second);
+        });
+    }
+
+    private static int PagePressure(Func<bool, bool> navigate)
+    {
         const int workers = 4;
         ThreadPool.GetMaxThreads(out var max, out var maxIo);
         ThreadPool.GetMinThreads(out var min, out var minIo);
@@ -59,11 +85,9 @@ internal static partial class YearsAudit
                     try
                     {
                         var toFirst = pass % 2 == 1;
-                        var command = toFirst ? section.FirstPageCommand : section.LastPageCommand;
                         var watch = Stopwatch.StartNew();
-                        command.ExecuteAsync(null).GetAwaiter().GetResult();
+                        var ok = navigate(toFirst);
                         var ms = watch.Elapsed.TotalMilliseconds;
-                        var ok = section.Rows.Count == 256 && section.Rows[0].Entity.Id == (toFirst ? first : last);
                         Console.WriteLine(FormattableString.Invariant($"PRESSURE pass={pass} workers={workers} ms={ms:F2} verified={ok}"));
                         if (!ok || ms > 300) failures++;
                     }
@@ -202,6 +226,8 @@ internal static partial class YearsAudit
 
     private static int QueryAudit(AppHost host)
     {
+        if (Environment.GetEnvironmentVariable("PUMP_DIP_PRESSURE") == "1")
+            return DipPressure(host);
         if (Environment.GetEnvironmentVariable("PUMP_RECEIPT_PRESSURE") == "1")
             return ReceiptPressure(host);
         var failures = 0;
@@ -364,6 +390,29 @@ internal static partial class YearsAudit
                             () => !storage.NewerDipsVisible && storage.Dips[0].Entity.Id == head && current == storage.Current,
                             () => storage.Dips.Count);
                         Console.WriteLine($"DIP head={head} older={tail} back={storage.Dips[0].Entity.Id} book={storage.Current} totalCells={storage.DipTotalCells.Count}");
+                        // The newest pages can contain only the five-year seed.
+                        // Check a full page of injected rows, then retrace every anchor.
+                        var anchors = new Stack<long[]>();
+                        bool DensePage() => storage.Dips.Count > 0 &&
+                            storage.Dips.All(r => r.Entity.SyncUid?.StartsWith("q-", StringComparison.Ordinal) == true);
+                        while (!DensePage() && anchors.Count < 24 && storage.OlderDipsVisible)
+                        {
+                            var old = storage.Dips.Select(r => r.Entity.Id).ToArray();
+                            anchors.Push(old);
+                            if (!Visit("storage/dip/seek-" + anchors.Count, () => storage.OlderDipsCommand.ExecuteAsync(null),
+                                () => storage.Dips.Count > 0 && !storage.Dips.Any(r => old.Contains(r.Entity.Id)) &&
+                                    current == storage.Current, () => storage.Dips.Count)) break;
+                        }
+                        Console.WriteLine($"DIP-DENSE depth={anchors.Count} verified={DensePage()} id={storage.Dips.FirstOrDefault()?.Entity.Id}");
+                        if (!DensePage()) failures++;
+                        while (anchors.Count != 0 && storage.NewerDipsVisible)
+                        {
+                            var old = anchors.Pop();
+                            if (!Visit("storage/dip/return-" + anchors.Count, () => storage.NewerDipsCommand.ExecuteAsync(null),
+                                () => old.SequenceEqual(storage.Dips.Select(r => r.Entity.Id)) && current == storage.Current,
+                                () => storage.Dips.Count)) break;
+                        }
+                        if (anchors.Count != 0 || storage.Dips.FirstOrDefault()?.Entity.Id != head) failures++;
                     }
                     storage.CloseDipCommand.Execute(null);
                     Settle(win);

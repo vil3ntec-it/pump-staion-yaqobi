@@ -391,7 +391,9 @@ public sealed partial class StorageSectionViewModel : SectionViewModel
         if (revision != _dipRevision || fuel != Fuel || ledger != _host.DbPath || Dips.Count == 0) return;
         var anchor = (newer ? Dips[0] : Dips[^1]).Entity;
         var key = (anchor.DateKey, anchor.Id);
-        var page = await Task.Run(() => data.ReadDipPage(fuel, key, newer));
+        // Do not queue a bounded interactive seek behind a full ledger scan.
+        var page = await Task.Factory.StartNew(() => data.ReadDipPage(fuel, key, newer),
+            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         if (revision != _dipRevision || fuel != Fuel || ledger != _host.DbPath || Dips.Any(d => d.IsDirty)) return;
         if (page.Rows.Count == 0) return;
         SetDips(page.Rows, newer || page.More, !newer || page.More);

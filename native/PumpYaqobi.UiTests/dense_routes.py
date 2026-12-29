@@ -121,6 +121,8 @@ def run(options, root):
                PUMP_ROUTE_PASSES="2", PUMP_SCALE_ROWS="100000", PUMP_ROUTE_SCROLL="1",
                PUMP_START_DELAY="1", PUMP_ANIM="1", DOTNET_GCHeapHardLimit="32000000",
                PUMP_DENSE_TABLE=options.table, PUMP_ROUTE_AUDIT=options.routes)
+    if options.worker_pressure:
+        env.update(PUMP_QUERY_AUDIT="1", PUMP_DIP_PRESSURE="1")
     command = [str(options.exe.resolve()), "years"]
     with subprocess.Popen(command, env=env, cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
@@ -145,7 +147,7 @@ def run(options, root):
                     ready = True
                     proc.stdin.write("READY\n")
                     proc.stdin.flush()
-                if line.startswith("ROUTE "):
+                if line.startswith("ROUTE ") or (options.worker_pressure and line.startswith("PRESSURE ")):
                     routes += 1
             result = proc.wait()
             print("PROCESS", result, "observations", routes)
@@ -165,7 +167,10 @@ def main():
     p.add_argument("routes", help="Comma-separated PUMP_ROUTE_AUDIT paths")
     p.add_argument("--empty", action="store_true", help="Empty ParchaReceipts")
     p.add_argument("--timeout", type=int, default=7200, help="Seconds including generation")
+    p.add_argument("--worker-pressure", action="store_true", help="Exercise the dip pager with a saturated thread pool, without UI layout")
     args = p.parse_args()
+    if args.worker_pressure and args.table != "TankDips":
+        p.error("--worker-pressure requires TankDips")
     if args.empty and args.table != "ParchaReceipts":
         p.error("--empty only supports ParchaReceipts")
     if not args.exe.is_file() or args.exe.stem != "PumpYaqobi.UiTests":

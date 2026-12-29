@@ -21,3 +21,11 @@ The route harness uses real Avalonia controls in headless Skia. It measures from
 The generator repeats template values with independent row IDs and synchronization IDs. A dense table can have many rows on one day and relatively few distinct account owners. Reports add a corresponding synthetic day shift. An empty receipt uses empty text and zero amounts. These cases do not demonstrate hundreds of millions of distinct customers or independent tables. A selected route might not read the entire table. In particular the staff shortage display uses daily sheets and settlements, not the legacy StaffShortages table. A pressure run skips the ordinary whole-book pre-navigation probes and announces this in the output. Run the unmodified default years mode separately for those checks.
 
 The recorded Windows lab runs used separate ReadyToRun builds, an independently seeded template, and a shorter inactivity watchdog. This driver is for repeating the workload on a new checkout. Do not pool observations across machines, build configurations, data shapes or background loads.
+
+## Controlled worker saturation
+
+Run the following in a dedicated test process. It uses four occupied pool workers with a 1,500 ms release timer. It measures six alternating, verified tank measurement page commands without painting. The separate UI navigation mode walks into the generated measurements, checks for overlap and retraces the anchor IDs. Do not interpret worker saturation timings as screen timings.
+
+```powershell
+python -B "$ui/dense_routes.py" $exe TankDips 10000 storage --worker-pressure
+```

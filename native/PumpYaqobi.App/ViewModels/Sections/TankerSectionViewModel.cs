@@ -206,7 +206,8 @@ public sealed partial class TankerSectionViewModel : SectionViewModel
         _moving = true;
         try
         {
-            var page = await Task.Run(() => tools.UnloadPageAsync(new LedgerCursor(key.DateKey, key.Id), reverse));
+            var page = await Task.Factory.StartNew(() => tools.UnloadPageAsync(new LedgerCursor(key.DateKey, key.Id), reverse),
+                CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
             if (request != _request || ledger != _host.DbPath) return;
             if (page.Rows.Count == 0) { await RefreshAsync(); return; }
             Bind(page, reverse ? Math.Max(0, _offset - page.Rows.Count) : _offset + Rows.Count);
@@ -240,7 +241,8 @@ public sealed partial class TankerSectionViewModel : SectionViewModel
         var ledger = _host.DbPath;
         var tools = _host.Tools;
         bool Current() => request == _request && ledger == _host.DbPath;
-        var page = await Task.Run(() => tools.UnloadPageAsync());
+        var page = await Task.Factory.StartNew(() => tools.UnloadPageAsync(),
+            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
         if (!Current()) return;
         Bind(page, 0);
         ApplySummary(null);

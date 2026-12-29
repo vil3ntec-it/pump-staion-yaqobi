@@ -74,7 +74,8 @@ public sealed partial class RateHistorySectionViewModel : SectionViewModel
         var request = ++_request;
         var tools = _host.Tools;
         var ledger = _host.DbPath;
-        var (page, more) = await Task.Run(() => tools.RatePageAsync(anchor, newer));
+        var (page, more) = await Task.Factory.StartNew(() => tools.RatePageAsync(anchor, newer),
+            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
         if (request != _request || ledger != _host.DbPath) return;
         if (anchor != null && page.Count == 0) { await RefreshAsync(); return; }
         int offset = anchor == null ? 0 : newer
