@@ -34,16 +34,26 @@ public sealed class CompanyDataService
     }
 
     public IEnumerable<(TilCompany Company, CompanySummary Summary, int Count)> DirectoryBalances(
-        CompanyService calculator, CancellationToken ct)
+        CompanyService calculator, CancellationToken ct, Action<IReadOnlyList<TilCompany>>? onLargeDirectory = null)
     {
         _perm.Require(Permission.ViewData);
+        ct.ThrowIfCancellationRequested();
         using var db = _dbf.Create();
         db.Database.OpenConnection();
         var connection = (Microsoft.Data.Sqlite.SqliteConnection)db.Database.GetDbConnection();
         using var snapshot = connection.BeginTransaction(deferred: true);
         using var enlist = db.Database.UseTransaction(snapshot);
         int count = 0;
-        foreach (var company in db.TilCompanies.AsNoTracking().OrderBy(c => c.Name))
+        IEnumerable<TilCompany> companies = db.TilCompanies.AsNoTracking().OrderBy(c => c.Name);
+        // Headers and balances must see the same ledger, even during a sync.
+        // Probe only the first 20,001 visible rows, never COUNT the whole book.
+        if (onLargeDirectory != null && db.CompanyRows.OrderBy(r => r.Id).Select(r => r.Id).Skip(20_000).Any())
+        {
+            var headers = companies.ToList();
+            onLargeDirectory(headers);
+            companies = headers;
+        }
+        foreach (var company in companies)
         {
             ct.ThrowIfCancellationRequested();
             var summary = calculator.SummarizeReplayable(company, Read(company.Id));

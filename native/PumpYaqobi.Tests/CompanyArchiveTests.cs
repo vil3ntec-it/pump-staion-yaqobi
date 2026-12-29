@@ -33,6 +33,41 @@ public class CompanyArchiveTests : IDisposable
     }
 
     [Fact]
+    public async Task Large_company_directory_signals_headers_before_exact_balances_and_can_cancel()
+    {
+        var (co, _, factory) = Host();
+        var calc = new CompanyService();
+        var a = await co.AddAsync("B");
+        var b = await co.AddAsync("A");
+        Assert.Equal(2, co.DirectoryBalances(calc, default, _ => Assert.Fail("Small directory")).Count());
+        using var db = factory.Create();
+        var rows = Enumerable.Range(1, 20_001).Select(i =>
+        {
+            var r = Row(i % 2 == 0 ? a.Id : b.Id, FuelType.Petrol, "1405/1/1", .125m, i / 10m, i % 3 == 0 ? 69m : 0m, i);
+            r.Poul = .123m;
+            r.PoulCurrency = i % 5 == 0 ? Currency.Usd : Currency.Afn;
+            return r;
+        }).ToList();
+        db.CompanyRows.AddRange(rows);
+        await db.SaveChangesAsync();
+        using var cancel = new CancellationTokenSource();
+        Assert.Throws<OperationCanceledException>(() =>
+            co.DirectoryBalances(calc, cancel.Token, _ => cancel.Cancel()).First());
+        IReadOnlyList<TilCompany>? headers = null;
+        var cards = co.DirectoryBalances(calc, default, list => headers = list).ToList();
+        Assert.NotNull(headers);
+        Assert.Equal(new[] { b.Id, a.Id }, headers.Select(c => c.Id));
+        Assert.Equal(headers, cards.Select(c => c.Company));
+        foreach (var card in cards)
+        {
+            var expected = rows.Where(r => r.CompanyId == card.Company.Id).OrderBy(r => r.Id).ToList();
+            Assert.Empty(card.Company.Rows);
+            Assert.Equal(expected.Count, card.Count);
+            Assert.Equal(calc.Summarize(card.Company, expected), card.Summary);
+        }
+    }
+
+    [Fact]
     public async Task Purchase_window_matches_all_totals_print_and_order_through_date_ties_and_deletions()
     {
         var (_, service, factory) = Host();
