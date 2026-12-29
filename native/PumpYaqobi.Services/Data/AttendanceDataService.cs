@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using PumpYaqobi.Application.Localization;
 using PumpYaqobi.Application.Security;
+using PumpYaqobi.Application.Services;
 using PumpYaqobi.Domain.Entities;
 
 namespace PumpYaqobi.Services.Data;
@@ -41,12 +42,74 @@ public sealed class AttendanceDataService
     {
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
-        var keys = await db.Attendance.AsNoTracking().Where(r => r.DateKey > 0)
-                           .Select(r => r.DateKey).Distinct().ToListAsync(ct);
-        var months = keys.Select(k => $"{k / 10000:0000}/{k / 100 % 100:00}").ToHashSet(StringComparer.Ordinal);
+        // Seek once per occupied month, skipping duplicate days via the date index.
+        var months = new HashSet<string>(StringComparer.Ordinal);
+        int floor = 0;
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            var key = await db.Attendance.AsNoTracking().Where(r => r.DateKey > floor)
+                .OrderBy(r => r.DateKey).Select(r => r.DateKey).FirstOrDefaultAsync(ct);
+            if (key <= 0) break;
+            months.Add($"{key / 10000:0000}/{key / 100 % 100:00}");
+            if (key / 100 == int.MaxValue / 100) break;
+            floor = key / 100 * 100 + 99;
+        }
         foreach (var m in await db.SalaryPayments.AsNoTracking().Select(p => p.MonthKey).ToListAsync(ct))
             if (!string.IsNullOrWhiteSpace(m)) months.Add(m!);
         return months.ToList();
+    }
+
+    public const int PageSize = 128;
+
+    public (List<AttendanceRow> Rows, bool More) ReadPage(string month,
+        (int Date, long Id)? anchor = null, bool previous = false)
+    {
+        _perm.Require(Permission.ViewData);
+        using var db = _dbf.Create();
+        var from = Shamsi.Key(month + "/01");
+        IQueryable<AttendanceRow> source = db.Attendance;
+        if (anchor is { } key)
+            source = previous
+                ? db.Attendance.FromSqlInterpolated($"SELECT * FROM Attendance WHERE (DateKey,Id) < ({key.Date},{key.Id})")
+                : db.Attendance.FromSqlInterpolated($"SELECT * FROM Attendance WHERE (DateKey,Id) > ({key.Date},{key.Id})");
+        var q = source.AsNoTracking().Where(r => r.DateKey >= from && r.DateKey <= from + 99);
+        var ordered = previous ? q.OrderByDescending(r => r.DateKey).ThenByDescending(r => r.Id)
+            : q.OrderBy(r => r.DateKey).ThenBy(r => r.Id);
+        var rows = ordered.Take(PageSize + 1).ToList();
+        bool more = rows.Count > PageSize;
+        if (more) rows.RemoveAt(PageSize);
+        if (previous) rows.Reverse();
+        return (rows, more);
+    }
+
+    public sealed record HoursSummary(long Count, decimal Hours,
+        Dictionary<long, (int Days, decimal Hours)> Staff);
+
+    public HoursSummary ReadHours(string month, AttendanceService calc, CancellationToken ct)
+    {
+        _perm.Require(Permission.ViewData);
+        ct.ThrowIfCancellationRequested();
+        using var db = _dbf.Create();
+        var from = Shamsi.Key(month + "/01");
+        var staff = new Dictionary<long, (int Days, decimal Hours)>();
+        long count = 0;
+        decimal total = 0;
+        foreach (var r in db.Attendance.AsNoTracking().Where(r => r.DateKey >= from && r.DateKey <= from + 99)
+                     .OrderBy(r => r.DateKey).ThenBy(r => r.Id)
+                     .Select(r => new AttendanceRow { StaffId = r.StaffId, DateShamsi = r.DateShamsi, In = r.In, Out = r.Out }))
+        {
+            ct.ThrowIfCancellationRequested();
+            var hours = calc.Hours(r);
+            total += hours;
+            count++;
+            // Match Month's second check even for legacy rows whose
+            // printed date and DateKey disagree. The footer counts both.
+            if (Shamsi.MonthKey(r.DateShamsi) != month) continue;
+            var old = staff.GetValueOrDefault(r.StaffId);
+            staff[r.StaffId] = (checked(old.Days + 1), old.Hours + hours);
+        }
+        return new HoursSummary(count, total, staff);
     }
 
     public async Task<List<SalaryPayment>> PaymentsAsync(CancellationToken ct = default)

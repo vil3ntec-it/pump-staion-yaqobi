@@ -758,7 +758,7 @@ public sealed partial class CompanySectionViewModel : SectionViewModel, ICardGri
     /// </summary>
     public override bool ActivationRepeatsLoad => !PageOpen && Overlay is null;
 
-    public override bool ActivationOnlyReadsDb => _cardsVersion >= 0;
+    public override bool ActivationOnlyReadsDb => true;
 
     public override async Task OnActivatedAsync()
     {
@@ -774,6 +774,8 @@ public sealed partial class CompanySectionViewModel : SectionViewModel, ICardGri
     {
         _hidden = !shown;
         if (!shown) _reading?.Cancel();
+        else if (IsListVisible && _cardsVersion < 0 && ActivationCanBeSkipped)
+            _ = CrashGuard.RunAsync("جمع حساب شرکت‌ها", RefreshAsync);
     }
 
     public async Task RefreshAsync()
