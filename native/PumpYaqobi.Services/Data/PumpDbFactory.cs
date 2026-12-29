@@ -257,6 +257,7 @@ public sealed class PumpDbFactory
             CREATE INDEX IF NOT EXISTS IX_SafeEntries_ActiveMonthDate ON SafeEntries(MonthKey, DateKey) WHERE DeletedAt IS NULL;
             CREATE INDEX IF NOT EXISTS IX_SafeEntries_ActiveYearDate ON SafeEntries(substr(MonthKey,1,5), DateKey) WHERE DeletedAt IS NULL;
             CREATE INDEX IF NOT EXISTS IX_ExchangeRows_ActiveMonthDate ON ExchangeRows(MonthKey, DateKey) WHERE DeletedAt IS NULL;
+            CREATE INDEX IF NOT EXISTS IX_AmanatRows_History ON AmanatRows(DateKey,AccountId,Id) WHERE DeletedAt IS NULL AND CAST(Liters AS NUMERIC)>0;
             CREATE INDEX IF NOT EXISTS IX_ExchangeRows_ActiveYearDate ON ExchangeRows(substr(MonthKey,1,5), DateKey) WHERE DeletedAt IS NULL;
             CREATE INDEX IF NOT EXISTS IX_RetailRows_SrcPrefix
                 ON RetailRows(SrcKey COLLATE NOCASE) WHERE SrcKey IS NOT NULL;

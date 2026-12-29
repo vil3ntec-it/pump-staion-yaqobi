@@ -104,6 +104,57 @@ public class HistoryTests : IDisposable
         Check(all, output);
     }
 
+    [Theory]
+    [InlineData("sarrafi")]
+    [InlineData("amanat")]
+    [InlineData("company")]
+    public async Task More_history_pages_match_feed_including_ties_reversal_hidden_accounts_and_print(string kind)
+    {
+        var (h, factory) = Host();
+        using (var db = factory.Create())
+        {
+            var companies = new[] { new TilCompany { Name = "A" }, new TilCompany { Name = "B" },
+                new TilCompany { Name = "hidden", DeletedAt = DateTime.UtcNow } };
+            var accounts = new[] { new AmanatAccount { Name = "C" }, new AmanatAccount { Name = "D" },
+                new AmanatAccount { Name = "hidden", DeletedAt = DateTime.UtcNow } };
+            db.TilCompanies.AddRange(companies);
+            db.AmanatAccounts.AddRange(accounts);
+            await db.SaveChangesAsync();
+            for (int i = 0; i < 410; i++)
+            {
+                int date = i < 400 ? 14040301 : 14040228;
+                var owner = i % 17 == 0 ? 2 : i % 2;
+                DateTime? deleted = i % 29 == 0 ? DateTime.UtcNow : null;
+                if (kind == "company")
+                    db.CompanyRows.Add(new CompanyRow { CompanyId = companies[owner].Id, DateKey = date,
+                        Name = $"{i}", DeletedAt = deleted, Kg = i % 5 == 0 ? 0.0000000000000000000000000001m : i,
+                        Usd = 1.03m, Poul = i % 3 == 0 ? 3.4m : 0m, Ton = i % 11 == 0 ? 1.5m : 0m });
+                if (kind == "amanat")
+                    db.AmanatRows.Add(new AmanatRow { AccountId = accounts[owner].Id, DateKey = date,
+                        Name = $"{i}", DeletedAt = deleted, SortIndex = (410 - i) / 5,
+                        Liters = i % 5 == 0 ? -2m : i + 0.023m });
+                if (kind == "sarrafi")
+                    db.ExchangeRows.Add(new ExchangeRow { Description = $"{i}", DateKey = date, DeletedAt = deleted,
+                        Amount = i % 5 == 0 ? 0m : i, Rate = i % 7 == 0 ? 0m : 3.15m, Bardagi = i % 3 });
+            }
+            await db.SaveChangesAsync();
+        }
+        var all = await h.FeedAsync(kind);
+        Assert.True(all.Count > 256);
+        var first = (await h.TryPageAsync(kind, opening: false))!;
+        Assert.True(first.Next);
+        var next = (await h.TryPageAsync(kind, anchor: first.Last, opening: false))!;
+        Assert.False(next.Next);
+        static void Match(IEnumerable<HistoryRow> expected, IEnumerable<HistoryRow> actual) =>
+            Assert.Equal(expected.Select(x => System.Text.Json.JsonSerializer.Serialize(x)),
+                         actual.Select(x => System.Text.Json.JsonSerializer.Serialize(x)));
+        Match(all, first.Rows.Concat(next.Rows));
+        Match(first.Rows, (await h.TryPageAsync(kind, anchor: next.First, reverse: true, opening: false))!.Rows);
+        var lines = new List<HistoryRow>();
+        h.ForEachHistoryPage(kind, 14040301, 14040331, lines.AddRange);
+        Match(all.Where(x => x.DateKey == 14040301), lines);
+    }
+
     private (HistoryService H, PumpDbFactory Db) Host()
     {
         var dbf = new PumpDbFactory(_file);

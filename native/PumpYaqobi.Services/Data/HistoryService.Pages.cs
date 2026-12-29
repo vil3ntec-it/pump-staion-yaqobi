@@ -23,6 +23,9 @@ public sealed partial class HistoryService
             "chakana" => ("RetailRows", $"NOT ({HiddenRetail})"),
             "safe" => ("SafeEntries", $"{live} AND (CAST(Amount AS NUMERIC)<>0 OR trim(Title,{spaces})<>'')"),
             "rasid" => ("DebtQuickReceipts", $"{live} AND (CAST(Amount AS NUMERIC)<>0 OR trim(Account,{spaces})<>'')"),
+            "sarrafi" => ("ExchangeRows", $"{live} AND (CAST(Amount AS NUMERIC)<>0 OR CAST(Bardagi AS NUMERIC)<>0)"),
+            "company" => ("CompanyRows", $"{live} AND (CAST(Poul AS NUMERIC)<>0 OR fb_has_purchase(Ton,Kg,Usd)) AND EXISTS (SELECT 1 FROM TilCompanies c WHERE c.Id=CompanyRows.CompanyId AND c.DeletedAt IS NULL)"),
+            "amanat" => ("AmanatRows", $"{live} AND CAST(Liters AS NUMERIC)>0 AND EXISTS (SELECT 1 FROM AmanatAccounts a WHERE a.Id=AmanatRows.AccountId AND a.DeletedAt IS NULL)"),
             "expense" => ("Expenses", live),
             "invoice" => ("Invoices", live),
             "storage" => ("FuelPurchases", live),
@@ -34,6 +37,16 @@ public sealed partial class HistoryService
 
     private static IQueryable<T> Slice<T>(IQueryable<T> source, long[]? ids) where T : EntityBase =>
         ids is null ? source : source.Where(r => ids.Contains(r.Id)).OrderBy(r => r.Id);
+
+    private void PrepareVisibility(SqliteConnection connection, string kind)
+    {
+        if (kind != "company") return;
+        // SQLite floating-point arithmetic can disagree at decimal rounding boundaries.
+        var company = _company;
+        connection.CreateFunction<decimal, decimal, decimal, bool>("fb_has_purchase",
+            (ton, kg, usd) => company.TotalUsd(new CompanyRow { Ton = ton, Kg = kg, Usd = usd }) != 0m,
+            isDeterministic: true);
+    }
 
     // No formulas or titles are computed by the pager. Only choose the IDs,
     // then run the same projectors as FeedAsync within the same read snapshot.
@@ -47,6 +60,7 @@ public sealed partial class HistoryService
         var cn = (SqliteConnection)db.Database.GetDbConnection();
         using var snapshot = cn.BeginTransaction(deferred: true);
         using var enlist = db.Database.UseTransaction(snapshot);
+        PrepareVisibility(cn, kind);
         return await ReadSliceAsync(db, snapshot, src, kind, from, to, anchor, reverse, opening, ct);
     }
 
@@ -60,6 +74,7 @@ public sealed partial class HistoryService
         var cn = (SqliteConnection)db.Database.GetDbConnection();
         using var snapshot = cn.BeginTransaction(deferred: true);
         using var enlist = db.Database.UseTransaction(snapshot);
+        PrepareVisibility(cn, kind);
         LedgerCursor? after = null;
         while (true)
         {
@@ -116,7 +131,16 @@ public sealed partial class HistoryService
             if (cmd.ExecuteScalar() is not long date) break;
             var same = anchor?.DateKey == date;
             var seek = !same ? "" : reverse ? "AND Id < $id" : "AND Id > $id";
-            cmd.CommandText = $"SELECT Id FROM {src.Table} WHERE DateKey=$date {seek} AND {src.Visible} ORDER BY Id {(reverse ? "DESC" : "ASC")} LIMIT $take";
+            var direction = reverse ? "DESC" : "ASC";
+            var order = $"Id {direction}";
+            if (kind == "amanat")
+            {
+                // Preserve the account grouping of the original Include, even at a page boundary.
+                order = $"AccountId {direction}, Id {direction}";
+                if (same)
+                    seek = $"AND (AccountId,Id) {(reverse ? "<" : ">")} (SELECT AccountId,Id FROM AmanatRows WHERE Id=$id)";
+            }
+            cmd.CommandText = $"SELECT Id FROM {src.Table} WHERE DateKey=$date {seek} AND {src.Visible} ORDER BY {order} LIMIT $take";
             cmd.Parameters["$date"].Value = date;
             cmd.Parameters["$id"].Value = anchor?.Id ?? 0;
             cmd.Parameters["$take"].Value = size + 1 - keys.Count;
@@ -130,9 +154,13 @@ public sealed partial class HistoryService
         if (reverse) keys.Reverse();
         var rows = await ProjectAsync(db, kind, keys.Select(k => k.Id).ToArray(), ct);
         // Both day and night belong on the same page, including in printed output.
-        if (kind == "shift"
-            ? !rows.Select(row => row.ShiftRef!.ReportId).Distinct().SequenceEqual(keys.Select(k => k.Id))
-            : rows.Count != keys.Count) throw new InvalidDataException("History visibility mismatch");
+        var valid = kind switch
+        {
+            "shift" => rows.Select(row => row.ShiftRef!.ReportId).Distinct().SequenceEqual(keys.Select(k => k.Id)),
+            "sarrafi" => rows.Count >= keys.Count && rows.Count <= 2 * keys.Count,
+            _ => rows.Count == keys.Count
+        };
+        if (!valid) throw new InvalidDataException("History visibility mismatch");
         return new(rows, months.ToArray(), keys.Count > 0 ? keys[0] : null, keys.Count > 0 ? keys[^1] : null,
             reverse ? more : anchor.HasValue, reverse ? anchor.HasValue : more);
     }

@@ -376,13 +376,13 @@ public sealed partial class HistoryService
         var rows = kind switch
         {
             "safe"    => await SafeAsync(db, ct, ids),
-            "amanat"  => await AmanatAsync(db, ct),
-            "sarrafi" => await ExchangeAsync(db, ct),
+            "amanat"  => await AmanatAsync(db, ct, ids),
+            "sarrafi" => await ExchangeAsync(db, ct, ids),
             "storage" => await StorageAsync(db, ct, ids),
             "debt"    => await DebtAsync(db, ct, ids),
             "rasid"   => await ReceiptsAsync(db, ct, ids),
             "chakana" => await RetailAsync(db, ct, ids),
-            "company" => await CompanyAsync(db, ct),
+            "company" => await CompanyAsync(db, ct, ids),
             "expense" => await ExpenseAsync(db, ct, ids),
             "waraq"   => await WaraqAsync(db, ct),
             "invoice" => await InvoiceAsync(db, ct, ids),
@@ -415,11 +415,24 @@ public sealed partial class HistoryService
         return list;
     }
 
-    private async Task<List<HistoryRow>> AmanatAsync(Persistence.PumpDbContext db, CancellationToken ct)
+    private async Task<List<HistoryRow>> AmanatAsync(Persistence.PumpDbContext db, CancellationToken ct, long[]? ids)
     {
         var list = new List<HistoryRow>();
         var settings = _amanatData.Settings();
-        var accounts = await db.AmanatAccounts.AsNoTracking().Include(a => a.Rows).ToListAsync(ct);
+        List<AmanatAccount> accounts;
+        if (ids is null)
+            accounts = await db.AmanatAccounts.AsNoTracking().Include(a => a.Rows).ToListAsync(ct);
+        else
+        {
+            // Start at the bounded child IDs. A filtered Include on the parent
+            // can still walk every item for a single very large account.
+            var page = await Slice(db.AmanatRows.AsNoTracking(), ids).ToListAsync(ct);
+            var owners = page.Select(r => r.AccountId).Distinct().ToArray();
+            accounts = await db.AmanatAccounts.AsNoTracking().Where(a => owners.Contains(a.Id))
+                .OrderBy(a => a.Id).ToListAsync(ct);
+            var byOwner = page.ToLookup(r => r.AccountId);
+            foreach (var account in accounts) account.Rows.AddRange(byOwner[account.Id]);
+        }
 
         foreach (var acc in accounts)
         {
@@ -455,10 +468,10 @@ public sealed partial class HistoryService
         return list;
     }
 
-    private async Task<List<HistoryRow>> ExchangeAsync(Persistence.PumpDbContext db, CancellationToken ct)
+    private async Task<List<HistoryRow>> ExchangeAsync(Persistence.PumpDbContext db, CancellationToken ct, long[]? ids)
     {
         var list = new List<HistoryRow>();
-        await foreach (var r in db.ExchangeRows.AsNoTracking().AsAsyncEnumerable().WithCancellation(ct))
+        await foreach (var r in Slice(db.ExchangeRows.AsNoTracking(), ids).AsAsyncEnumerable().WithCancellation(ct))
         {
             var usd = _exchange.ToUsd(r);
             if (usd == 0m && r.Bardagi == 0m && r.Amount == 0m
@@ -652,11 +665,14 @@ public sealed partial class HistoryService
     /// ⚠️ تا امروز ارزِ رسید نوشته نمی‌شد و رسیدِ دالری افغانی خوانده می‌شد.
     /// ⛔ عددها همان ‎CompanyService.Ton/TotalUsd/TotalAfn‎.
     /// </summary>
-    private async Task<List<HistoryRow>> CompanyAsync(Persistence.PumpDbContext db, CancellationToken ct)
+    private async Task<List<HistoryRow>> CompanyAsync(Persistence.PumpDbContext db, CancellationToken ct, long[]? ids)
     {
-        var names = await db.TilCompanies.AsNoTracking().ToDictionaryAsync(c => c.Id, c => c.Name ?? "", ct);
+        var companies = db.TilCompanies.AsNoTracking();
+        if (ids != null)
+            companies = companies.Where(c => db.CompanyRows.Where(r => ids.Contains(r.Id)).Select(r => r.CompanyId).Contains(c.Id));
+        var names = await companies.ToDictionaryAsync(c => c.Id, c => c.Name ?? "", ct);
         var list = new List<HistoryRow>();
-        await foreach (var r in db.CompanyRows.AsNoTracking().AsAsyncEnumerable().WithCancellation(ct))
+        await foreach (var r in Slice(db.CompanyRows.AsNoTracking(), ids).AsAsyncEnumerable().WithCancellation(ct))
         {
             var usd = _company.TotalUsd(r);
             if (usd == 0m && r.Poul == 0m) continue;
