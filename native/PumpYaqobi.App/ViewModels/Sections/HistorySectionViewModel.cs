@@ -223,7 +223,8 @@ public sealed partial class HistorySectionViewModel : SectionViewModel
     public ObservableCollection<HistoryCardViewModel> Cards { get; } = new();
     /// <summary>⚠️ ‎BulkRows‎: پر شدنِ جدول یک خبر می‌دهد نه ‎n‎ خبر
     /// — وگرنه جدول به ازای هر ردیف یک‌بار از نو چیده می‌شود و بخش می‌ایستد.</summary>
-    public BulkRows<HistoryRowViewModel> Rows { get; } = new();
+    public BulkRows<HistoryRowViewModel> Rows => HasColumns ? CustomRows : GenericRows;
+    public BulkRows<HistoryRowViewModel> CustomRows { get; } = new();
     public BulkRows<string> Months { get; } = new();
 
     /// <summary>فهرستِ کارت‌ها باز است یا صفحهٔ یک بخش.</summary>
@@ -245,12 +246,12 @@ public sealed partial class HistorySectionViewModel : SectionViewModel
     /// ⚠️ فقط یکی از دو جدول ردیف دارد — جدولِ پنهان حق ندارد ردیفِ زنده داشته
     /// باشد (قاعدهٔ سرعتِ این ریپو).
     /// </summary>
-    public BulkRows<HistoryRowViewModel>? GenericRows => HasColumns ? null : Rows;
+    public BulkRows<HistoryRowViewModel> GenericRows { get; } = new();
 
     partial void OnColumnsChanged(IReadOnlyList<HistoryCol>? v)
     {
         OnPropertyChanged(nameof(HasColumns));
-        OnPropertyChanged(nameof(GenericRows));
+        OnPropertyChanged(nameof(Rows));
     }
 
     protected override Task LoadAsync() => RefreshCardsAsync();
@@ -455,8 +456,15 @@ public sealed partial class HistorySectionViewModel : SectionViewModel
             return (data, keys, (HistorySlice?)null);
         });
         if (request != _historyRequest || ledger != _host.DbPath) return;
+        // Never bind a previous page to the next kind's columns. Keep the
+        // generic grid attached to one empty source while the custom grid runs.
+        var columns = HistoryService.ColumnsOf(kind);
+        if ((HasColumns || columns != null) && (kind != OpenKind || !IsPageOpen))
+        {
+            Rows.Clear();
+            Columns = columns;
+        }
         OpenKind = kind;
-        Columns = HistoryService.ColumnsOf(kind);
         PageTitle = "🕘 تاریخچهٔ " + HistoryService.LabelOf(kind);
         IsListVisible = false;
         IsPageOpen = true;

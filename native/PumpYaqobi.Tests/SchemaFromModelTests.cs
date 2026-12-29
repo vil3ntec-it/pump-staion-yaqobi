@@ -64,7 +64,8 @@ public class SchemaFromModelTests : IDisposable
             using (var old = c.CreateCommand())
             {
                 old.CommandText = "DROP INDEX IX_DebtRows_HistoryHidden; DROP INDEX IX_RetailRows_HistoryHidden;"
-                    + "DROP INDEX IX_AmanatRows_History; DROP INDEX IX_WaraqTransactions_LiveShiftId;";
+                    + "DROP INDEX IX_AmanatRows_History; DROP INDEX IX_WaraqTransactions_LiveShiftId;"
+                    + "DROP INDEX IX_Invoices_ActiveAccount; DROP INDEX IX_Invoices_ActiveAlias;";
                 old.ExecuteNonQuery();
             }
             foreach (var (t, col, _) in model)
@@ -92,9 +93,10 @@ public class SchemaFromModelTests : IDisposable
                     ((name='IX_DebtRows_HistoryHidden' AND tbl_name='DebtRows') OR
                      (name='IX_RetailRows_HistoryHidden' AND tbl_name='RetailRows') OR
                      (name='IX_AmanatRows_History' AND tbl_name='AmanatRows') OR
-                     (name='IX_WaraqTransactions_LiveShiftId' AND tbl_name='WaraqTransactions'))
+                     (name='IX_WaraqTransactions_LiveShiftId' AND tbl_name='WaraqTransactions') OR
+                     (name IN ('IX_Invoices_ActiveAccount','IX_Invoices_ActiveAlias') AND tbl_name='Invoices'))
                 """;
-            Assert.Equal(4L, (long)restored.ExecuteScalar()!);
+            Assert.Equal(6L, (long)restored.ExecuteScalar()!);
             var missing = model.Where(m => !Columns(c, m.Table).Contains(m.Column)).Select(m => m.Table + "." + m.Column).ToList();
             Assert.True(missing.Count == 0, "برنگشت: " + string.Join(", ", missing));
         }

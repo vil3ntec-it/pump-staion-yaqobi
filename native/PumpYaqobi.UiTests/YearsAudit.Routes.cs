@@ -471,14 +471,18 @@ internal static partial class YearsAudit
                     {
                         var path = "history/" + kind;
                         if (!Include(path)) continue;
-                        if (!Visit(path, () => hs.OpenAsync(kind), () => Active() && hs.IsPageOpen && hs.OpenKind == kind,
+                        bool HistorySource() => hs.HasColumns
+                            ? hs.GenericRows.Count == 0 && ReferenceEquals(hs.Rows, hs.CustomRows)
+                            : hs.CustomRows.Count == 0 && ReferenceEquals(hs.Rows, hs.GenericRows);
+                        if (!Visit(path, () => hs.OpenAsync(kind), () => Active() && hs.IsPageOpen
+                                && hs.OpenKind == kind && HistorySource(),
                                 () => hs.Rows.Count)) continue;
                         var old = hs.Months.LastOrDefault(m => m.Length == 7 && m[4] == '/');
                         if (old is null) continue;
                         foreach (var (suffix, selection) in new[] { ("month", old), ("year", old[..4] + YearMonthPicker.AllMark) })
                         {
                             Visit(path + "/" + suffix, () => { hs.Month = selection; return hs.FilterTask; },
-                                () => Active() && hs.Rows.Count > 0 && hs.Rows.All(r => suffix == "month"
+                                () => Active() && HistorySource() && hs.Rows.Count > 0 && hs.Rows.All(r => suffix == "month"
                                     ? r.Entity.MonthKey == old : r.Entity.MonthKey.StartsWith(old[..4] + "/")),
                                 () => hs.Rows.Count);
                         }

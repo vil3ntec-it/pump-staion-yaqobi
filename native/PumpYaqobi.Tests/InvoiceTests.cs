@@ -21,6 +21,31 @@ public class InvoiceTests : IDisposable
     private readonly DebtorService _debtors;
 
     [Fact]
+    public async Task Account_lookup_matches_by_id_name_or_alias_once_and_excludes_deleted_invoices()
+    {
+        var owner = await _debtors.AddDebtorAsync("مشتری", null, false);
+        var id = (await _debtors.LoadFullAsync(owner.Id))!.MainAccount.Id;
+        using (var db = _dbf.Create())
+        {
+            var deleted = new Invoice { InvoiceNumber = 6, CustomerName = "مشتری", DebtAccountId = id };
+            db.Invoices.AddRange(
+                new Invoice { InvoiceNumber = 1, CustomerName = "دیگر", DebtAccountId = id },
+                new Invoice { InvoiceNumber = 2, CustomerName = "مشتری" },
+                new Invoice { InvoiceNumber = 3, CustomerName = "دیگر", DebtAlias = "مشتری" },
+                new Invoice { InvoiceNumber = 4, CustomerName = "مشتری", DebtAlias = "مشتری", DebtAccountId = id },
+                new Invoice { InvoiceNumber = 5, CustomerName = "", DebtAlias = "" },
+                deleted);
+            await db.SaveChangesAsync();
+            db.Invoices.Remove(deleted);
+            await db.SaveChangesAsync();
+        }
+        var matches = await _svc.ForAccountAsync(id, " مشتری ");
+        Assert.Equal(new[] { 4, 3, 2, 1 }, matches.Select(x => (int)x.InvoiceNumber));
+        foreach (var empty in new string?[] { null, "", "   " })
+            Assert.Equal(new[] { 4, 1 }, (await _svc.ForAccountAsync(id, empty)).Select(x => (int)x.InvoiceNumber));
+    }
+
+    [Fact]
     public async Task Paged_invoices_and_archives_keep_status_order_and_account_boundaries()
     {
         var a = await _debtors.AddDebtorAsync("الف", null, false);

@@ -217,10 +217,15 @@ public sealed class InvoiceService
         _perm.Require(Permission.ViewData);
         var who = (name ?? "").Trim();
         await using var db = _dbf.Create();
-        return await db.Invoices.AsNoTracking()
-            .Where(v => v.DebtAccountId == accountId
-                     || (who.Length > 0 && (v.CustomerName == who || v.DebtAlias == who)))
-            .OrderByDescending(v => v.InvoiceNumber)
+        // A single OR with ORDER BY can scan the entire invoice-number index.
+        // Keep each lookup indexable and use IN so overlapping matches occur once.
+        var invoices = db.Invoices.AsNoTracking();
+        var ids = invoices.Where(v => v.DebtAccountId == accountId).Select(v => v.Id);
+        if (who.Length > 0)
+            ids = ids.Concat(invoices.Where(v => v.CustomerName == who).Select(v => v.Id))
+                     .Concat(invoices.Where(v => v.DebtAlias == who).Select(v => v.Id));
+        return await invoices.Where(v => ids.Contains(v.Id))
+            .OrderByDescending(v => v.InvoiceNumber).ThenByDescending(v => v.Id)
             .ToListAsync(ct);
     }
 

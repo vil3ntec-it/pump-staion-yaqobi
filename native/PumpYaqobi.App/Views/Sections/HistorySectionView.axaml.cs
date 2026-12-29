@@ -69,7 +69,7 @@ public partial class HistorySectionView : UserControl
         };
         for (var i = 0; i < cols.Count; i++)
             g.Columns.Add(Column(cols[i], i));
-        g.Bind(DataGrid.ItemsSourceProperty, new Binding(nameof(HistorySectionViewModel.Rows)));
+        g.Bind(DataGrid.ItemsSourceProperty, new Binding(nameof(HistorySectionViewModel.CustomRows)));
         host.Child = g;
     }
 
