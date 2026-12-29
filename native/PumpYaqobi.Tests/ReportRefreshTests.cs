@@ -10,6 +10,27 @@ namespace PumpYaqobi.Tests;
 public class ReportRefreshTests
 {
     [Fact]
+    public async Task OverlappingProfitRefreshMatchesAFreshFullPeriodRead()
+    {
+        var host = AppHost.Start(Path.Combine(Path.GetTempPath(), "pump-profit-" + Guid.NewGuid().ToString("N"), "pump.db"));
+        if (host.Auth.NeedsFirstRun()) host.Auth.CreateFirstAdmin("1234");
+        if (host.Auth.HasPassword()) host.Auth.SignIn("admin", "1234"); else host.Auth.OpenWithoutPassword();
+        var view = new ProfitSectionViewModel(host);
+        await Task.WhenAll(view.RefreshAsync(), view.RefreshAsync());
+        var reference = new ProfitSectionViewModel(host);
+        await reference.RefreshAsync();
+        Assert.NotEmpty(view.SourcesNote);
+        Assert.Equal(reference.SourcesNote, view.SourcesNote);
+        Assert.Equal(reference.Sources.Count, view.Sources.Count);
+        Assert.Equal(reference.Picker.SelectedKey, view.Picker.SelectedKey);
+        Assert.Equal(reference.BulkSumText, view.BulkSumText);
+        Assert.Equal(reference.ExpenseLineText, view.ExpenseLineText);
+        Assert.Equal(reference.RealProfitShown, view.RealProfitShown);
+        Assert.Equal(reference.SalesPetrolText, view.SalesPetrolText);
+        Assert.Equal(reference.SalesDieselText, view.SalesDieselText);
+    }
+
+    [Fact]
     public async Task EqualReportKeepsPresentersButReadsNewAmountsAndIdentities()
     {
         var host = AppHost.Start(Path.Combine(Path.GetTempPath(), "pump-refresh-" + Guid.NewGuid().ToString("N"), "pump.db"));
