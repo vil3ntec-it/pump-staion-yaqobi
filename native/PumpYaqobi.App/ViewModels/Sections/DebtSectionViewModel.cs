@@ -801,7 +801,8 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
         try
         {
             // SQLite reads synchronously even through its async provider.
-            full = await Task.Run(() => _host.Debtors.LoadFullAsync(id, opening.Token), opening.Token);
+            var (debtors, calc) = (_host.Debtors, _host.Debt);
+            full = await Task.Run(() => debtors.LoadForOpenAsync(id, _noInvoice, calc, opening.Token), opening.Token);
         }
         catch (OperationCanceledException) when (opening.IsCancellationRequested) { return; }
         finally

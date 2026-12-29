@@ -170,6 +170,11 @@ public sealed partial class DebtorService
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
 
+        return await ReadPersonAsync(db, id, ct);
+    }
+
+    private static async Task<Debtor?> ReadPersonAsync(PumpDbContext db, long id, CancellationToken ct)
+    {
         var person = await db.Debtors.AsNoTracking().FirstOrDefaultAsync(d => d.Id == id, ct);
         if (person is null) return null;
 

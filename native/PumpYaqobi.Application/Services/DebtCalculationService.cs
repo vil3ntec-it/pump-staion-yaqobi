@@ -521,7 +521,12 @@ public sealed class DebtCalculationService
         if (a.RasidLog is { Count: > 0 })
         {
             foreach (var e in a.RasidLog.Where(x => x is not null && x.Value != 0m).ToList())
-                made.Add(AddReceiptRow(a, e.Unit, e.Fuel, e.Value, e.DateShamsi ?? dateShamsi));
+                made.Add(AppendReceiptRow(a, e.Unit, e.Fuel, e.Value, e.DateShamsi ?? dateShamsi));
+            // The old single-entry path rescanned four totals after each
+            // append. No intermediate totals are read while constructing
+            // the batch. Refresh before capturing the legacy gaps below.
+            // A log of only zeros must leave the header amounts intact.
+            if (made.Count != 0) SyncReceiptTotals(a);
             a.RasidLog.Clear();
         }
 
@@ -553,13 +558,20 @@ public sealed class DebtCalculationService
     public DebtRow AddReceiptRow(DebtAccount a, LedgerMode unit, FuelType fuel,
                                  decimal value, string? dateShamsi = null)
     {
+        var row = AppendReceiptRow(a, unit, fuel, value, dateShamsi);
+        SyncReceiptTotals(a);
+        return row;
+    }
+
+    private DebtRow AppendReceiptRow(DebtAccount a, LedgerMode unit, FuelType fuel,
+                                     decimal value, string? dateShamsi)
+    {
         var was = a.Mode;
         a.Mode = unit;
         var row = NewReceiptRow(a, fuel, value, dateShamsi);
         a.Mode = was;
         (unit.IsMoney() ? a.MoneyRows : a.FuelRows).Add(row);
         NormalizeRow(row);
-        SyncReceiptTotals(a);
         return row;
     }
 
