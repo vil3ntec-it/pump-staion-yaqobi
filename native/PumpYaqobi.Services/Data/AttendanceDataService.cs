@@ -68,8 +68,7 @@ public sealed class AttendanceDataService
         _perm.Require(Permission.ViewData);
         using var db = _dbf.Create();
         var from = Shamsi.Key(month + "/01");
-        var q = db.Attendance.Where(r => r.DateKey >= from && r.DateKey <= from + 99);
-        return DatedPage.Read(db, q, anchor, PageSize, previous, previous, default);
+        return DatedPage.Read(db, db.Attendance, anchor, PageSize, previous, previous, default, (from, from + 99));
     }
 
     public sealed record HoursSummary(long Count, decimal Hours,

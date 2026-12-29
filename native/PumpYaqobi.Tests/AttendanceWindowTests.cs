@@ -53,6 +53,17 @@ public sealed class AttendanceWindowTests
                 page = next;
             }
             Assert.Equal(full.OrderBy(r => r.DateKey).ThenBy(r => r.Id).Select(r => r.Id), ids);
+            // An exact first page on one day must not acquire a previous
+            // page just because the database contains older months.
+            var secondHead = full.OrderBy(r => r.DateKey).ThenBy(r => r.Id).ElementAt(AttendanceDataService.PageSize);
+            var backToFirst = service.ReadPage(month, (secondHead.DateKey, secondHead.Id), true);
+            Assert.False(backToFirst.More);
+            Assert.Equal(ids.Take(AttendanceDataService.PageSize), backToFirst.Rows.Select(r => r.Id));
+            Assert.Empty(service.ReadPage(month, (14050101, long.MaxValue), true).Rows);
+            Assert.Empty(service.ReadPage(month, (14010201, long.MaxValue), true).Rows);
+            Assert.Empty(service.ReadPage(month, (14051201, 1L)).Rows);
+            Assert.Equal(ids.Take(AttendanceDataService.PageSize),
+                service.ReadPage(month, (14010201, 1L)).Rows.Select(r => r.Id));
             var summary = service.ReadHours(month, calc, default);
             Assert.Equal(full.Count, summary.Count);
             Assert.Equal(full.Sum(calc.Hours), summary.Hours);
