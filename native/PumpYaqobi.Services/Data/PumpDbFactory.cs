@@ -194,6 +194,11 @@ public sealed class PumpDbFactory
 
     private static Ledger ConfigureLedger(string path)
     {
+        // Before Open, SQLite reports the configured filename. Once opened
+        // it reports native Windows separators. Keep both identities equal
+        // without relaxing TrackEdit's check against other ledgers.
+        if (OperatingSystem.IsWindows() && Path.IsPathFullyQualified(path))
+            path = Path.GetFullPath(path);
         var connection = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
         {
             DataSource = path, Pooling = true, DefaultTimeout = 30
