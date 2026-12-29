@@ -65,7 +65,7 @@ public class FullBackupTests : IDisposable
         await db.SaveChangesAsync();
     }
 
-    /// <summary>همهٔ خانه‌های همهٔ ردیف‌های همهٔ جدول‌ها، به ترتیبِ ‎rowid‎.</summary>
+    /// <summary>همهٔ خانه‌های همهٔ ردیف‌های همهٔ جدول‌ها با ترتیب پایدار.</summary>
     private static Dictionary<string, List<string>> Dump(string dbPath)
     {
         var cs = new SqliteConnectionStringBuilder { DataSource = dbPath, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString();
@@ -84,7 +84,9 @@ public class FullBackupTests : IDisposable
             if (FullBackup.Housekeeping.Contains(t)) continue;
             var rows = new List<string>();
             using var cmd = con.CreateCommand();
-            cmd.CommandText = $"SELECT * FROM \"{t}\" ORDER BY rowid;";
+            // FbDaily1 is WITHOUT ROWID. Compare every cell by its composite primary key.
+            var order = t == "FbDaily1" ? "Kind, Day" : "rowid";
+            cmd.CommandText = $"SELECT * FROM \"{t}\" ORDER BY {order};";
             using var r = cmd.ExecuteReader();
             while (r.Read())
             {
