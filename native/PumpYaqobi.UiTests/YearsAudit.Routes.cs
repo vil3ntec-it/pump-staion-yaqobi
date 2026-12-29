@@ -471,9 +471,17 @@ internal static partial class YearsAudit
                     {
                         var path = "history/" + kind;
                         if (!Include(path)) continue;
-                        bool HistorySource() => hs.HasColumns
-                            ? hs.GenericRows.Count == 0 && ReferenceEquals(hs.Rows, hs.CustomRows)
-                            : hs.CustomRows.Count == 0 && ReferenceEquals(hs.Rows, hs.GenericRows);
+                        bool HistorySource()
+                        {
+                            var view = win.GetVisualDescendants().OfType<PumpYaqobi.App.Views.Sections.HistorySectionView>().Single();
+                            var grids = view.GetVisualDescendants().OfType<Avalonia.Controls.DataGrid>().ToList();
+                            var visible = grids.Where(g => g.IsEffectivelyVisible).ToList();
+                            return (hs.HasColumns
+                                ? hs.GenericRows.Count == 0 && ReferenceEquals(hs.Rows, hs.CustomRows)
+                                : hs.CustomRows.Count == 0 && ReferenceEquals(hs.Rows, hs.GenericRows))
+                                && (hs.IsEmpty || (visible.Count == 1 && ReferenceEquals(visible[0].ItemsSource, hs.Rows)))
+                                && grids.Where(g => !g.IsEffectivelyVisible).All(g => g.ItemsSource?.Cast<object>().Any() != true);
+                        }
                         if (!Visit(path, () => hs.OpenAsync(kind), () => Active() && hs.IsPageOpen
                                 && hs.OpenKind == kind && HistorySource(),
                                 () => hs.Rows.Count)) continue;

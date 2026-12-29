@@ -24,7 +24,10 @@ public partial class HistorySectionView : UserControl
 {
     private HistorySectionViewModel? _vm;
     /// <summary>ستون‌هایی که جدولِ همین لحظه با آن‌ها ساخته شده — همان شیء.</summary>
-    private object? _builtFor;
+    private readonly Grid _panels = new();
+    // ExcelGrid may temporarily clear ItemsSource while the section is parked.
+    private readonly Dictionary<object, ExcelGrid> _layouts = new(ReferenceEqualityComparer.Instance);
+    private ExcelGrid? _visible;
 
     public HistorySectionView()
     {
@@ -32,6 +35,9 @@ public partial class HistorySectionView : UserControl
         DataContextChanged += (_, _) =>
         {
             if (_vm is not null) _vm.PropertyChanged -= OnVm;
+            _panels.Children.Clear();
+            _layouts.Clear();
+            _visible = null;
             _vm = DataContext as HistorySectionViewModel;
             if (_vm is not null) _vm.PropertyChanged += OnVm;
             Build();
@@ -48,10 +54,25 @@ public partial class HistorySectionView : UserControl
     private void Build()
     {
         if (this.FindControl<Border>("KindHost") is not { } host) return;
-        var cols = _vm?.Columns;
-        if (cols is null) { host.Child = null; _builtFor = null; return; }
-        if (ReferenceEquals(_builtFor, cols) && host.Child is not null) return;
-        _builtFor = cols;
+        // Each layout owns an empty source while inactive. Keep the columns
+        // and row presenter pool without binding to another layout's records.
+        if (_visible is not null) _visible.IsVisible = false;
+        _visible = null;
+        if (_vm?.Columns is not { } cols) return;
+        if (host.Child is null) host.Child = _panels;
+        if (!_layouts.TryGetValue(_vm.CustomRows, out var grid))
+        {
+            grid = CreateGrid(cols);
+            grid.ItemsSource = _vm.CustomRows;
+            _layouts.Add(_vm.CustomRows, grid);
+            _panels.Children.Add(grid);
+        }
+        grid.IsVisible = true;
+        _visible = grid;
+    }
+
+    private static ExcelGrid CreateGrid(IReadOnlyList<HistoryCol> cols)
+    {
 
         //  ⛔ فقط تاریخچهٔ پارچه‌ها خانهٔ ویرایشی دارد (۱۴۰۵/۰۷/۱۷)؛ بقیه همان
         //  دفترچهٔ فقط‌خواندنی‌اند. ستونِ بی ‎Edit‎ حتی در آن جدول هم خواندنی است.
@@ -69,8 +90,7 @@ public partial class HistorySectionView : UserControl
         };
         for (var i = 0; i < cols.Count; i++)
             g.Columns.Add(Column(cols[i], i));
-        g.Bind(DataGrid.ItemsSourceProperty, new Binding(nameof(HistorySectionViewModel.CustomRows)));
-        host.Child = g;
+        return g;
     }
 
     private static DataGridColumn Column(HistoryCol c, int i)

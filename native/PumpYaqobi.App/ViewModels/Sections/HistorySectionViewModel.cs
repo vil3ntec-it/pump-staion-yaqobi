@@ -224,7 +224,10 @@ public sealed partial class HistorySectionViewModel : SectionViewModel
     /// <summary>⚠️ ‎BulkRows‎: پر شدنِ جدول یک خبر می‌دهد نه ‎n‎ خبر
     /// — وگرنه جدول به ازای هر ردیف یک‌بار از نو چیده می‌شود و بخش می‌ایستد.</summary>
     public BulkRows<HistoryRowViewModel> Rows => HasColumns ? CustomRows : GenericRows;
-    public BulkRows<HistoryRowViewModel> CustomRows { get; } = new();
+    // ColumnsOf creates new descriptors. Reuse one source per fixed schema,
+    // cleared on navigation, so inactive grids never receive row updates.
+    private readonly List<(IReadOnlyList<HistoryCol> Schema, BulkRows<HistoryRowViewModel> Source)> _sources = new();
+    public BulkRows<HistoryRowViewModel> CustomRows { get; private set; } = new();
     public BulkRows<string> Months { get; } = new();
 
     /// <summary>فهرستِ کارت‌ها باز است یا صفحهٔ یک بخش.</summary>
@@ -250,6 +253,17 @@ public sealed partial class HistorySectionViewModel : SectionViewModel
 
     partial void OnColumnsChanged(IReadOnlyList<HistoryCol>? v)
     {
+        if (v is not null)
+        {
+            var rows = _sources.FirstOrDefault(x => x.Schema.SequenceEqual(v)).Source;
+            if (rows is null)
+            {
+                rows = new();
+                _sources.Add((v, rows));
+            }
+            CustomRows = rows;
+            OnPropertyChanged(nameof(CustomRows));
+        }
         OnPropertyChanged(nameof(HasColumns));
         OnPropertyChanged(nameof(Rows));
     }

@@ -374,7 +374,8 @@ public sealed partial class DashboardSectionViewModel : SectionViewModel
     private IReadOnlyList<ParchaReport>? _latest;
     private CancellationTokenSource? _dashboardRead;
     private Task? _activeRead;
-    private string? _activeLedger;
+    private string? _activeLedger, _shownLedger;
+    private (long Version, string Day) _pendingStamp;
 
     protected override void OnVisibilityChanged(bool shown)
     {
@@ -384,25 +385,21 @@ public sealed partial class DashboardSectionViewModel : SectionViewModel
     public async Task RefreshAsync()
     {
         var ledger = _host.DbPath;
-        if (new FileInfo(ledger).Length < 256L * 1024 * 1024)
-        {
-            _latest = null;
-            await RefreshInlineAsync();
-            return;
-        }
-        if (_activeRead != null && ledger == _activeLedger && _dashboardRead?.IsCancellationRequested == false)
+        var stamp = (PumpYaqobi.Services.Data.DataVersion.Current, Shamsi.Today());
+        if (_activeRead != null && ledger == _activeLedger && _pendingStamp == stamp &&
+            _dashboardRead?.IsCancellationRequested == false)
         {
             var pending = _dashboardRead;
             try { await _activeRead; }
             catch (OperationCanceledException) when (pending.IsCancellationRequested) { }
             return;
         }
-        var stamp = (PumpYaqobi.Services.Data.DataVersion.Current, Shamsi.Today());
-        if (_shownFor == stamp && ledger == _activeLedger) return;
         _dashboardRead?.Cancel();
+        if (_shownFor == stamp && ledger == _shownLedger) return;
+        _pendingStamp = stamp;
         using var cancel = _dashboardRead = new CancellationTokenSource();
         _activeLedger = ledger;
-        try { await (_activeRead = ReadLargeAsync(ledger, stamp, cancel.Token)); }
+        try { await (_activeRead = ReadDashboardAsync(ledger, stamp, cancel.Token)); }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
         finally
         {
@@ -410,26 +407,31 @@ public sealed partial class DashboardSectionViewModel : SectionViewModel
         }
     }
 
-    private async Task ReadLargeAsync(string ledger, (long Version, string Day) stamp, CancellationToken ct)
+    private async Task ReadDashboardAsync(string ledger, (long Version, string Day) stamp, CancellationToken ct)
     {
         var year = int.Parse(Shamsi.Of(AppClock.Now)[..4]);
         var (storage, companies, company, debtors, invoices) =
             (_host.StorageData, _host.Companies, _host.Company, _host.Debtors, _host.Invoices);
         var threshold = _host.Settings.GetDecimal(PumpYaqobi.Services.Data.SettingsService.LowStockThreshold, 1000m);
+        // Keep the ledger services together. SQLite may finish async calls synchronously.
+        var detailed = new FileInfo(ledger).Length < 256L * 1024 * 1024;
+        var (tankCalc, ExpenseLedger, SafeLedger) = (_host.Storage, _host.ExpenseLedger, _host.SafeLedger);
         var result = await Task.Run(async () =>
         {
-            var data = storage.ReadDashboard(year, threshold, ct);
+            var data = detailed ? await ReadDetailAsync(year.ToString()) : storage.ReadDashboard(year, threshold, ct);
             var pt = await storage.TankLevelsAsync(FuelType.Petrol, ct);
             var dt = await storage.TankLevelsAsync(FuelType.Diesel, ct);
             var active = await debtors.ActiveTotalsAsync(ct);
             var total = active.All.Albaqi;
-            var summary = companies.DashboardBalances(company, ct);
-            var info = new DashDebtInfo(total, await debtors.CountAsync(ct: ct), await invoices.CountAsync(ct), summary.Positive);
+            var positive = detailed
+                ? (await companies.ListAsync()).Count(c => company.Summarize(c, c.Rows).AlbaqiAfn > 0)
+                : companies.DashboardBalances(company, ct).Positive;
+            var info = new DashDebtInfo(total, await debtors.CountAsync(ct: ct), await invoices.CountAsync(ct), positive);
             return (data, pt, dt, active, info);
         }, ct);
         if (ct.IsCancellationRequested || ledger != _host.DbPath) return;
         _db = result.data.Charts;
-        _latest = result.data.Recent;
+        _latest = detailed ? null : result.data.Recent;
         _threshold = threshold;
         (_petrolStock, _dieselStock) = (result.data.Petrol, result.data.Diesel);
         (_petrolTanks, _dieselTanks) = (result.pt, result.dt);
@@ -441,107 +443,71 @@ public sealed partial class DashboardSectionViewModel : SectionViewModel
                     is { Length: > 0 } sn ? sn : "سامانهٔ مدیریتِ پمپ بنزین")
                    + " — نسخهٔ " + Update.AppVersion.Current;
         Render();
-        _shownFor = stamp;
-    }
-
-    private async Task RefreshInlineAsync()
-    {
-        // «بازگشت به صفحهٔ اصلی» با پنج سال داده ۱٫۴ ثانیه بود — هر بار همهٔ
-        // گزارش‌ها و دو سال مصرف از نو. تا چیزی ذخیره نشده و روز عوض نشده،
-        // همان عددهای قبلی درست‌اند.
-        var stamp = (PumpYaqobi.Services.Data.DataVersion.Current, Shamsi.Today());
-        if (stamp == _shownFor) return;
+        _shownLedger = ledger;
         _shownFor = stamp;
 
-        var petrolReports = await _host.StorageData.ReportsAsync(FuelType.Petrol);
-        var dieselReports = await _host.StorageData.ReportsAsync(FuelType.Diesel);
-
-        // ══ فقط آن‌قدر که لازم است، نه کلِ دفتر ══════════════════════════════
-        //
-        // گزارشِ صاحب ریپو: «بازگشت به صفحهٔ اصلی هم همان‌جور کند است.»
-        //
-        // ⚠️ و سنجش گفت چرا: این‌جا ‎ListAsync(null)‎ بود — یعنی **همهٔ
-        // مصارف و همهٔ ردیف‌های گاوصندوقِ همهٔ سال‌ها** با هر بار برگشتن به
-        // داشبورد به شیءِ کامل درمی‌آمدند. با دانهٔ کوچکِ آزمون دیده نمی‌شد؛
-        // ‎dashperf‎ با شش هزار ردیف گرفتش: ۲۲۲ میلی‌ثانیه فقط خواندنِ داده،
-        // و خطی با شمارِ ردیف بالا می‌رفت.
-        //
-        // ۱) مصارف: ‎ExpQuick‎ بیش از «امروز / هفته / ماه / سال» نمی‌خواهد.
-        //    ⚠️ ولی «هفته» می‌تواند از سرِ سال به سالِ پیش برگردد، پس سالِ
-        //    پیش هم خوانده می‌شود — دو سال، نه همهٔ سال‌ها.
-        var year = Shamsi.Of(AppClock.Now)[..4];
-        var prev = (int.Parse(year) - 1).ToString();
-        var expenses = await _host.ExpenseLedger.ListAsync(year + "/");
-        expenses = (await _host.ExpenseLedger.ListAsync(prev + "/")).Concat(expenses).ToList();
-        //    ⛔ ولی نوارِ «سال» شش ستون و یک سالِ پایه دارد (‎MakeBuckets‎) — تا
-        //    شش سال پیش. آن سال‌ها فقط تاریخ و مبلغ، نه کلِ شیء؛ وگرنه ستونِ سالِ
-        //    پیش‌تر «۰» و رشدش «داده کافی نیست» بود (۱۴۰۵/۰۷/۲۸).
-        for (var y = int.Parse(year) - 6; y < int.Parse(prev); y++)
-            expenses.AddRange(await _host.ExpenseLedger.SelectAsync(
-                e => new Expense { DateShamsi = e.DateShamsi, Amount = e.Amount }, y + "/"));
-
-        // ۲) گاوصندوق: ‎SafeBalance‎ ماندهٔ **همهٔ تاریخ** را می‌خواهد، پس
-        //    ردیف‌ها را نمی‌شود کم کرد — ولی چهار ستون بس است، نه کلِ شیء.
-        //    ⛔ تاریخ هم: «ورود/خروج»ِ کارت (‎Series‎) ردیفِ بی‌تاریخ را رد می‌کند
-        //    و تا ۱۴۰۵/۰۷/۲۸ همیشه «ورود ۰ · خروج ۰» بود.
-        var safe = await _host.SafeLedger.SelectAsync(e => new SafeEntry
+        async Task<PumpYaqobi.Services.Data.DashboardRead> ReadDetailAsync(string year)
         {
-            DateShamsi = e.DateShamsi,
-            Kind = e.Kind,
-            Amount = e.Amount,
-            Currency = e.Currency,
-        });
+            var petrolReports = await storage.ReportsAsync(FuelType.Petrol, ct);
+            var dieselReports = await storage.ReportsAsync(FuelType.Diesel, ct);
 
-        _db = new DashInput
-        {
-            Reports = petrolReports.Concat(dieselReports).ToList(),
-            Expenses = expenses,
-            SafeEntries = safe,
-        };
+            // ══ فقط آن‌قدر که لازم است، نه کلِ دفتر ══════════════════════════════
+            //
+            // گزارشِ صاحب ریپو: «بازگشت به صفحهٔ اصلی هم همان‌جور کند است.»
+            //
+            // ⚠️ و سنجش گفت چرا: این‌جا ‎ListAsync(null)‎ بود — یعنی **همهٔ
+            // مصارف و همهٔ ردیف‌های گاوصندوقِ همهٔ سال‌ها** با هر بار برگشتن به
+            // داشبورد به شیءِ کامل درمی‌آمدند. با دانهٔ کوچکِ آزمون دیده نمی‌شد؛
+            // ‎dashperf‎ با شش هزار ردیف گرفتش: ۲۲۲ میلی‌ثانیه فقط خواندنِ داده،
+            // و خطی با شمارِ ردیف بالا می‌رفت.
+            //
+            // ۱) مصارف: ‎ExpQuick‎ بیش از «امروز / هفته / ماه / سال» نمی‌خواهد.
+            //    ⚠️ ولی «هفته» می‌تواند از سرِ سال به سالِ پیش برگردد، پس سالِ
+            //    پیش هم خوانده می‌شود — دو سال، نه همهٔ سال‌ها.
+            var prev = (int.Parse(year) - 1).ToString();
+            var expenses = await ExpenseLedger.ListAsync(year + "/");
+            expenses = (await ExpenseLedger.ListAsync(prev + "/")).Concat(expenses).ToList();
+            //    ⛔ ولی نوارِ «سال» شش ستون و یک سالِ پایه دارد (‎MakeBuckets‎) — تا
+            //    شش سال پیش. آن سال‌ها فقط تاریخ و مبلغ، نه کلِ شیء؛ وگرنه ستونِ سالِ
+            //    پیش‌تر «۰» و رشدش «داده کافی نیست» بود (۱۴۰۵/۰۷/۲۸).
+            for (var y = int.Parse(year) - 6; y < int.Parse(prev); y++)
+                expenses.AddRange(await ExpenseLedger.SelectAsync(
+                    e => new Expense { DateShamsi = e.DateShamsi, Amount = e.Amount }, y + "/"));
 
-        _threshold = _host.Settings.GetDecimal(
-            PumpYaqobi.Services.Data.SettingsService.LowStockThreshold, 1000m);
+            // ۲) گاوصندوق: ‎SafeBalance‎ ماندهٔ **همهٔ تاریخ** را می‌خواهد، پس
+            //    ردیف‌ها را نمی‌شود کم کرد — ولی چهار ستون بس است، نه کلِ شیء.
+            //    ⛔ تاریخ هم: «ورود/خروج»ِ کارت (‎Series‎) ردیفِ بی‌تاریخ را رد می‌کند
+            //    و تا ۱۴۰۵/۰۷/۲۸ همیشه «ورود ۰ · خروج ۰» بود.
+            ct.ThrowIfCancellationRequested();
+            var safe = await SafeLedger.SelectAsync(e => new SafeEntry
+            {
+                DateShamsi = e.DateShamsi,
+                Kind = e.Kind,
+                Amount = e.Amount,
+                Currency = e.Currency,
+            });
 
-        var pPur = await _host.StorageData.PurchasesAsync(FuelType.Petrol);
-        var dPur = await _host.StorageData.PurchasesAsync(FuelType.Diesel);
-        // اصلاحِ میله‌زنی این‌جا هم شمرده می‌شود، وگرنه داشبورد و صفحهٔ مخزن
-        // دو عددِ مختلف نشان می‌دادند
-        var pDip = await _host.StorageData.DipsAsync(FuelType.Petrol);
-        var dDip = await _host.StorageData.DipsAsync(FuelType.Diesel);
-        _petrolStock = _host.Storage.Tank(pPur, petrolReports, _threshold, pDip).Current;
-        _dieselStock = _host.Storage.Tank(dPur, dieselReports, _threshold, dDip).Current;
-        //  مخزن‌های شماره‌دار (۱۴۰۵/۰۷/۲۲): هر مخزن ردیفِ خودش در «وضعیت سوخت‌ها»
-        _petrolTanks = await _host.StorageData.TankLevelsAsync(FuelType.Petrol);
-        _dieselTanks = await _host.StorageData.TankLevelsAsync(FuelType.Diesel);
-        _petrolCap = _host.Settings.GetDecimal("tankCapacity_petrol", 0m);
-        _dieselCap = _host.Settings.GetDecimal("tankCapacity_diesel", 0m);
+            var charts = new DashInput
+            {
+                Reports = petrolReports.Concat(dieselReports).ToList(),
+                Expenses = expenses,
+                SafeEntries = safe,
+            };
 
-        _debt = await BuildDebtInfoAsync();
-        FootNote = (_host.Settings.GetString(PumpYaqobi.Services.Data.SettingsService.StationName)
-                    is { Length: > 0 } sn ? sn : "سامانهٔ مدیریتِ پمپ بنزین")
-                   + " — نسخهٔ " + Update.AppVersion.Current;
-        Render();
+            var pPur = await storage.PurchasesAsync(FuelType.Petrol, ct);
+            var dPur = await storage.PurchasesAsync(FuelType.Diesel, ct);
+            // اصلاحِ میله‌زنی این‌جا هم شمرده می‌شود، وگرنه داشبورد و صفحهٔ مخزن
+            // دو عددِ مختلف نشان می‌دادند
+            var pDip = await storage.DipsAsync(FuelType.Petrol, ct);
+            var dDip = await storage.DipsAsync(FuelType.Diesel, ct);
+            var petrol = tankCalc.Tank(pPur, petrolReports, threshold, pDip).Current;
+            var diesel = tankCalc.Tank(dPur, dieselReports, threshold, dDip).Current;
+            return new(charts, new(), petrol, diesel);
+        }
     }
 
     private DashDebtInfo _debt;
     private (decimal All, decimal Petrol, decimal Diesel) _debtByFuel;
-
-    private async Task<DashDebtInfo> BuildDebtInfoAsync()
-    {
-        // ⚠️ فقط شمارش، نه فهرست: این عدد تنها جایی است که این فهرست به کار
-        // می‌آمد (‎persons.Count‎).
-        var persons = await _host.Debtors.CountAsync();
-        // ⚠️ جمع‌ها از دیتابیس، بی خواندنِ ردیف‌ها — داشبورد هم مثلِ نوارِ بالا
-        // با هر باز شدن این را می‌خواهد.
-        var balances = await _host.Debtors.ActiveTotalsAsync();
-        var total = balances.All.Albaqi;
-        _debtByFuel = (total, balances.Petrol.Albaqi, balances.Diesel.Albaqi);
-
-        var companies = await _host.Companies.ListAsync();
-        var comps = companies.Count(c => _host.Company.Summarize(c, c.Rows).AlbaqiAfn > 0);
-        var invoices = await _host.Invoices.CountAsync();   // شمارش، نه فهرست
-        return new DashDebtInfo(total, persons, invoices, comps);
-    }
 
     /// <summary>
     /// کلیدِ کوچکِ «نوارِ عددهای بالا» (۱۴۰۵/۰۷/۱۶ — ‎Services.BannerPref‎). ⛔ فقط
