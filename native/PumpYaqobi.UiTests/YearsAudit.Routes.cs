@@ -20,8 +20,74 @@ internal static partial class YearsAudit
     static partial void ProbeRoutes(MainWindow win, MainViewModel vm, string filter, ref int? result)
         => result = Routes(win, vm, filter);
 
+    // Only run in the isolated years process, before Avalonia or any background
+    // modules start. Do not use this process-wide pool limit in unit test hosts.
+    private static int ReceiptPressure(AppHost host)
+    {
+        var section = new ParchaReceiptSectionViewModel(host);
+        section.RefreshAsync().GetAwaiter().GetResult();
+        var first = section.Rows.First().Entity.Id;
+        section.LastPageCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+        var last = section.Rows.First().Entity.Id;
+        if (!section.IsPaged || first == last) throw new InvalidOperationException("Need two receipt pages");
+
+        const int workers = 4;
+        ThreadPool.GetMaxThreads(out var max, out var maxIo);
+        ThreadPool.GetMinThreads(out var min, out var minIo);
+        int failures = 0;
+        try
+        {
+            if (!ThreadPool.SetMinThreads(workers, minIo) || !ThreadPool.SetMaxThreads(workers, maxIo))
+                throw new NotSupportedException("Could not bound the worker pool");
+            for (int pass = 1; pass <= 6; pass++)
+            {
+                using var ready = new CountdownEvent(workers);
+                using var done = new CountdownEvent(workers);
+                using var release = new ManualResetEventSlim();
+                for (int i = 0; i < workers; i++)
+                    ThreadPool.QueueUserWorkItem(_ =>
+                    {
+                        ready.Signal();
+                        release.Wait(10_000);
+                        done.Signal();
+                    });
+                try
+                {
+                    if (!ready.Wait(5000)) throw new TimeoutException("Workers were not occupied");
+                    var timer = new Thread(() => { Thread.Sleep(1500); release.Set(); }) { IsBackground = true };
+                    timer.Start();
+                    try
+                    {
+                        var toFirst = pass % 2 == 1;
+                        var command = toFirst ? section.FirstPageCommand : section.LastPageCommand;
+                        var watch = Stopwatch.StartNew();
+                        command.ExecuteAsync(null).GetAwaiter().GetResult();
+                        var ms = watch.Elapsed.TotalMilliseconds;
+                        var ok = section.Rows.Count == 256 && section.Rows[0].Entity.Id == (toFirst ? first : last);
+                        Console.WriteLine(FormattableString.Invariant($"PRESSURE pass={pass} workers={workers} ms={ms:F2} verified={ok}"));
+                        if (!ok || ms > 300) failures++;
+                    }
+                    finally { timer.Join(); }
+                }
+                finally
+                {
+                    release.Set();
+                    done.Wait();
+                }
+            }
+        }
+        finally
+        {
+            ThreadPool.SetMaxThreads(max, maxIo);
+            ThreadPool.SetMinThreads(min, minIo);
+        }
+        return failures == 0 ? 0 : 1;
+    }
+
     private static int QueryAudit(AppHost host)
     {
+        if (Environment.GetEnvironmentVariable("PUMP_RECEIPT_PRESSURE") == "1")
+            return ReceiptPressure(host);
         var failures = 0;
         void Sample(string key, Func<int> query)
         {

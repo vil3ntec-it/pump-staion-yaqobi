@@ -14,7 +14,9 @@ $env:PUMP_QUERY_AUDIT='1'
 dotnet run --no-build -c Release --project native/PumpYaqobi.UiTests -- years
 ```
 
-Remove PUMP_QUERY_AUDIT before measuring UI again. It takes precedence. A comma-separated route filter such as `debt/person/archive,invoices,history/chakana,rasid` also opens the required parents. An asterisk selects every registered section, its direct children, the history kinds and the extra paths in YearsAudit.Routes. The fixture puts every fourth invoice up to ID 1744 in pending status for these checks.
+To reproduce worker contention, start another disposable process with PUMP_QUERY_AUDIT=1 and PUMP_RECEIPT_PRESSURE=1, then run the same years command. Only this opt-in check temporarily occupies four pool workers for 1.5 seconds. It alternates between the first and last receipt pages six times after warm-up, verifies the actual row IDs and fails above 300 ms. It measures the view model up to row replacement. Painting, first open, outstanding receipt totals and the 100M-row fixture need separate measurements.
+
+Remove PUMP_RECEIPT_PRESSURE before measuring other queries. Remove PUMP_QUERY_AUDIT before measuring UI again. It takes precedence. A comma-separated route filter such as `debt/person/archive,invoices,history/chakana,rasid` also opens the required parents. An asterisk selects every registered section, its direct children, the history kinds and the extra paths in YearsAudit.Routes. The fixture puts every fourth invoice up to ID 1744 in pending status for these checks.
 
 - ROUTE gives cumulative milliseconds through dispatch, completed navigation, and settled Avalonia headless layout, plus mounted state, row count when instrumented (-1 otherwise) and working set. A visit above 300 ms or a failed mount makes the run fail. These timings omit setup, background totals, the physical display and network.
 - SCROLL samples the page scroll surface separately. STATIC and absent scroll samples do not prove scrolling performance. INVENTORY counts visible controls and does not exercise every control.

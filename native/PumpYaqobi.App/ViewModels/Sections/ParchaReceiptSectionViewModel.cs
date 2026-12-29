@@ -230,12 +230,17 @@ public sealed partial class ParchaReceiptSectionViewModel : SectionViewModel, IR
             if (!await FlushReceiptsAsync(Rows.ToArray())) return;
             if (request != _request || ledger != _host.DbPath) return;
             var service = _host.ParchaReceipts;
-            var page = await Task.Run(() => service.ReadPage(anchor, reverse));
+            // A synchronous SQLite seek must not queue behind long-running scans
+            // and backups on the shared pool. The pager is disabled during the read.
+            Task<LedgerPage<ParchaReceipt>> ReadWindow(LedgerCursor? mark, bool backwards) =>
+                Task.Factory.StartNew(() => service.ReadPage(mark, backwards),
+                    CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            var page = await ReadWindow(anchor, reverse);
             if (page.Items.Count == 0 && anchor.HasValue)
             {
                 anchor = null;
                 reverse = !reverse;
-                page = await Task.Run(() => service.ReadPage(null, reverse));
+                page = await ReadWindow(null, reverse);
             }
             if (request != _request || ledger != _host.DbPath) return;
             _sumRead?.Cancel();
@@ -296,10 +301,10 @@ public sealed partial class ParchaReceiptSectionViewModel : SectionViewModel, IR
     private async Task<bool> FlushReceiptsAsync(ParchaReceiptRowViewModel[] rows)
     {
         var generation = RowViewModel.LedgerGeneration;
-        foreach (var row in rows)
+        foreach (var r in rows)
         {
             if (generation != RowViewModel.LedgerGeneration) return false;
-            if (row.IsDirty) await row.FlushAsync();
+            await r.FlushAsync();
         }
         if (generation != RowViewModel.LedgerGeneration) return false;
         if (!rows.Any(r => r.IsDirty)) return true;
