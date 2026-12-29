@@ -68,6 +68,50 @@ public class CompanyArchiveTests : IDisposable
     }
 
     [Fact]
+    public async Task Dip_windows_round_trip_date_ties_without_losing_historical_adjustments()
+    {
+        var (_, data, factory) = Host();
+        using var db = factory.Create();
+        for (int i = 1; i <= 647; i++)
+            db.TankDips.Add(new TankDip
+            {
+                Fuel = i % 7 == 0 ? FuelType.Diesel : FuelType.Petrol,
+                DateShamsi = i <= 510 ? "1405/01/01" : "1405/02/21",
+                Measured = 345.19m + i, Expected = i * 2.618m,
+                BookAdjust = i % 3 == 0 ? 0m : i % 2 == 0 ? 0.000000001m : -7.015m
+            });
+        await db.SaveChangesAsync();
+        await db.Database.ExecuteSqlRawAsync("UPDATE TankDips SET BookAdjust='0' WHERE Id=3");
+        await db.Database.ExecuteSqlRawAsync("UPDATE TankDips SET BookAdjust='0.0' WHERE Id=6");
+        await db.Database.ExecuteSqlRawAsync("UPDATE TankDips SET DeletedAt='2026-01-01' WHERE Id=5");
+        foreach (var fuel in new[] { FuelType.Petrol, FuelType.Diesel })
+        {
+            var all = (await data.DipsAsync(fuel)).OrderByDescending(d => d.DateKey).ThenByDescending(d => d.Id).ToList();
+            var read = data.ReadDipPage(fuel);
+            var seen = new List<long>();
+            while (true)
+            {
+                Assert.InRange(read.Rows.Count, 1, StorageDataService.DipPageSize);
+                seen.AddRange(read.Rows.Select(d => d.Id));
+                if (!read.More) break;
+                var last = read.Rows[^1];
+                var older = data.ReadDipPage(fuel, (last.DateKey, last.Id));
+                var first = older.Rows[0];
+                var back = data.ReadDipPage(fuel, (first.DateKey, first.Id), true);
+                Assert.Equal(read.Rows.Select(d => d.Id), back.Rows.Select(d => d.Id));
+                read = older;
+            }
+            Assert.Equal(all.Select(d => d.Id), seen);
+            Assert.Equal(all.Sum(d => d.BookAdjust), data.DipAdjustment(fuel));
+            var sums = data.ReadDipTotals(fuel, default);
+            Assert.Equal(all.Count, sums.Count);
+            Assert.Equal(all.Sum(d => d.Measured - d.Expected), sums.Difference);
+            Assert.Equal(all.Where(d => d.BookAdjust != 0m).Sum(d => d.Measured - d.Expected), sums.Applied);
+        }
+        Assert.Throws<OperationCanceledException>(() => data.ReadDipTotals(FuelType.Petrol, new CancellationToken(true)));
+    }
+
+    [Fact]
     public async Task Purchase_window_matches_all_totals_print_and_order_through_date_ties_and_deletions()
     {
         var (_, service, factory) = Host();

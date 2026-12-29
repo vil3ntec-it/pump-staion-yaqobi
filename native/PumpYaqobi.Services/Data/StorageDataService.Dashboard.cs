@@ -72,7 +72,7 @@ public sealed partial class StorageDataService
             var purchases = db.FuelPurchases.AsNoTracking().Where(x => x.Fuel == fuel)
                 .OrderByDescending(x => x.DateKey).ThenByDescending(x => x.Id)
                 .Select(p => new FuelPurchase { Liters = p.Liters, TotalUsd = p.TotalUsd, TotalAfn = p.TotalAfn });
-            var dips = db.TankDips.AsNoTracking().Where(x => x.Fuel == fuel)
+            var dips = Adjustments(db.TankDips, fuel)
                 .OrderByDescending(x => x.DateKey).Select(d => new TankDip { BookAdjust = d.BookAdjust });
             return _calc.Tank(Check(purchases), sold, threshold, Check(dips)).Current;
         }

@@ -376,6 +376,72 @@ public sealed partial class StorageDataService
     }
 
     // ── میله‌زنی ───────────────────────────────────────────────────────────
+    // BookAdjust is decimal TEXT. Exclude only exact zero representations
+    // shared by old imports and EF. Never cast real adjustments to SQLite REAL.
+    private static IQueryable<TankDip> Adjustments(DbSet<TankDip> dips, FuelType fuel) =>
+        dips.FromSqlRaw("SELECT * FROM TankDips WHERE DeletedAt IS NULL AND BookAdjust NOT IN ('0','0.0')")
+            .AsNoTracking().Where(d => d.Fuel == fuel);
+
+    public decimal DipAdjustment(FuelType fuel, CancellationToken ct = default)
+    {
+        _perm.Require(Permission.ViewData);
+        using var db = _dbf.Create();
+        decimal sum = 0m;
+        foreach (var value in Adjustments(db.TankDips, fuel).OrderByDescending(d => d.DateKey)
+                     .ThenByDescending(d => d.Id).Select(d => d.BookAdjust))
+        {
+            ct.ThrowIfCancellationRequested();
+            sum += value;
+        }
+        return sum;
+    }
+
+    public const int DipPageSize = 128;
+
+    public (List<TankDip> Rows, bool More) ReadDipPage(FuelType fuel, (int Date, long Id)? anchor = null,
+        bool newer = false, CancellationToken ct = default)
+    {
+        _perm.Require(Permission.ViewData);
+        ct.ThrowIfCancellationRequested();
+        using var db = _dbf.Create();
+        IQueryable<TankDip> source = db.TankDips;
+        if (anchor is { } key)
+        {
+            // Tuple seek keeps the same-day tail bounded as well.
+            source = newer
+                ? db.TankDips.FromSqlInterpolated($"SELECT * FROM TankDips WHERE (DateKey,Id) > ({key.Date},{key.Id})")
+                : db.TankDips.FromSqlInterpolated($"SELECT * FROM TankDips WHERE (DateKey,Id) < ({key.Date},{key.Id})");
+        }
+        var q = source.AsNoTracking().Where(d => d.Fuel == fuel);
+        var ordered = newer ? q.OrderBy(d => d.DateKey).ThenBy(d => d.Id)
+            : q.OrderByDescending(d => d.DateKey).ThenByDescending(d => d.Id);
+        var rows = ordered.Take(DipPageSize + 1).ToList();
+        bool more = rows.Count > DipPageSize;
+        if (more) rows.RemoveAt(DipPageSize);
+        if (newer) rows.Reverse();
+        return (rows, more);
+    }
+
+    public (long Count, decimal Difference, decimal Applied) ReadDipTotals(FuelType fuel, CancellationToken ct)
+    {
+        _perm.Require(Permission.ViewData);
+        ct.ThrowIfCancellationRequested();
+        using var db = _dbf.Create();
+        decimal difference = 0m, applied = 0m;
+        long count = 0;
+        foreach (var row in db.TankDips.AsNoTracking().Where(d => d.Fuel == fuel)
+                     .OrderByDescending(d => d.DateKey).ThenByDescending(d => d.Id)
+                     .Select(d => new { d.Measured, d.Expected, d.BookAdjust }))
+        {
+            ct.ThrowIfCancellationRequested();
+            var diff = row.Measured - row.Expected;
+            difference += diff;
+            if (row.BookAdjust != 0m) applied += diff;
+            count++;
+        }
+        return (count, difference, applied);
+    }
+
     public async Task<List<TankDip>> DipsAsync(FuelType fuel, CancellationToken ct = default)
     {
         _perm.Require(Permission.ViewData);
@@ -511,7 +577,7 @@ public sealed partial class StorageDataService
             .Select(p => new DrawIn(p.DateKey, p.Id, p.Liters, p.PerLiter));
         var sales = db.Reports.AsNoTracking().Where(r => r.Fuel == fuel)
             .Select(r => new { Day = (decimal?)r.DayShift!.Sale, Night = (decimal?)r.NightShift!.Sale });
-        var adjust = db.TankDips.AsNoTracking().Where(d => d.Fuel == fuel && d.BookAdjust != 0m)
+        var adjust = Adjustments(db.TankDips, fuel).Where(d => d.BookAdjust != 0m)
                              .Select(d => d.BookAdjust);
         decimal sold = 0m, adjustment = 0m;
         await foreach (var r in sales.AsAsyncEnumerable().WithCancellation(ct))
@@ -589,7 +655,7 @@ public sealed partial class StorageDataService
             .Select(r => new { r.DateKey, Day = (decimal?)r.DayShift!.Sale, Night = (decimal?)r.NightShift!.Sale })
             .ToListAsync(ct);
         var outs = sales.Select(r => new TankOut(r.DateKey, (r.Day ?? 0m) + (r.Night ?? 0m))).ToList();
-        var dips = await db.TankDips.AsNoTracking().Where(d => d.Fuel == fuel && d.BookAdjust != 0m)
+        var dips = await Adjustments(db.TankDips, fuel).Where(d => d.BookAdjust != 0m)
                            .Select(d => new { d.DateKey, d.BookAdjust }).ToListAsync(ct);
         outs.AddRange(dips.Select(d => new TankOut(d.DateKey, -d.BookAdjust)));
 
