@@ -298,8 +298,21 @@ public static class StationSnapshot
         var tank = new Dictionary<string, object?>();
         foreach (var (key, fuel) in new[] { ("petrol", FuelType.Petrol), ("diesel", FuelType.Diesel) })
         {
-            var purchases = await host.StorageData.PurchasesAsync(fuel, ct);
-            buys?.AddRange(purchases);
+            IEnumerable<FuelPurchase> purchases;
+            if (buys == null)
+            {
+                // AlertWatch needs the balances only. Do not retain a second
+                // copy of every purchase while a large ledger is being opened.
+                var storage = host.StorageData;
+                var book = await Task.Run(() => storage.ReadPurchaseBook(fuel, ct), ct);
+                purchases = book.Tail.WithHead(book.Head);
+            }
+            else
+            {
+                var details = await host.StorageData.PurchasesAsync(fuel, ct);
+                buys.AddRange(details);
+                purchases = details;
+            }
             var sold = await host.StorageData.ShiftSumsAsync(fuel, ct);
             var dips = await host.StorageData.DipsAsync(fuel, ct);
 
