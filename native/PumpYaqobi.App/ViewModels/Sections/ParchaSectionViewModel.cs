@@ -1004,6 +1004,7 @@ public sealed partial class ParchaSectionViewModel : SectionViewModel, ICtrlTabH
     public bool ShowReportList => ReportsOpen && OpenReport is null;
     public bool ShowReportDetail => ReportsOpen && OpenReport is not null;
     public bool ShowMain => !ReportsOpen;
+    public ParchaSectionViewModel? ReportsPage => ReportsOpen ? this : null;
     public bool NoReports => ReportsOpen && !ReadingReports && ReportYears.Count == 0;
     public Task LogTask { get; private set; } = Task.CompletedTask;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(NoReports))] private bool _readingReports;
@@ -1013,6 +1014,7 @@ public sealed partial class ParchaSectionViewModel : SectionViewModel, ICtrlTabH
 
     partial void OnReportsOpenChanged(bool v)
     {
+        OnPropertyChanged(nameof(ReportsPage));
         foreach (var n in new[] { nameof(ShowReportList), nameof(ShowReportDetail), nameof(ShowMain), nameof(NoReports) })
             OnPropertyChanged(n);
         _pageAnchor = null;

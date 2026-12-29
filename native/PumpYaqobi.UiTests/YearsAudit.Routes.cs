@@ -357,8 +357,11 @@ internal static partial class YearsAudit
                 if (dense) AuditLedger(win, sec, sec.Id, Visit);
                 if (sec is ParchaSectionViewModel pa && dense && Environment.GetEnvironmentVariable("PUMP_DENSE_TABLE") == "Reports")
                 {
+                    bool Mounted() => win.GetVisualDescendants().OfType<Avalonia.Controls.StackPanel>()
+                        .Any(panel => panel.Name == "ReportsPanel" && panel.DataContext == pa);
+                    if (Mounted()) throw new InvalidOperationException("Reports built before navigation");
                     Visit("shifts/reports", () => { pa.ReportsOpen = true; return pa.LogTask; },
-                        () => pa.ShowReportList && pa.Reports.Count > 0, () => pa.Reports.Count);
+                        () => Mounted() && pa.ShowReportList && pa.Reports.Count > 0, () => pa.Reports.Count);
                     if (pa.HasOlderReports && pa.Reports.Count > 0)
                     {
                         var first = pa.Reports.Select(x => x.Entity.Id).ToArray();
@@ -373,6 +376,7 @@ internal static partial class YearsAudit
                     }
                     pa.ReportsOpen = false;
                     Settle(win);
+                    if (Mounted()) throw new InvalidOperationException("Reports retained after closing");
                 }
                 if (sec is AttendanceSectionViewModel att && dense && Environment.GetEnvironmentVariable("PUMP_DENSE_TABLE") == "Attendance")
                 {

@@ -325,7 +325,11 @@
     </Grid>
 
     <!-- ══ صفحهٔ گزارش‌ها — ماه‌به‌ماه و سال‌به‌سال، فقط‌خواندنی ═════════════ -->
-    <StackPanel Spacing="12" IsVisible="{Binding ReportsOpen}">
+    <ContentControl IsVisible="{Binding ReportsOpen}" Content="{Binding ReportsPage}"
+                    HorizontalContentAlignment="Stretch">
+      <ContentControl.DataTemplates>
+        <DataTemplate DataType="vm:ParchaSectionViewModel" x:DataType="vm:ParchaSectionViewModel">
+    <StackPanel Spacing="12" Name="ReportsPanel">
       <Border Classes="panel" Padding="14,10">
         <Grid ColumnDefinitions="Auto,*,Auto">
           <Button Grid.Column="0" Content="‹ برگشت" FontWeight="Bold"
@@ -499,6 +503,9 @@
         </ItemsControl>
       </StackPanel>
     </StackPanel>
+        </DataTemplate>
+      </ContentControl.DataTemplates>
+    </ContentControl>
     </Panel>
   </c:SectionPage>
 </UserControl>
