@@ -1084,15 +1084,16 @@ public sealed partial class WaraqPageViewModel : ObservableObject, IRowBatchHost
 /// </summary>
 public sealed class WaraqCardViewModel
 {
-    public WaraqCardViewModel(WaraqEntry w, WaraqService calc)
+    public WaraqCardViewModel(WaraqCardData summary)
     {
+        var w = summary.Header;
         Entity = w;
         Title = string.IsNullOrWhiteSpace(w.DateShamsi) ? "—" : w.DateShamsi;
 
         var day = w.Shifts.FirstOrDefault(s => s.Kind == ShiftKind.Day);
         var night = w.Shifts.FirstOrDefault(s => s.Kind == ShiftKind.Night);
-        var d = day is null ? default : calc.ShiftTotals(day);
-        var n = night is null ? default : calc.ShiftTotals(night);
+        var d = summary.Day;
+        var n = summary.Night;
 
         var workers = new[] { day?.WorkerName, night?.WorkerName }
             .Where(x => !string.IsNullOrWhiteSpace(x)).ToArray();
@@ -1526,14 +1527,40 @@ public sealed partial class WaraqSectionViewModel : SectionViewModel
 
     private long _seenVersion = -1;
 
+    private CancellationTokenSource? _cardRead;
+    public override void OnDeactivated()
+    {
+        if (_cardRead is not null)
+        {
+            _seenVersion = -1;
+            _cardRead.Cancel();
+        }
+    }
+
     public async Task ReloadAsync()
     {
+        _cardRead?.Cancel();
+        using var pending = _cardRead = new CancellationTokenSource();
+        var month = Month;
+        var ledger = _host.DbPath;
+        var data = _host.WaraqData;
+        var calc = _host.Waraq;
         Sheets.Clear();
         Cards.Clear();
-        foreach (var w in await _host.WaraqData.ListAsync(Month))
+        try
         {
-            Sheets.Add(w);
-            Cards.Add(new WaraqCardViewModel(w, _host.Waraq));
+            var cards = await Task.Run(() => data.ReadCards(month, calc, pending.Token), pending.Token);
+            if (pending.IsCancellationRequested || ledger != _host.DbPath || month != Month) return;
+            foreach (var item in cards)
+            {
+                Sheets.Add(item.Header);
+                Cards.Add(new WaraqCardViewModel(item));
+            }
+        }
+        catch (OperationCanceledException) when (pending.IsCancellationRequested) { return; }
+        finally
+        {
+            if (ReferenceEquals(_cardRead, pending)) _cardRead = null;
         }
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(EmptyText));

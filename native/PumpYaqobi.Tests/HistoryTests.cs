@@ -155,6 +155,68 @@ public class HistoryTests : IDisposable
         Match(all.Where(x => x.DateKey == 14040301), lines);
     }
 
+    [Fact]
+    public async Task Waraq_streamed_cards_and_history_preserve_all_day_night_figures()
+    {
+        var (h, factory) = Host();
+        var user = new UserSession();
+        user.SignIn(UserRole.Admin, "آزمون");
+        var perm = new PermissionService(user);
+        var data = new WaraqDataService(factory, perm, new TrashService(factory, perm, user));
+        var calc = new WaraqService();
+        using (var db = factory.Create())
+        {
+            for (int day = 1; day <= 15; day++)
+            {
+                var entry = new WaraqEntry { DateKey = 14040200 + day, DateShamsi = $"1404/02/{day:00}",
+                    DeletedAt = day == 6 ? DateTime.UtcNow : null };
+                db.WaraqEntries.Add(entry);
+                foreach (var kind in new[] { ShiftKind.Night, ShiftKind.Day })
+                {
+                    var s = new WaraqShift { Kind = kind, WorkerName = $"worker{day}", FabricDebt = day + .01m,
+                        PricePerLiter = 30m, PricePerLiterDiesel = 35m,
+                        DeletedAt = day == 3 && kind == ShiftKind.Night ? DateTime.UtcNow : null };
+                    entry.Shifts.Add(s);
+                    if (day == 5) continue;
+                    if (day != 7)
+                    {
+                        s.Pumps.Add(new WaraqPump { PricePerLiter = 31m, Debt = .11m, Start = 10, End = 31, TestLiters = .5m });
+                        s.Pumps.Add(new WaraqPump { PricePerLiter = 36m, Fuel = FuelType.Diesel, End = day + .5m });
+                        s.Pumps.Add(new WaraqPump { End = 1000, PricePerLiter = 80, DeletedAt = DateTime.UtcNow });
+                    }
+                    for (int i = 0; i < (day == 15 ? 1100 : 12); i++)
+                        s.Transactions.Add(new WaraqTransaction
+                        {
+                            Name = i % 4 == 0 ? "   " : $"n{i}", Fuel = i % 2 == 0 ? FuelType.Diesel : FuelType.Petrol,
+                            AmountAuto = i % 3 == 0 ? null : i % 3 == 1,
+                            Type = i % 5 == 0 ? WaraqTxnType.Expense : WaraqTxnType.Debt,
+                            Liters = 2m, Amount = i % 6 == 0 ? 70m : 3.125m,
+                            DeletedAt = i % 7 == 0 ? DateTime.UtcNow : null
+                        });
+                }
+            }
+            await db.SaveChangesAsync();
+        }
+        var full = await data.ListAsync("1404/02");
+        var cards = data.ReadCards("1404/02", calc, default);
+        Assert.Equal(full.Select(w => w.Id), cards.Select(c => c.Header.Id));
+        foreach (var (sheet, card) in full.Zip(cards))
+        {
+            Assert.All(card.Header.Shifts, s => Assert.Empty(s.Transactions));
+            Assert.Equal(calc.ShiftTotals(sheet.Shifts.FirstOrDefault(s => s.Kind == ShiftKind.Day)!), card.Day);
+            Assert.Equal(calc.ShiftTotals(sheet.Shifts.FirstOrDefault(s => s.Kind == ShiftKind.Night)!), card.Night);
+        }
+        Assert.Empty(data.ReadCards("1404/01", calc, default));
+        var page = await h.TryPageAsync("waraq");
+        Assert.NotNull(page);
+        Assert.True(page!.Next);
+        var lines = new List<HistoryRow>();
+        h.ForEachHistoryPage("waraq", 14040201, 14040231, lines.AddRange);
+        var feed = await h.FeedAsync("waraq");
+        Assert.Equal(25, feed.Count);
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(feed), System.Text.Json.JsonSerializer.Serialize(lines));
+    }
+
     private (HistoryService H, PumpDbFactory Db) Host()
     {
         var dbf = new PumpDbFactory(_file);

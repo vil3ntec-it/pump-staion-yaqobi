@@ -63,7 +63,8 @@ public class SchemaFromModelTests : IDisposable
             // the fixture from dropping Liters and other indexed columns.
             using (var old = c.CreateCommand())
             {
-                old.CommandText = "DROP INDEX IX_DebtRows_HistoryHidden; DROP INDEX IX_RetailRows_HistoryHidden;";
+                old.CommandText = "DROP INDEX IX_DebtRows_HistoryHidden; DROP INDEX IX_RetailRows_HistoryHidden;"
+                    + "DROP INDEX IX_AmanatRows_History; DROP INDEX IX_WaraqTransactions_LiveShiftId;";
                 old.ExecuteNonQuery();
             }
             foreach (var (t, col, _) in model)
@@ -89,9 +90,11 @@ public class SchemaFromModelTests : IDisposable
             restored.CommandText = """
                 SELECT count(*) FROM sqlite_master WHERE type='index' AND
                     ((name='IX_DebtRows_HistoryHidden' AND tbl_name='DebtRows') OR
-                     (name='IX_RetailRows_HistoryHidden' AND tbl_name='RetailRows'))
+                     (name='IX_RetailRows_HistoryHidden' AND tbl_name='RetailRows') OR
+                     (name='IX_AmanatRows_History' AND tbl_name='AmanatRows') OR
+                     (name='IX_WaraqTransactions_LiveShiftId' AND tbl_name='WaraqTransactions'))
                 """;
-            Assert.Equal(2L, (long)restored.ExecuteScalar()!);
+            Assert.Equal(4L, (long)restored.ExecuteScalar()!);
             var missing = model.Where(m => !Columns(c, m.Table).Contains(m.Column)).Select(m => m.Table + "." + m.Column).ToList();
             Assert.True(missing.Count == 0, "برنگشت: " + string.Join(", ", missing));
         }

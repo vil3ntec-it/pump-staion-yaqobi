@@ -803,27 +803,46 @@ public sealed partial class HistoryService
                 var debtN = sd.Transactions.Count(WaraqService.IsDebtRow);
                 var expN = sd.Transactions.Count(x => !WaraqService.IsDebtRow(x)
                                                  && (!string.IsNullOrWhiteSpace(x.Name) || _waraq.TxnAmount(sd, x) != 0m));
-                var workers = string.Join("، ", sd.Pumps.Select(p => p.Worker?.Trim()).Where(x => !string.IsNullOrEmpty(x)).Distinct());
-                if (workers.Length == 0) workers = string.IsNullOrWhiteSpace(sd.WorkerName) ? "—" : sd.WorkerName!.Trim();
-                var when = sd.Kind == ShiftKind.Night ? "🌙 شب" : "☀️ روز";
-                var liters = t.PetrolLiters + t.DieselLiters;
-                var sales = Math.Round(t.Net, 0, MidpointRounding.AwayFromZero);   // ⛔ منهای قرض و مصرف
-
-                list.Add(new HistoryRow("waraq", w.DateShamsi ?? "", w.DateKey,
-                    "📝 ورق " + (w.DateShamsi ?? "") + " — " + when,
-                    Shamsi.Money(debtN) + " قرض (" + Shamsi.Money(Math.Round(t.Debt)) + ") · "
-                        + Shamsi.Money(expN) + " مصرف (" + Shamsi.Money(Math.Round(t.Expenses)) + ") · فروش "
-                        + Shamsi.Money(sales),
-                    sales, " افغانی", "in",
-                    new[]
-                    {
-                        Date(w.DateShamsi), when, workers,
-                        Shamsi.Money(debtN), Shamsi.Money(Math.Round(t.Debt, 0, MidpointRounding.AwayFromZero)) + " افغانی",
-                        Shamsi.Money(expN), Shamsi.Money(Math.Round(t.Expenses, 0, MidpointRounding.AwayFromZero)) + " افغانی",
-                        Shamsi.Money(liters) + " لیتر", Shamsi.Money(sales) + " افغانی",
-                    }));
+                list.Add(WaraqLine(w, sd, t, debtN, expN));
             }
         return list;
+    }
+
+    private static List<HistoryRow> WaraqPage(List<WaraqSummary> summaries)
+    {
+        var result = new List<HistoryRow>();
+        foreach (var page in summaries.OrderByDescending(w => w.Entry.DateKey))
+        {
+            var before = result.Count;
+            foreach (var s in page.Shifts.OrderBy(s => s.Shift.Kind == ShiftKind.Night ? 1 : 0))
+                if (s.Named || s.Shift.Pumps.Count > 0)
+                    result.Add(WaraqLine(page.Entry, s.Shift, s.Totals, s.DebtCount, s.ExpenseCount));
+            if (result.Count == before) throw new InvalidDataException("Empty history sheet");
+        }
+        return result;
+    }
+
+    private static HistoryRow WaraqLine(WaraqEntry w, WaraqShift sd, WaraqShiftTotals t, int debtN, int expN)
+    {
+        var workers = string.Join("، ", sd.Pumps.Select(p => p.Worker?.Trim()).Where(x => !string.IsNullOrEmpty(x)).Distinct());
+        if (workers.Length == 0) workers = string.IsNullOrWhiteSpace(sd.WorkerName) ? "—" : sd.WorkerName!.Trim();
+        var when = sd.Kind == ShiftKind.Night ? "🌙 شب" : "☀️ روز";
+        var liters = t.PetrolLiters + t.DieselLiters;
+        var sales = Math.Round(t.Net, 0, MidpointRounding.AwayFromZero);   // ⛔ منهای قرض و مصرف
+
+        return new HistoryRow("waraq", w.DateShamsi ?? "", w.DateKey,
+            "📝 ورق " + (w.DateShamsi ?? "") + " — " + when,
+            Shamsi.Money(debtN) + " قرض (" + Shamsi.Money(Math.Round(t.Debt)) + ") · "
+                + Shamsi.Money(expN) + " مصرف (" + Shamsi.Money(Math.Round(t.Expenses)) + ") · فروش "
+                + Shamsi.Money(sales),
+            sales, " افغانی", "in",
+            new[]
+            {
+                Date(w.DateShamsi), when, workers,
+                Shamsi.Money(debtN), Shamsi.Money(Math.Round(t.Debt, 0, MidpointRounding.AwayFromZero)) + " افغانی",
+                Shamsi.Money(expN), Shamsi.Money(Math.Round(t.Expenses, 0, MidpointRounding.AwayFromZero)) + " افغانی",
+                Shamsi.Money(liters) + " لیتر", Shamsi.Money(sales) + " افغانی",
+            });
     }
 
     private static async Task<List<HistoryRow>> InvoiceAsync(Persistence.PumpDbContext db, CancellationToken ct, long[]? ids)

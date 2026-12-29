@@ -26,6 +26,7 @@ public sealed partial class HistoryService
             "sarrafi" => ("ExchangeRows", $"{live} AND (CAST(Amount AS NUMERIC)<>0 OR CAST(Bardagi AS NUMERIC)<>0)"),
             "company" => ("CompanyRows", $"{live} AND (CAST(Poul AS NUMERIC)<>0 OR fb_has_purchase(Ton,Kg,Usd)) AND EXISTS (SELECT 1 FROM TilCompanies c WHERE c.Id=CompanyRows.CompanyId AND c.DeletedAt IS NULL)"),
             "amanat" => ("AmanatRows", $"{live} AND CAST(Liters AS NUMERIC)>0 AND EXISTS (SELECT 1 FROM AmanatAccounts a WHERE a.Id=AmanatRows.AccountId AND a.DeletedAt IS NULL)"),
+            "waraq" => ("WaraqEntries", $"{live} AND EXISTS (SELECT 1 FROM WaraqShifts s WHERE s.WaraqId=WaraqEntries.Id AND s.DeletedAt IS NULL AND (EXISTS (SELECT 1 FROM WaraqPumps p WHERE p.ShiftId=s.Id AND p.DeletedAt IS NULL) OR EXISTS (SELECT 1 FROM WaraqTransactions t WHERE t.ShiftId=s.Id AND t.DeletedAt IS NULL AND trim(t.Name,{spaces})<>'')))"),
             "expense" => ("Expenses", live),
             "invoice" => ("Invoices", live),
             "storage" => ("FuelPurchases", live),
@@ -95,7 +96,12 @@ public sealed partial class HistoryService
         if (opening)
         {
             cmd.CommandText = $"SELECT 1 FROM {src.Table} LIMIT 1 OFFSET 2048";
-            if (cmd.ExecuteScalar() is null) return null;
+            if (cmd.ExecuteScalar() is null)
+            {
+                if (kind != "waraq") return null;
+                cmd.CommandText = "SELECT 1 FROM WaraqTransactions LIMIT 1 OFFSET 2048";
+                if (cmd.ExecuteScalar() is null) return null;
+            }
         }
         var months = new List<string>();
         cmd.Parameters.AddWithValue("$low", from);
@@ -111,7 +117,7 @@ public sealed partial class HistoryService
                 cmd.Parameters["$high"].Value = date / 100 * 100 - 1;
             }
         }
-        const int size = 256;
+        int size = kind == "waraq" ? 8 : 256;
         var keys = new List<LedgerCursor>(size + 1);
         long low = from, high = to;
         if (anchor is { } a)
@@ -152,11 +158,15 @@ public sealed partial class HistoryService
         bool more = keys.Count > size;
         if (more) keys.RemoveAt(size);
         if (reverse) keys.Reverse();
-        var rows = await ProjectAsync(db, kind, keys.Select(k => k.Id).ToArray(), ct);
+        var ids = keys.Select(k => k.Id).ToArray();
+        var rows = kind == "waraq"
+            ? WaraqPage(WaraqSummary.Read(snapshot, _waraq, ids, 0, ct))
+            : await ProjectAsync(db, kind, ids, ct);
         // Both day and night belong on the same page, including in printed output.
         var valid = kind switch
         {
             "shift" => rows.Select(row => row.ShiftRef!.ReportId).Distinct().SequenceEqual(keys.Select(k => k.Id)),
+            "waraq" => rows.Count >= keys.Count,
             "sarrafi" => rows.Count >= keys.Count && rows.Count <= 2 * keys.Count,
             _ => rows.Count == keys.Count
         };
