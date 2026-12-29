@@ -112,6 +112,22 @@ public class CompanyArchiveTests : IDisposable
     }
 
     [Fact]
+    public async Task Empty_buy_price_check_ignores_deleted_and_other_fuel_rows()
+    {
+        var (_, service, factory) = Host();
+        await using var db = factory.Create();
+        Assert.Null(await service.RefreshBuyPerLiterAsync(FuelType.Petrol));
+        var removed = new FuelPurchase { Fuel = FuelType.Petrol, Liters = 10m, PerLiter = 50m };
+        db.FuelPurchases.Add(removed);
+        db.FuelPurchases.Add(new FuelPurchase { Fuel = FuelType.Diesel, Liters = 20m, PerLiter = 45m });
+        await db.SaveChangesAsync();
+        db.FuelPurchases.Remove(removed);
+        await db.SaveChangesAsync();
+        Assert.Null(await service.RefreshBuyPerLiterAsync(FuelType.Petrol));
+        Assert.Equal(45m, await service.RefreshBuyPerLiterAsync(FuelType.Diesel));
+    }
+
+    [Fact]
     public async Task Purchase_window_matches_all_totals_print_and_order_through_date_ties_and_deletions()
     {
         var (_, service, factory) = Host();

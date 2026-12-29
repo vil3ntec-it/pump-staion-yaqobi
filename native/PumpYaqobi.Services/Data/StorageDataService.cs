@@ -555,8 +555,22 @@ public sealed partial class StorageDataService
     public async Task<decimal?> RefreshBuyPerLiterAsync(FuelType fuel, CancellationToken ct = default)
     {
         await using var db = _dbf.Create();
+        // Both fuel types are checked before the first shift form opens.
+        // Avoid compiling the purchase query for a new empty station.
+        // Match the integer enum mapping and the soft-delete filter.
+        await db.Database.OpenConnectionAsync(ct);
+        await using (var probe = db.Database.GetDbConnection().CreateCommand())
+        {
+            probe.CommandText = "SELECT EXISTS(SELECT 1 FROM FuelPurchases WHERE Fuel=$fuel AND DeletedAt IS NULL)";
+            var arg = probe.CreateParameter();
+            arg.ParameterName = "$fuel";
+            arg.Value = (int)fuel;
+            probe.Parameters.Add(arg);
+            ct.ThrowIfCancellationRequested();
+            if (await probe.ExecuteScalarAsync(ct) is 0L) return null;
+        }
+        await db.Database.CloseConnectionAsync();
         var purchases = db.FuelPurchases.AsNoTracking().Where(p => p.Fuel == fuel);
-        if (!await purchases.AnyAsync(ct)) return null;
         var lots = purchases.OrderBy(p => p.DateKey).ThenBy(p => p.Id)
             .Select(p => new DrawIn(p.DateKey, p.Id, p.Liters, p.PerLiter));
         var sales = db.Reports.AsNoTracking().Where(r => r.Fuel == fuel)
