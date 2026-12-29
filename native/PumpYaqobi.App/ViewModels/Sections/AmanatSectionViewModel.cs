@@ -203,12 +203,19 @@ public sealed partial class AmanatRowViewModel : RowViewModel
 /// </summary>
 public sealed class AmanatCardViewModel : ObservableObject
 {
-    public AmanatCardViewModel(AmanatAccount a, AmanatAccountCalc t, int seq)
+    public AmanatCardViewModel(AmanatAccount a, AmanatAccountCalc t, int seq, bool pending = false)
     {
         Entity = a;
         Name = string.IsNullOrWhiteSpace(a.Name) ? "بی‌نام" : a.Name!.Trim();
         _index = seq;
         IsDiesel = a.Fuel == FuelType.Diesel;
+        if (pending)
+        {
+            State = "در حال محاسبه…";
+            RestText = LitersText = LossText = PctText = "…";
+            RestBrushKey = StateBrushKey = "Pump.Muted";
+            return;
+        }
         // عددِ ساده — برچسبش زیرِ همان عدد در کارت نوشته می‌شود (خواستهٔ صاحب ریپو)
         RestText = AmanatService.Fmt2(t.Rest);
         // ‎.pdebt.clear‎ سبز است وقتی چیزی برای مشتری مانده
@@ -258,14 +265,22 @@ public sealed partial class AmanatAccountViewModel : ObservableObject, IRowBatch
         _fuelIndex = a.Fuel == FuelType.Diesel ? 1 : 0;
 
         //  ‎_amSortedRows‎ — به ترتیبِ تاریخ؛ بی‌تاریخ آخر
-        var ordered = AmanatService.SortedRows(a.Rows.OrderBy(r => r.SortIndex).ThenBy(r => r.Id));
+        Recalc();
+    }
+
+    private BulkRows<AmanatRowViewModel>? _editors;
+    private BulkRows<AmanatRowViewModel> CreateEditors()
+    {
+        var result = new BulkRows<AmanatRowViewModel>();
+        using var batch = result.Batch();
+        var ordered = AmanatService.SortedRows(Entity.Rows.OrderBy(r => r.SortIndex).ThenBy(r => r.Id));
         foreach (var r in ordered)
         {
             var vm = new AmanatRowViewModel(r, this);
             vm.Recalculated += Recalc;
-            Rows.Add(vm);
+            result.Add(vm);
         }
-        Recalc();
+        return result;
     }
 
     public AmanatAccount Entity { get; }
@@ -275,7 +290,7 @@ public sealed partial class AmanatAccountViewModel : ObservableObject, IRowBatch
 
     /// <summary>⚠️ ‎BulkRows‎: پر شدنِ جدول یک خبر می‌دهد نه ‎n‎ خبر
     /// — وگرنه جدول به ازای هر ردیف یک‌بار از نو چیده می‌شود و بخش می‌ایستد.</summary>
-    public BulkRows<AmanatRowViewModel> Rows { get; } = new();
+    public BulkRows<AmanatRowViewModel> Rows => _editors ??= CreateEditors();
 
     public int RowCount => Rows.Count;
 
@@ -343,14 +358,22 @@ public sealed partial class AmanatAccountViewModel : ObservableObject, IRowBatch
                                r.State == AmanatRowState.Closed ? ParseDate(r.CloseDate) : null,
                                AppClock.Now);
 
+    // Cache only calendar conversion. The current day and account settings
+    // are always evaluated at the time the amount is requested.
+    [ThreadStatic] private static (int Key, DateTime Value)[]? _dates;
     private static DateTime? ParseDate(string? shamsi)
     {
         var k = Shamsi.Key(shamsi);
         if (k == 0) return null;
         try
         {
+            var dates = _dates ??= new (int, DateTime)[128];
+            ref var slot = ref dates[k & 127];
+            if (slot.Key == k) return slot.Value;
             var cal = new System.Globalization.PersianCalendar();
-            return cal.ToDateTime(k / 10000, k / 100 % 100, k % 100, 0, 0, 0, 0);
+            var date = cal.ToDateTime(k / 10000, k / 100 % 100, k % 100, 0, 0, 0, 0);
+            slot = (k, date);
+            return date;
         }
         catch { return null; }
     }
@@ -496,6 +519,7 @@ public sealed partial class AmanatAccountViewModel : ObservableObject, IRowBatch
             DateKey = Shamsi.Key(Shamsi.Today()),
         };
         await _host.Amanat.SaveRowAsync(r);
+        _ = Rows; // Materialize existing editors before changing their source.
         Entity.Rows.Add(r);
         var vm = new AmanatRowViewModel(r, this);
         vm.Recalculated += Recalc;
@@ -847,7 +871,10 @@ public sealed partial class AmanatSectionViewModel : SectionViewModel
         Settings = s;
         _host.Amanat.SaveSettings(s);
         SettingsEditor.Fill(s);
-        foreach (var a in _all) { if (!ReferenceEquals(a, Page)) a.Recalc(); }
+        foreach (var a in _all) { if (!ReferenceEquals(a, Page) && !_deferred.Contains(a)) a.Recalc(); }
+        _reading?.Cancel();
+        _computed.Clear();
+        ResumeTotals();
         Page?.RefreshCalcs();
         ApplyFilter();
     }
@@ -924,19 +951,123 @@ public sealed partial class AmanatSectionViewModel : SectionViewModel
 
     protected override Task LoadAsync() => RefreshAsync();
 
+    private readonly HashSet<AmanatAccountViewModel> _deferred = new();
+    private readonly Dictionary<AmanatAccountViewModel, AmanatAccountCalc> _computed = new();
+    private CancellationTokenSource? _reading, _looking;
+    private Task _filter = Task.CompletedTask;
+    private int _reload;
+    private bool _left;
+    private string? _ledger;
+
+    protected override void OnVisibilityChanged(bool shown)
+    {
+        _left = !shown;
+        if (!shown)
+        {
+            _reading?.Cancel();
+            _looking?.Cancel();
+        }
+        else if (_deferred.Count > 0 && _ledger == _host.DbPath && IsListVisible)
+        {
+            ApplyFilter();
+            ResumeTotals();
+        }
+    }
+
+    private void ResumeTotals()
+    {
+        if (_left || !IsListVisible || _ledger != _host.DbPath || _deferred.Count == 0) return;
+        _reading?.Cancel();
+        var source = _host.Amanat;
+        var calc = _host.AmanatCalc;
+        var settings = Settings;
+        var ledger = _ledger;
+        var pending = _all.Where(a => _deferred.Contains(a) && !_computed.ContainsKey(a)).ToList();
+        if (pending.Count == 0) return;
+        _ = CrashGuard.RunAsync("جمع تیل امانت", async () =>
+        {
+            using var read = _reading = new CancellationTokenSource();
+            try
+            {
+                foreach (var item in pending)
+                {
+                    if (read.IsCancellationRequested || ledger != _host.DbPath || !IsListVisible) return;
+                    if (!_deferred.Contains(item)) continue;
+                    var summary = await Task.Run(() => source.ReadTotals(item.Entity, calc, settings,
+                        AmanatAccountViewModel.AutoDaysOf, read.Token), read.Token);
+                    if (read.IsCancellationRequested || ledger != _host.DbPath || !IsListVisible) return;
+                    if (!_deferred.Contains(item)) continue;
+                    _computed[item] = summary;
+                    var current = Cards.FirstOrDefault(c => c.Entity == item.Entity);
+                    if (current != null)
+                        Cards[Cards.IndexOf(current)] = new AmanatCardViewModel(item.Entity, summary, current.Index);
+                }
+            }
+            catch (OperationCanceledException) when (read.IsCancellationRequested) { }
+            finally { if (ReferenceEquals(_reading, read)) _reading = null; }
+        });
+    }
+
+    // An account header is never used as a complete editor or print source.
+    private async Task<AmanatAccountViewModel?> ResolveAsync(long id)
+    {
+        var item = _all.FirstOrDefault(a => a.Entity.Id == id);
+        if (item is null || !_deferred.Contains(item)) return item;
+        var data = _host.Amanat;
+        var ledger = _ledger;
+        if (ledger != _host.DbPath) return null;
+        var full = await Task.Run(() => data.FullAccountAsync(id));
+        int index = _all.IndexOf(item);
+        if (ledger != _host.DbPath || full is null || index < 0) return null;
+        var loaded = new AmanatAccountViewModel(_host, full, this);
+        _all[index] = loaded;
+        _deferred.Remove(item);
+        _computed.Remove(item);
+        return loaded;
+    }
+
     public async Task RefreshAsync()
     {
-        Settings = _host.Amanat.Settings();
+        var request = ++_reload;
+        _reading?.Cancel();
+        _looking?.Cancel();
+        var data = _host.Amanat;
+        var ledger = _host.DbPath;
+        Settings = data.Settings();
         if (Settings != SettingsEditor.Current) SettingsEditor.Fill(Settings);
         var list = new List<AmanatAccountViewModel>();
-        foreach (var fuel in new[] { FuelType.Petrol, FuelType.Diesel })
-            foreach (var a in await _host.Amanat.ListAsync(fuel))
+        var headers = await data.DirectoryAsync();
+        if (headers is null)
+        {
+            foreach (var fuel in new[] { FuelType.Petrol, FuelType.Diesel })
+                foreach (var a in await data.ListAsync(fuel))
+                    list.Add(new AmanatAccountViewModel(_host, a, this));
+        }
+        else
+            foreach (var a in headers)
                 list.Add(new AmanatAccountViewModel(_host, a, this));
-        //  ترتیبِ سایت: ترتیبِ ساخته شدن (آرایهٔ ‎DB.amanatAccounts‎)
+        if (request != _reload || ledger != _host.DbPath) return;
+        _ledger = ledger;
         _all = list.OrderBy(a => a.Entity.Id).ToList();
-        var open = Page?.Entity.Id;
-        if (open is { } id) Page = _all.FirstOrDefault(a => a.Entity.Id == id);
+        _computed.Clear();
+        _deferred.Clear();
+        if (headers != null) _deferred.UnionWith(_all);
+        if (Page?.Entity.Id is { } id)
+        {
+            var resolved = await ResolveAsync(id);
+            if (request != _reload || ledger != _host.DbPath || Page?.Entity.Id != id) return;
+            Page = resolved;
+        }
+        if (ShowTools && !await ResolveToolsAsync()) return;
         ApplyFilter();
+        ResumeTotals();
+    }
+
+    private async Task<bool> ResolveToolsAsync()
+    {
+        foreach (var item in _deferred.ToList())
+            if (await ResolveAsync(item.Entity.Id) is null) return false;
+        return true;
     }
 
     private bool Match(AmanatAccount a) => AmanatService.Matches(a, FuelFilter, Search);
@@ -948,13 +1079,42 @@ public sealed partial class AmanatSectionViewModel : SectionViewModel
     /// </summary>
     private void ApplyFilter(bool reuse = false)
     {
+        _looking?.Cancel();
         var q = Search.Trim();
+        if (q.Length == 0 || _deferred.Count == 0)
+        {
+            _filter = Task.CompletedTask;
+            SetCards(q, reuse, null);
+            return;
+        }
+        var candidates = _deferred.Where(a => AmanatService.Matches(a.Entity, FuelFilter, "")).ToList();
+        var data = _host.Amanat;
+        var ledger = _ledger;
+        _filter = CrashGuard.RunAsync("جستجوی امانت", async () =>
+        {
+            using var find = _looking = new CancellationTokenSource();
+            try
+            {
+                var hits = await Task.Run(() => candidates.Where(a =>
+                    data.MatchesDirectory(a.Entity, q, find.Token)).ToHashSet(), find.Token);
+                if (!find.IsCancellationRequested && ledger == _host.DbPath)
+                    SetCards(q, reuse, hits);
+            }
+            catch (OperationCanceledException) when (find.IsCancellationRequested) { }
+            finally { if (ReferenceEquals(_looking, find)) _looking = null; }
+        });
+    }
+
+    private void SetCards(string q, bool reuse, HashSet<AmanatAccountViewModel>? hits)
+    {
         var have = reuse ? Cards.ToDictionary(c => c.Entity.Id) : new Dictionary<long, AmanatCardViewModel>();
         var want = new List<AmanatCardViewModel>();
         foreach (var a in _all)
         {
-            if (!Match(a.Entity)) continue;
-            want.Add(have.TryGetValue(a.Entity.Id, out var c) ? c : new AmanatCardViewModel(a.Entity, a.Totals, 0));
+            if (hits != null && _deferred.Contains(a) ? !hits.Contains(a) : !Match(a.Entity)) continue;
+            var ready = _computed.TryGetValue(a, out var totals);
+            want.Add(have.TryGetValue(a.Entity.Id, out var c) && c.Entity == a.Entity ? c :
+                new AmanatCardViewModel(a.Entity, ready ? totals : a.Totals, 0, !ready && _deferred.Contains(a)));
         }
         if (!reuse || want.Count == 0) Cards.Clear();   // همه بیرون ⇒ یک خبر، نه یکی‌یکی
         //  هر دو فهرست به ترتیبِ ‎_all‎اند، پس یک گذر بس است
@@ -975,23 +1135,24 @@ public sealed partial class AmanatSectionViewModel : SectionViewModel
     }
 
     [RelayCommand]
-    private void Open(AmanatCardViewModel? card)
+    private async Task OpenAsync(AmanatCardViewModel? card)
     {
-        if (card is null) return;
-        Page = _all.FirstOrDefault(a => a.Entity.Id == card.Entity.Id);
+        if (card is null || _ledger != _host.DbPath) return;
+        _reading?.Cancel();
+        var account = await ResolveAsync(card.Entity.Id);
+        if (account != null && !_left && IsListVisible) Page = account;
     }
 
     public override async Task AfterUndoAsync()
     {
-        var id = Page?.Entity.Id;
         await RefreshAsync();
-        if (id is { } i) Page = _all.FirstOrDefault(a => a.Entity.Id == i);
     }
 
     [RelayCommand]
     private void Back()
     {
         Page = null;
+        ResumeTotals();
         ApplyFilter();   // عددهای کارت با آنچه در صفحهٔ حساب عوض شد جور شود
     }
 
@@ -1003,9 +1164,15 @@ public sealed partial class AmanatSectionViewModel : SectionViewModel
     /// دارد. جمع زدنشان عددِ بی‌معنی می‌داد.
     /// </summary>
     [RelayCommand]
-    private Task PdfAsync()
+    private async Task PdfAsync()
     {
+        var filter = _filter;
+        var ledger = _host.DbPath;
+        await filter;
+        if (filter != _filter || ledger != _host.DbPath || _left) return;
         var ids = Cards.Select(c => c.Entity.Id).ToList();
+        foreach (var id in ids)
+            if (await ResolveAsync(id) is null) return;
         var list = ids.Select(id => _all.FirstOrDefault(a => a.Entity.Id == id))
                       .Where(a => a is not null)
                       .Select(a => a!.ReportAccount())
@@ -1019,15 +1186,15 @@ public sealed partial class AmanatSectionViewModel : SectionViewModel
         };
 
         var input = new AmanatReportInput(title, Settings, list, DocDates.Line());
-        return Documents.ShowAsync(() => new AmanatReport(input), title);
+        await Documents.ShowAsync(() => new AmanatReport(input), title);
     }
 
     /// <summary>ورقِ یک کارت، بی باز کردنِ صفحه‌اش.</summary>
     [RelayCommand]
-    private Task PdfCardAsync(AmanatCardViewModel? card)
+    private async Task PdfCardAsync(AmanatCardViewModel? card)
     {
-        var vm = card is null ? null : _all.FirstOrDefault(a => a.Entity.Id == card.Entity.Id);
-        return vm is null ? Task.CompletedTask : vm.PdfCommand.ExecuteAsync(null);
+        if (card != null && await ResolveAsync(card.Entity.Id) is { } vm)
+            await vm.PdfCommand.ExecuteAsync(null);
     }
 
     /// <summary>
@@ -1065,6 +1232,8 @@ public sealed partial class AmanatSectionViewModel : SectionViewModel
     public async Task DeleteAccountAsync(AmanatAccountViewModel vm)
     {
         await _host.Amanat.DeleteAccountAsync(vm.Entity.Id);
+        _deferred.Remove(vm);
+        _computed.Remove(vm);
         _all.Remove(vm);
         if (ReferenceEquals(Page, vm)) Page = null;
         ApplyFilter();
@@ -1072,8 +1241,9 @@ public sealed partial class AmanatSectionViewModel : SectionViewModel
 
     // ══ 📊 خلاصه و ابزارها ════════════════════════════════════════════════════
     [RelayCommand]
-    private void OpenTools()
+    private async Task OpenToolsAsync()
     {
+        if (!await ResolveToolsAsync()) return;
         Page = null;
         ShowTools = true;
         SettingsEditor.Fill(_host.Amanat.Settings());

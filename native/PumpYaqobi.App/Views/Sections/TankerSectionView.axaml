@@ -77,7 +77,7 @@
             </DockPanel>
           </Border>
 
-          <c:ExcelGrid Grid.Row="1" ItemsSource="{Binding Rows}" x:CompileBindings="False"
+          <c:ExcelGrid LimitRowOverscan="True" Grid.Row="1" ItemsSource="{Binding Rows}" x:CompileBindings="False"
                        IsReadOnly="True" BorderThickness="0" CornerRadius="0"
                       RowDeleteCommand="{Binding $parent[UserControl].DataContext.DeleteCommand}">
             <DataGrid.Columns>

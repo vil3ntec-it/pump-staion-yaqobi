@@ -217,6 +217,46 @@ public class HistoryTests : IDisposable
         Assert.Equal(System.Text.Json.JsonSerializer.Serialize(feed), System.Text.Json.JsonSerializer.Serialize(lines));
     }
 
+    [Fact]
+    public async Task Amanat_directory_stream_matches_full_account_and_search_and_observes_cancellation()
+    {
+        var (_, factory) = Host();
+        var user = new UserSession();
+        user.SignIn(UserRole.Admin, "آزمون");
+        var perm = new PermissionService(user);
+        var data = new AmanatDataService(factory, perm, new TrashService(factory, perm, user),
+            new SettingsService(factory, perm));
+        Assert.Null(await data.DirectoryAsync());
+        var a = await data.AddAsync(FuelType.Diesel);
+        using (var db = factory.Create())
+        {
+            db.AmanatRows.AddRange(
+                new AmanatRow { AccountId = a.Id, Name = "علي", ToAccount = "کابل", SortIndex = 1, Liters = 54.0025m },
+                new AmanatRow { AccountId = a.Id, Name = "عمر", ToAccount = "بامیان", SortIndex = 2, Liters = 0.0001m },
+                new AmanatRow { AccountId = a.Id, Name = "حذف", SortIndex = 3, Liters = 20000, DeletedAt = DateTime.UtcNow });
+            await db.SaveChangesAsync();
+            // This fixture tests the switch to directory mode, without inserting
+            // thousands of unrelated customers into the change tracker.
+            await db.Database.ExecuteSqlRawAsync("""
+                WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<20001)
+                INSERT INTO AmanatRows(AccountId, SortIndex, DateKey, State, CreatedAt, UpdatedAt, SyncUid, Liters)
+                SELECT (SELECT min(Id) FROM AmanatAccounts), i+5, 14050101, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP,
+                    'test-amanat-'||i,'0.001' FROM n
+                """);
+        }
+        var header = Assert.Single((await data.DirectoryAsync())!);
+        Assert.Empty(header.Rows);
+        var full = Assert.Single(await data.ListAsync(FuelType.Diesel));
+        var calc = new AmanatService();
+        Assert.Equal(calc.AccountCalc(full, data.Settings(), _ => 5),
+            data.ReadTotals(header, calc, data.Settings(), _ => 5, default));
+        foreach (var term in new[] { "علی", "كابل عمر", "بامیان", "حذف", "نیست" })
+            Assert.Equal(AmanatService.Matches(full, "all", term), data.MatchesDirectory(header, term, default));
+        Assert.Equal(full.Rows.Count, (await data.FullAccountAsync(header.Id))!.Rows.Count);
+        Assert.Throws<OperationCanceledException>(() =>
+            data.ReadTotals(header, calc, data.Settings(), _ => 5, new CancellationToken(true)));
+    }
+
     private (HistoryService H, PumpDbFactory Db) Host()
     {
         var dbf = new PumpDbFactory(_file);

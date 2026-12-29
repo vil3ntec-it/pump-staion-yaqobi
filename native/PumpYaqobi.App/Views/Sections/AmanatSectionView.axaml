@@ -538,7 +538,7 @@
         <!-- ══ سربرگِ یک‌خطی (۱۴۰۵/۰۷/۲۰) ════════════════════════════════════
              صاحب ریپو: «چرا سرِ جدول‌ها دو خط دو خط نوشته… نه منظم نه فهمیده
              می‌شود.» نام‌ها همان ‎AmanatColumns.Short‎ِ PDF‌اند. ردیف‌ها به ترتیبِ تاریخ. -->
-        <c:ExcelGrid Grid.Row="2" x:Name="AccGrid" ItemsSource="{Binding Rows}"
+        <c:ExcelGrid LimitRowOverscan="True" Grid.Row="2" x:Name="AccGrid" ItemsSource="{Binding Rows}"
                      RowDeleteCommand="{Binding DeleteRowCommand}">
           <DataGrid.Columns>
             <DataGridTextColumn Header="تاریخ" Binding="{Binding DateShamsi}" Width="Auto" />
