@@ -8,6 +8,44 @@ namespace PumpYaqobi.Tests;
 public class MonthPurchaseTests
 {
     [Fact]
+    public async Task Statement_streams_cash_ledgers_and_preserves_months_and_decimals()
+    {
+        var host = new PumpYaqobi.App.Services.AppHost(
+            Path.Combine(Directory.CreateTempSubdirectory("monthly-cash-").FullName, "pump.db"));
+        if (host.Auth.NeedsFirstRun()) host.Auth.CreateFirstAdmin("1234");
+        host.Auth.SignIn("admin", "1234");
+        await using var db = host.Db.Create();
+        string[] dates = ["", "bad", "1404/12/1", "1405/1", "۱۴۰۵/۰۱/۰۲", "1405/01/30", "1406/01/01"];
+        var expenses = new List<Expense>();
+        for (int i = 0; i < 301; i++)
+        {
+            var d = dates[i % dates.Length];
+            var amount = (i - 53) * .010700003m;
+            expenses.Add(new Expense { DateShamsi = d, Amount = amount });
+            db.ExtraIncomes.Add(new ExtraIncome { DateShamsi = d, Amount = amount * .7m });
+            db.SafeEntries.Add(new SafeEntry { DateShamsi = d, Amount = amount * 7m,
+                Currency = i % 5 == 0 ? Currency.Usd : Currency.Afn, Kind = i % 2 == 0 ? SafeEntryKind.Bardagi : SafeEntryKind.Mandagi });
+        }
+        db.Expenses.AddRange(expenses);
+        await db.SaveChangesAsync();
+        expenses[11].DateShamsi = "1402/03/02";
+        expenses[15].Amount = 19.00000001m;
+        db.Expenses.Remove(expenses[16]);
+        await db.SaveChangesAsync();
+        var original = await host.Tools.MonthSourceAsync();
+        var compact = await host.Tools.MonthlyStatementAsync();
+        Assert.Equal(300, original.Expenses.Count);
+        Assert.InRange(compact.Expenses.Count, 1, dates.Length + 1);
+        Assert.InRange(compact.ExtraIncomes.Count, 1, dates.Length);
+        Assert.InRange(compact.SafeEntries.Count, 1, dates.Length * 4);
+        var calc = new MonthReportService();
+        var keys = calc.AllKeys(original, "1405/01/02");
+        Assert.Equal(keys, calc.AllKeys(compact, "1405/01/02"));
+        foreach (var key in keys.Append(MonthReportService.NoDate))
+            Assert.Equal(calc.Compute(original, key), calc.Compute(compact, key));
+    }
+
+    [Fact]
     public async Task Statement_matches_the_original_database_read_after_an_edit_and_a_soft_delete()
     {
         var host = new PumpYaqobi.App.Services.AppHost(

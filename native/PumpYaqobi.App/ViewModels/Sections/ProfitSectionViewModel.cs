@@ -380,8 +380,12 @@ public sealed partial class ProfitSectionViewModel : SectionViewModel
     /// عددهای همین دوره. «همهٔ زمان‌ها» <b>همان راهِ پیشین</b> است، مو‌به‌مو —
     /// پس عددی که کاربر تا امروز می‌دید عوض نمی‌شود.
     /// </summary>
+    private int _calculation;
+
     private async Task ComputeAsync()
     {
+        var calculation = ++_calculation;
+        var generation = RowViewModel.LedgerGeneration;
         var period = _period;
         var keys = period.Keys;
 
@@ -401,12 +405,19 @@ public sealed partial class ProfitSectionViewModel : SectionViewModel
         _ratesShown = (todayP, todayD);
         var rateDiff = ProfitLossService.PendingRateDiff(_pending.Where(r => period.Contains(r.DateKey)), todayP, todayD);
 
-        decimal extraSum, expenseSum;
+        // SQLite's async enumerator can synchronously read years of rows.
+        // Keep the existing decimal sums and filters, outside the UI dispatcher.
+        if (generation != RowViewModel.LedgerGeneration || calculation != _calculation) return;
+        var income = _host.ExtraIncomeLedger;
+        var expenses = _host.ExpenseLedger;
+        var (extraSum, expenseSum) = await Task.Run(async () => period.IsAll
+            ? (await income.SumAsync(e => e.Amount), await expenses.SumAsync(e => e.Amount))
+            : (await income.SumAsync(e => e.Amount, period.MonthFilter),
+               await expenses.SumAsync(e => e.Amount, period.MonthFilter)));
+        if (generation != RowViewModel.LedgerGeneration || calculation != _calculation) return;
         ProfitInput input;
         if (period.IsAll)
         {
-            extraSum = await _host.ExtraIncomeLedger.SumAsync(e => e.Amount);
-            expenseSum = await _host.ExpenseLedger.SumAsync(e => e.Amount);
             // «بی‌فاکتور»ها — بردگی‌شان مستقیم درآمد است (از قبل جمعِ خودِ SQLite بود)
             var noinvAccounts = (await _host.Debtors.CardAccountsAsync(noInvoice: true))
                 .Values.SelectMany(x => x).ToList();
@@ -423,8 +434,6 @@ public sealed partial class ProfitSectionViewModel : SectionViewModel
         else
         {
             //  همان یک ستون، فقط ماه یا سالِ همین دوره (‎MonthKey‎ی خودِ ردیف)
-            extraSum = await _host.ExtraIncomeLedger.SumAsync(e => e.Amount, period.MonthFilter);
-            expenseSum = await _host.ExpenseLedger.SumAsync(e => e.Amount, period.MonthFilter);
             input = new ProfitInput
             {
                 WaraqSalesPetrol = petrol,
@@ -437,6 +446,7 @@ public sealed partial class ProfitSectionViewModel : SectionViewModel
         }
         //  دوره وسطِ خواندن عوض شد ⇒ این جواب کهنه است
         if (period != _period) return;
+        if (generation != RowViewModel.LedgerGeneration || calculation != _calculation) return;
         _db = input;
         _lines = lines;
 
@@ -451,6 +461,7 @@ public sealed partial class ProfitSectionViewModel : SectionViewModel
         var storage = _host.StorageData;
         var prices = await Task.Run(() => storage.EffectiveBuyPrices());
         if (period != _period || !ReferenceEquals(storage, _host.StorageData)) return;
+        if (generation != RowViewModel.LedgerGeneration || calculation != _calculation) return;
         _prices = prices;
         _real = RealProfitService.Compute(lines, prices,
             _host.Settings.GetDecimal(PumpYaqobi.Services.Data.SettingsService.BuyPerLiterPetrol),

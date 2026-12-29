@@ -541,6 +541,34 @@ public sealed class ToolsDataService
         return Task.Run(() => ReadMonthAsync(true, ct), ct);
     }
 
+    // The month picker and both statement PDFs consume only monthly amounts.
+    // Keep one decimal subtotal per key. Do not use the stored MonthKey (legacy
+    // imports can disagree with DateShamsi), or SQLite's floating-point SUM.
+    private readonly record struct CashLine(string? Date, decimal Amount, SafeEntryKind Kind, Currency Currency);
+
+    private static IEnumerable<CashLine> CashTotals(IEnumerable<CashLine> rows, CancellationToken ct)
+    {
+        var totals = new Dictionary<(string, SafeEntryKind, Currency), CashLine>();
+        string? previous = null;
+        string month = MonthReportService.NoDate;
+        foreach (var row in rows)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (row.Date != previous)
+            {
+                previous = row.Date;
+                month = MonthReportService.MonthKeyOf(previous);
+            }
+            var key = (month, row.Kind, row.Currency);
+            if (!totals.TryGetValue(key, out var sum))
+                totals.Add(key, row.Currency == Currency.Usd ? row with { Amount = 0m } : row);
+            else if (row.Currency != Currency.Usd)
+                totals[key] = sum with { Amount = sum.Amount + row.Amount };
+            // USD safe entries contribute a picker month but no AFN amount.
+        }
+        return totals.Values;
+    }
+
     private async Task<MonthReportSource> ReadMonthAsync(bool statement, CancellationToken ct)
     {
         _perm.Require(Permission.ViewData);
@@ -552,15 +580,28 @@ public sealed class ToolsDataService
         return new MonthReportSource(
             await db.Reports.AsNoTracking()
                     .Include(r => r.DayShift).Include(r => r.NightShift).ToListAsync(ct),
-            await db.Expenses.AsNoTracking().ToListAsync(ct),
-            await db.ExtraIncomes.AsNoTracking().ToListAsync(ct),
+            statement
+                ? CashTotals(db.Expenses.AsNoTracking().Select(e =>
+                    new CashLine(e.DateShamsi, e.Amount, default, Currency.Afn)), ct)
+                    .Select(e => new Expense { DateShamsi = e.Date, Amount = e.Amount }).ToList()
+                : await db.Expenses.AsNoTracking().ToListAsync(ct),
+            statement
+                ? CashTotals(db.ExtraIncomes.AsNoTracking().Select(e =>
+                    new CashLine(e.DateShamsi, e.Amount, default, Currency.Afn)), ct)
+                    .Select(e => new ExtraIncome { DateShamsi = e.Date, Amount = e.Amount }).ToList()
+                : await db.ExtraIncomes.AsNoTracking().ToListAsync(ct),
             statement
                 ? MonthReportService.MonthlyPurchases(db.FuelPurchases.AsNoTracking().Select(p =>
                     new FuelPurchase { Fuel = p.Fuel, DateShamsi = p.DateShamsi,
                         Liters = p.Liters, TotalUsd = p.TotalUsd, TotalAfn = p.TotalAfn }), ct)
                 : await db.FuelPurchases.AsNoTracking().ToListAsync(ct),
             await db.DebtQuickReceipts.AsNoTracking().ToListAsync(ct),
-            await db.SafeEntries.AsNoTracking().ToListAsync(ct),
+            statement
+                ? CashTotals(db.SafeEntries.AsNoTracking().Select(e =>
+                    new CashLine(e.DateShamsi, e.Amount, e.Kind, e.Currency)), ct)
+                    .Select(e => new SafeEntry { DateShamsi = e.Date, Amount = e.Amount,
+                        Currency = e.Currency, Kind = e.Kind }).ToList()
+                : await db.SafeEntries.AsNoTracking().ToListAsync(ct),
             await db.TankerUnloads.AsNoTracking().ToListAsync(ct));
     }
 
