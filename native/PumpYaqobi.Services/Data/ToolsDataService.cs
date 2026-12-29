@@ -17,7 +17,7 @@ namespace PumpYaqobi.Services.Data;
 /// ⚠️ هیچ‌کدام از این‌ها به حسابِ کسی دست نمی‌زنند. اگر روزی عددی این‌جا با
 /// بخشِ خودش فرق کرد، اشتباه از این‌جاست نه از آن‌جا.
 /// </summary>
-public sealed class ToolsDataService
+public sealed partial class ToolsDataService
 {
     private readonly PumpDbFactory _dbf;
     private readonly PermissionService _perm;

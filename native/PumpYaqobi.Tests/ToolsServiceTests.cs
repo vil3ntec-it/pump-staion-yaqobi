@@ -44,6 +44,51 @@ public class ToolsServiceTests : IDisposable
 
     // ── تخلیهٔ تانکر ───────────────────────────────────────────────────────
     [Fact]
+    public async Task Unload_pages_cover_tied_dates_and_keep_whole_book_totals()
+    {
+        var (tools, _, factory) = Host();
+        using (var db = factory.Create())
+        {
+            for (int i = 0; i < 410; i++)
+                db.TankerUnloads.Add(new TankerUnload
+                {
+                    DateKey = i < 65 ? 14040501 : 14040502,
+                    Manifest = 100.375m, Actual = i % 4 == 0 ? 101m : 90m + i % 10,
+                    Driver = i % 3 == 0 ? "  A " : i % 3 == 2 ? " " : "B", Company = "X",
+                    DeletedAt = i % 12 == 0 ? DateTime.UtcNow : null
+                });
+            await db.SaveChangesAsync();
+        }
+        var all = await tools.UnloadsAsync();
+        var page = await tools.UnloadPageAsync();
+        Assert.False(page.Previous);
+        var ids = new List<long>();
+        while (true)
+        {
+            ids.AddRange(page.Rows.Select(r => r.Id));
+            Assert.True(ids.Count <= all.Count);
+            if (!page.Next) break;
+            var last = page.Rows.Last();
+            var forward = await tools.UnloadPageAsync(new(last.DateKey, last.Id));
+            var first = forward.Rows.First();
+            var back = await tools.UnloadPageAsync(new(first.DateKey, first.Id), reverse: true);
+            Assert.Equal(page.Rows.Select(r => r.Id), back.Rows.Select(r => r.Id));
+            page = forward;
+        }
+        Assert.Equal(all.Select(r => r.Id), ids);
+        var summary = await tools.UnloadSummaryAsync(default);
+        Assert.Equal(all.Count, summary.Count);
+        Assert.Equal(all.Sum(x => x.Manifest), summary.Manifest);
+        Assert.Equal(all.Sum(x => x.Actual), summary.Actual);
+        decimal Loss(TankerUnload u) => Math.Max(u.Manifest - u.Actual, 0m);
+        Assert.Equal(all.Sum(Loss), summary.Short);
+        Assert.Equal(new UnloadGroup("X", all.Count, all.Sum(Loss)), Assert.Single(summary.Companies));
+        Assert.Equal(all.Where(x => !string.IsNullOrWhiteSpace(x.Driver)).GroupBy(x => x.Driver!.Trim())
+            .Select(g => new UnloadGroup(g.Key, g.Count(), g.Sum(Loss))).OrderByDescending(g => g.Short), summary.Drivers);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => tools.UnloadSummaryAsync(new CancellationToken(true)));
+    }
+
+    [Fact]
     public async Task Unload_NeedsBothManifestAndActual()
     {
         var (tools, _, _) = Host();
