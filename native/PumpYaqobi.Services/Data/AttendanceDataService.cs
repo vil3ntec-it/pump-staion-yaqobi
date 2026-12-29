@@ -68,19 +68,8 @@ public sealed class AttendanceDataService
         _perm.Require(Permission.ViewData);
         using var db = _dbf.Create();
         var from = Shamsi.Key(month + "/01");
-        IQueryable<AttendanceRow> source = db.Attendance;
-        if (anchor is { } key)
-            source = previous
-                ? db.Attendance.FromSqlInterpolated($"SELECT * FROM Attendance WHERE (DateKey,Id) < ({key.Date},{key.Id})")
-                : db.Attendance.FromSqlInterpolated($"SELECT * FROM Attendance WHERE (DateKey,Id) > ({key.Date},{key.Id})");
-        var q = source.AsNoTracking().Where(r => r.DateKey >= from && r.DateKey <= from + 99);
-        var ordered = previous ? q.OrderByDescending(r => r.DateKey).ThenByDescending(r => r.Id)
-            : q.OrderBy(r => r.DateKey).ThenBy(r => r.Id);
-        var rows = ordered.Take(PageSize + 1).ToList();
-        bool more = rows.Count > PageSize;
-        if (more) rows.RemoveAt(PageSize);
-        if (previous) rows.Reverse();
-        return (rows, more);
+        var q = db.Attendance.Where(r => r.DateKey >= from && r.DateKey <= from + 99);
+        return DatedPage.Read(db, q, anchor, PageSize, previous, previous, default);
     }
 
     public sealed record HoursSummary(long Count, decimal Hours,

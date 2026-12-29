@@ -19,19 +19,8 @@ public sealed partial class ToolsDataService
     {
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
-        // A row-value seek also bounds deep pages with thousands of ties on one day.
-        IQueryable<TankerUnload> source = db.TankerUnloads;
-        if (anchor is { } key)
-            source = reverse
-                ? db.TankerUnloads.FromSqlInterpolated($"SELECT * FROM TankerUnloads WHERE (DateKey,Id)>({key.DateKey},{key.Id})")
-                : db.TankerUnloads.FromSqlInterpolated($"SELECT * FROM TankerUnloads WHERE (DateKey,Id)<({key.DateKey},{key.Id})");
-        var ordered = reverse
-            ? source.OrderBy(x => x.DateKey).ThenBy(x => x.Id)
-            : source.OrderByDescending(x => x.DateKey).ThenByDescending(x => x.Id);
-        var page = await ordered.AsNoTracking().Take(UnloadsPerPage + 1).ToListAsync(ct);
-        bool more = page.Count > UnloadsPerPage;
-        if (more) page.RemoveAt(UnloadsPerPage);
-        if (reverse) page.Reverse();
+        var (page, more) = DatedPage.Read(db, db.TankerUnloads,
+            anchor is { } key ? (key.DateKey, key.Id) : null, UnloadsPerPage, !reverse, reverse, ct);
         return new(page, reverse ? more : anchor.HasValue, reverse ? anchor.HasValue : more);
     }
 

@@ -404,22 +404,8 @@ public sealed partial class StorageDataService
         _perm.Require(Permission.ViewData);
         ct.ThrowIfCancellationRequested();
         using var db = _dbf.Create();
-        IQueryable<TankDip> source = db.TankDips;
-        if (anchor is { } key)
-        {
-            // Tuple seek keeps the same-day tail bounded as well.
-            source = newer
-                ? db.TankDips.FromSqlInterpolated($"SELECT * FROM TankDips WHERE (DateKey,Id) > ({key.Date},{key.Id})")
-                : db.TankDips.FromSqlInterpolated($"SELECT * FROM TankDips WHERE (DateKey,Id) < ({key.Date},{key.Id})");
-        }
-        var q = source.AsNoTracking().Where(d => d.Fuel == fuel);
-        var ordered = newer ? q.OrderBy(d => d.DateKey).ThenBy(d => d.Id)
-            : q.OrderByDescending(d => d.DateKey).ThenByDescending(d => d.Id);
-        var rows = ordered.Take(DipPageSize + 1).ToList();
-        bool more = rows.Count > DipPageSize;
-        if (more) rows.RemoveAt(DipPageSize);
-        if (newer) rows.Reverse();
-        return (rows, more);
+        return DatedPage.Read(db, db.TankDips.Where(d => d.Fuel == fuel), anchor, DipPageSize,
+            descending: !newer, previous: newer, ct);
     }
 
     public (long Count, decimal Difference, decimal Applied) ReadDipTotals(FuelType fuel, CancellationToken ct)
