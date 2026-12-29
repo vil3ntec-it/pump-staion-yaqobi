@@ -8,6 +8,73 @@ namespace PumpYaqobi.Tests;
 public class MonthPurchaseTests
 {
     [Fact]
+    public async Task Statement_streams_shifts_and_matches_original_counts_profit_and_tank_balances()
+    {
+        var host = new PumpYaqobi.App.Services.AppHost(
+            Path.Combine(Directory.CreateTempSubdirectory("month-shifts-").FullName, "pump.db"));
+        if (host.Auth.NeedsFirstRun()) host.Auth.CreateFirstAdmin("1234");
+        host.Auth.SignIn("admin", "1234");
+        await using var db = host.Db.Create();
+        string?[] dates = [null, "bad", "1404/12/1", "1405/1", "۱۴۰۵/۰۱/۰۲", "1405/01/30", "1406/01/01"];
+        var reports = Enumerable.Range(1, 525).Select(i => new ParchaReport
+        {
+            DateShamsi = dates[i % dates.Length], Fuel = i % 2 == 0 ? FuelType.Petrol : FuelType.Diesel,
+            DayShift = i % 3 == 0 ? null : new ShiftData { Sale = i * 0.00234m, Money = i * .1m, Profit = i * -.005m },
+            NightShift = i % 5 == 0 ? null : new ShiftData { Sale = 0m, Money = .001m, Profit = 1.123456789m }
+        }).ToList();
+        db.Reports.AddRange(reports);
+        db.Reports.Add(new ParchaReport { DateShamsi = "1401/01/01" });
+        await db.SaveChangesAsync();
+        db.ShiftDataSet.Remove(reports[0].DayShift!);
+        reports[1].NightShift!.Money += .01234567m;
+        db.Reports.Remove(reports[2]);
+        await db.SaveChangesAsync();
+        var source = await host.Tools.MonthSourceAsync();
+        var compact = await host.Tools.MonthlyStatementAsync();
+        var calc = new MonthReportService();
+        var pump = new PumpMonthlyService();
+        var keys = calc.AllKeys(source, "1405/01/02");
+        Assert.Equal(keys, calc.AllKeys(compact, "1405/01/02"));
+        Assert.InRange(compact.Reports.Count, 1, dates.Length * 2 + 1);
+        foreach (var key in keys.Append(MonthReportService.NoDate))
+        {
+            Assert.Equal(calc.Compute(source, key), calc.Compute(compact, key));
+            foreach (var fuel in new[] { FuelType.Petrol, FuelType.Diesel })
+                Assert.Equal(pump.Tank(fuel, key, source.Purchases, source.Reports),
+                             pump.Tank(fuel, key, compact.Purchases, compact.Reports));
+        }
+    }
+
+    [Fact]
+    public async Task Expense_total_refreshes_after_updates_and_keeps_expression_and_month_filters()
+    {
+        var host = new PumpYaqobi.App.Services.AppHost(
+            Path.Combine(Directory.CreateTempSubdirectory("expense-sum-").FullName, "pump.db"));
+        if (host.Auth.NeedsFirstRun()) host.Auth.CreateFirstAdmin("1234");
+        host.Auth.SignIn("admin", "1234");
+        var ledger = host.ExpenseLedger;
+        var first = new Expense { DateShamsi = "1405/01/01", Amount = .10000001m };
+        var second = new Expense { DateShamsi = "1405/02/01", Amount = 3.01m };
+        await using var db = host.Db.Create();
+        db.Expenses.AddRange(first, second);
+        await db.SaveChangesAsync();
+        Assert.Equal(3.11000001m, await ledger.SumAsync(e => e.Amount));
+        Assert.Equal(3.11000001m, await ledger.SumAsync(e => e.Amount));
+        first.Amount += .01m;
+        db.Remove(second);
+        await db.SaveChangesAsync();
+        Assert.Equal(.11000001m, await ledger.SumAsync(e => e.Amount));
+        Assert.Equal(.22000002m, await ledger.SumAsync(e => e.Amount * 2));
+        Assert.Equal(0m, await ledger.SumAsync(e => e.Amount, "1405/02"));
+        using var other = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={host.Db.DbPath};Pooling=False");
+        other.Open();
+        using var cmd = other.CreateCommand();
+        cmd.CommandText = "UPDATE Expenses SET Amount='1234.00012345' WHERE DeletedAt IS NULL";
+        Assert.Equal(1, cmd.ExecuteNonQuery());
+        Assert.Equal(1234.00012345m, await ledger.SumAsync(e => e.Amount));
+    }
+
+    [Fact]
     public async Task Statement_streams_cash_ledgers_and_preserves_months_and_decimals()
     {
         var host = new PumpYaqobi.App.Services.AppHost(

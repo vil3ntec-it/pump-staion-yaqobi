@@ -236,6 +236,16 @@ public class CompanyArchiveTests : IDisposable
         dip.BookAdjust += .001m;
         await db.SaveChangesAsync();
         Assert.Equal(42.625m, await svc.RefreshBuyPerLiterAsync(petrol));
+        Assert.Equal(42.625m, await svc.RefreshBuyPerLiterAsync(petrol));
+        await using var other = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={factory.DbPath};Pooling=False");
+        await other.OpenAsync();
+        using var cmd = other.CreateCommand();
+        cmd.CommandText = "UPDATE ShiftDataSet SET Sale='7.251' WHERE Id=(SELECT DayShiftId FROM Reports LIMIT 1)";
+        Assert.Equal(1, cmd.ExecuteNonQuery());
+        Assert.Equal(44.75m, await svc.RefreshBuyPerLiterAsync(petrol));
+        cmd.CommandText = "UPDATE ShiftDataSet SET DeletedAt='2026-12-01' WHERE Id=(SELECT NightShiftId FROM Reports LIMIT 1)";
+        Assert.Equal(1, cmd.ExecuteNonQuery());
+        Assert.Equal(42.625m, await svc.RefreshBuyPerLiterAsync(petrol));
     }
 
     [Fact]

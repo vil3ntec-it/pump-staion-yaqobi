@@ -569,17 +569,26 @@ public sealed partial class StorageDataService
             ct.ThrowIfCancellationRequested();
             if (await probe.ExecuteScalarAsync(ct) is 0L) return null;
         }
+        // Only the immutable read runs off the dispatcher. Keep the price
+        // selection, settings update and their order on the calling context.
+        var path = _dbf.DbPath;
+        var revision = DataVersion.Current;
+        decimal sold;
+        if (new FileInfo(path).Length >= 64L * 1024 * 1024)
+        {
+            sold = await Task.Run(() => SoldForPrice(db, fuel, ct), ct);
+            if (path != _dbf.DbPath || db.Database.GetDbConnection().DataSource != path)
+                throw new InvalidOperationException("The station changed during the read.");
+            if (revision != DataVersion.Current) sold = SoldForPrice(db, fuel, ct);
+        }
+        else sold = SoldForPrice(db, fuel, ct);
         await db.Database.CloseConnectionAsync();
         var purchases = db.FuelPurchases.AsNoTracking().Where(p => p.Fuel == fuel);
         var lots = purchases.OrderBy(p => p.DateKey).ThenBy(p => p.Id)
             .Select(p => new DrawIn(p.DateKey, p.Id, p.Liters, p.PerLiter));
-        var sales = db.Reports.AsNoTracking().Where(r => r.Fuel == fuel)
-            .Select(r => new { Day = (decimal?)r.DayShift!.Sale, Night = (decimal?)r.NightShift!.Sale });
         var adjust = Adjustments(db.TankDips, fuel).Where(d => d.BookAdjust != 0m)
                              .Select(d => d.BookAdjust);
-        decimal sold = 0m, adjustment = 0m;
-        await foreach (var r in sales.AsAsyncEnumerable().WithCancellation(ct))
-            sold += (r.Day ?? 0m) + (r.Night ?? 0m);
+        decimal adjustment = 0m;
         await foreach (var change in adjust.AsAsyncEnumerable().WithCancellation(ct))
             adjustment += change;
         var consumed = sold - adjustment;
@@ -623,6 +632,40 @@ public sealed partial class StorageDataService
         var key = fuel == FuelType.Diesel ? SettingsService.BuyPerLiterDiesel : SettingsService.BuyPerLiterPetrol;
         if (_settings.GetDecimal(key) != v) _settings.Set(key, v);
         return v;
+    }
+
+    private sealed record FuelSales(ReadSnapshot Read, FuelType Fuel, decimal Liters);
+    private volatile FuelSales? _petrolSales, _dieselSales;
+
+    private decimal SoldForPrice(Persistence.PumpDbContext db, FuelType fuel, CancellationToken ct)
+    {
+        var connection = (Microsoft.Data.Sqlite.SqliteConnection)db.Database.GetDbConnection();
+        using var snapshot = connection.BeginTransaction(deferred: true);
+        var read = new ReadSnapshot(snapshot);
+        var prior = fuel == FuelType.Diesel ? _dieselSales : _petrolSales;
+        ct.ThrowIfCancellationRequested();
+        if (prior != null && prior.Fuel == fuel && prior.Read.Matches(read)) return prior.Liters;
+        using var cmd = connection.CreateCommand();
+        cmd.Transaction = snapshot;
+        cmd.CommandText = """
+            SELECT d.Sale, n.Sale FROM Reports r
+            LEFT JOIN ShiftDataSet d ON r.DayShiftId=d.Id AND d.DeletedAt IS NULL
+            LEFT JOIN ShiftDataSet n ON r.NightShiftId=n.Id AND n.DeletedAt IS NULL
+            WHERE r.Fuel=$fuel AND r.DeletedAt IS NULL
+            """;
+        cmd.Parameters.AddWithValue("$fuel", (int)fuel);
+        decimal sold = 0m;
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            ct.ThrowIfCancellationRequested();
+            sold += (reader.IsDBNull(0) ? 0m : reader.GetDecimal(0))
+                  + (reader.IsDBNull(1) ? 0m : reader.GetDecimal(1));
+        }
+        var next = new FuelSales(read, fuel, sold);
+        if (fuel == FuelType.Diesel) _dieselSales = next;
+        else _petrolSales = next;
+        return sold;
     }
 
     public async Task<List<TankLevel>> TankLevelsAsync(FuelType fuel, CancellationToken ct = default)

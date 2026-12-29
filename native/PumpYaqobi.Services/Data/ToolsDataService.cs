@@ -649,7 +649,12 @@ public sealed partial class ToolsDataService
             .BeginTransaction(deferred: true);
         using var enlist = db.Database.UseTransaction(snapshot);
         return new MonthReportSource(
-            await db.Reports.AsNoTracking()
+            statement
+                ? MonthReportService.MonthlyReports(db.Reports.AsNoTracking().Select(r =>
+                    new MonthReportService.ShiftLine(r.DateShamsi, r.Fuel,
+                        (decimal?)r.DayShift!.Sale, (decimal?)r.DayShift!.Money, (decimal?)r.DayShift!.Profit,
+                        (decimal?)r.NightShift!.Sale, (decimal?)r.NightShift!.Money, (decimal?)r.NightShift!.Profit)), ct)
+                : await db.Reports.AsNoTracking()
                     .Include(r => r.DayShift).Include(r => r.NightShift).ToListAsync(ct),
             statement
                 ? CashTotals(db.Expenses.AsNoTracking().Select(e =>

@@ -18,6 +18,9 @@ public sealed partial class LedgerService<T> where T : EntityBase, ILedgerRow, n
     private readonly TrashService _trash;
     private readonly string _kind;
     private readonly Func<T, string> _label;
+    private sealed record ExpenseTotal(ReadSnapshot Read, decimal Amount);
+    private volatile ExpenseTotal? _expenses;
+
     private readonly Permission _write;
     private readonly Permission _delete;
 
@@ -79,6 +82,30 @@ public sealed partial class LedgerService<T> where T : EntityBase, ILedgerRow, n
     {
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
+        if (typeof(T) == typeof(Expense) && string.IsNullOrWhiteSpace(monthKey)
+            && column.Body is System.Linq.Expressions.MemberExpression member
+            && member.Expression == column.Parameters[0] && member.Member.Name == nameof(Expense.Amount))
+        {
+            await db.Database.OpenConnectionAsync(ct);
+            var connection = (Microsoft.Data.Sqlite.SqliteConnection)db.Database.GetDbConnection();
+            using var snapshot = connection.BeginTransaction(deferred: true);
+            var read = new ReadSnapshot(snapshot);
+            var previous = _expenses;
+            ct.ThrowIfCancellationRequested();
+            if (previous != null && previous.Read.Matches(read)) return previous.Amount;
+            using var command = connection.CreateCommand();
+            command.Transaction = snapshot;
+            command.CommandText = "SELECT Amount FROM Expenses NOT INDEXED WHERE DeletedAt IS NULL";
+            using var reader = command.ExecuteReader();
+            decimal total = 0m;
+            while (reader.Read())
+            {
+                ct.ThrowIfCancellationRequested();
+                total += reader.GetDecimal(0);
+            }
+            _expenses = new ExpenseTotal(read, total);
+            return total;
+        }
         var q = FilteredRows(db, monthKey);
 
         var sum = 0m;

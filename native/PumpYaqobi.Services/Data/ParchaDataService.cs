@@ -273,6 +273,11 @@ public sealed class ParchaDataService
         var reps = db.Reports.AsNoTracking().Where(r => r.Fuel == fuel && r.DateKey <= dateKey);
         if (await ReportCountAsync(db, fuel, firstOnly: true, ct) == 0) return null;
         var num = Math.Max(0, pumpNum);
+        // An unknown (including blank) pump would otherwise probe both
+        // shifts of every earlier report. Match Eligible's zero bucket.
+        var shifts = db.ShiftDataSet.AsNoTracking();
+        if (!(num > 0 ? await shifts.AnyAsync(s => s.PumpNum == num, ct)
+                      : await shifts.AnyAsync(s => s.PumpNum <= 0, ct))) return null;
         // Walk the existing (Fuel, DateKey, rowid) index backwards. The first
         // eligible shift in (date, report, night-before-day) order is the same
         // predecessor as the former maximum over both complete shift lists.
