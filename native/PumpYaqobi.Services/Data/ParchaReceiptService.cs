@@ -56,8 +56,8 @@ public sealed class ParchaReceiptService
             : q.OrderBy(x => x.DateKey).ThenBy(x => x.Id);
         const int pageSize = 256;
         ct.ThrowIfCancellationRequested();
-        if (cursor is null && !Order(source).Select(x => x.Id).Skip(20_000).Any())
-            return new(source.OrderBy(x => x.DateKey).ThenBy(x => x.Id).ToList(), false, false);
+        // One look-ahead row decides whether navigation is needed, including
+        // for empty receipts. Never materialize the entire queue on first open.
 
         var page = new List<ParchaReceipt>(pageSize + 1);
         if (cursor is { } key)

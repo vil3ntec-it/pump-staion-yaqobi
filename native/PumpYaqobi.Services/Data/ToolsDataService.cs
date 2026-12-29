@@ -531,16 +531,34 @@ public sealed class ToolsDataService
 
     // ── گزارش ماهانه ───────────────────────────────────────────────────────
     /// <summary>همهٔ ثبت‌هایی که گزارشِ ماه از آن‌ها جمع می‌زند — یک‌بار خوانده می‌شوند.</summary>
-    public async Task<MonthReportSource> MonthSourceAsync(CancellationToken ct = default)
+    public Task<MonthReportSource> MonthSourceAsync(CancellationToken ct = default) =>
+        ReadMonthAsync(false, ct);
+
+    // SQLite's async reader can run synchronously. Do the statement scan off the UI thread.
+    public Task<MonthReportSource> MonthlyStatementAsync(CancellationToken ct = default)
+    {
+        _perm.Require(Permission.ViewData);
+        return Task.Run(() => ReadMonthAsync(true, ct), ct);
+    }
+
+    private async Task<MonthReportSource> ReadMonthAsync(bool statement, CancellationToken ct)
     {
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
+        await db.Database.OpenConnectionAsync(ct);
+        using var snapshot = ((Microsoft.Data.Sqlite.SqliteConnection)db.Database.GetDbConnection())
+            .BeginTransaction(deferred: true);
+        using var enlist = db.Database.UseTransaction(snapshot);
         return new MonthReportSource(
             await db.Reports.AsNoTracking()
                     .Include(r => r.DayShift).Include(r => r.NightShift).ToListAsync(ct),
             await db.Expenses.AsNoTracking().ToListAsync(ct),
             await db.ExtraIncomes.AsNoTracking().ToListAsync(ct),
-            await db.FuelPurchases.AsNoTracking().ToListAsync(ct),
+            statement
+                ? MonthReportService.MonthlyPurchases(db.FuelPurchases.AsNoTracking().Select(p =>
+                    new FuelPurchase { Fuel = p.Fuel, DateShamsi = p.DateShamsi,
+                        Liters = p.Liters, TotalUsd = p.TotalUsd, TotalAfn = p.TotalAfn }), ct)
+                : await db.FuelPurchases.AsNoTracking().ToListAsync(ct),
             await db.DebtQuickReceipts.AsNoTracking().ToListAsync(ct),
             await db.SafeEntries.AsNoTracking().ToListAsync(ct),
             await db.TankerUnloads.AsNoTracking().ToListAsync(ct));

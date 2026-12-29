@@ -227,7 +227,7 @@ public sealed partial class ParchaReceiptSectionViewModel : SectionViewModel, IR
         try
         {
             // A failed edit must not be discarded on a page change.
-            foreach (var row in Rows.ToArray()) await row.FlushAsync();
+            if (!await FlushReceiptsAsync(Rows.ToArray())) return;
             if (request != _request || ledger != _host.DbPath) return;
             var service = _host.ParchaReceipts;
             var page = await Task.Run(() => service.ReadPage(anchor, reverse));
@@ -291,6 +291,22 @@ public sealed partial class ParchaReceiptSectionViewModel : SectionViewModel, IR
         finally { if (_sumRead == cts) _sumRead = null; }
     }
 
+    // FlushAsync deliberately catches storage failures and leaves the row dirty.
+    // Never replace its editor or post an older persisted amount in that case.
+    private async Task<bool> FlushReceiptsAsync(ParchaReceiptRowViewModel[] rows)
+    {
+        var generation = RowViewModel.LedgerGeneration;
+        foreach (var row in rows)
+        {
+            if (generation != RowViewModel.LedgerGeneration) return false;
+            if (row.IsDirty) await row.FlushAsync();
+        }
+        if (generation != RowViewModel.LedgerGeneration) return false;
+        if (!rows.Any(r => r.IsDirty)) return true;
+        _host.Toast("رسید ذخیره نشد. تغییرها در جدول باقی ماند. دوباره تلاش کنید.", ToastKind.Error);
+        return false;
+    }
+
     public Task SaveRowAsync(ParchaReceipt e)
     {
         RefreshTotals();
@@ -351,7 +367,7 @@ public sealed partial class ParchaReceiptSectionViewModel : SectionViewModel, IR
     private async Task PostRowAsync(ParchaReceiptRowViewModel? row)
     {
         if (row is null) return;
-        await row.FlushAsync();
+        if (!await FlushReceiptsAsync([row]) || !Rows.Contains(row)) return;
         var (res, person) = await _host.ParchaReceipts.PostAsync(row.Entity.Id);
         switch (res)
         {
@@ -373,7 +389,7 @@ public sealed partial class ParchaReceiptSectionViewModel : SectionViewModel, IR
     [RelayCommand]
     private async Task PostAllAsync()
     {
-        foreach (var r in Rows.ToList()) await r.FlushAsync();
+        if (!await FlushReceiptsAsync(Rows.ToArray())) return;
         var rep = await _host.ParchaReceipts.PostAllAsync();
         var msg = "✅ ثبت: " + rep.Ok
                 + (rep.Duplicate > 0 ? " — تکراری(ورق): " + rep.Duplicate : "")

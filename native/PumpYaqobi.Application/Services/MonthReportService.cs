@@ -55,6 +55,31 @@ public sealed class MonthReportService
         return p[0] + "/" + m.ToString("00");
     }
 
+    // The monthly statement and pump inventory use the identical date parser.
+    // Keep the original spelling on the representative row, including invalid dates.
+    public static List<FuelPurchase> MonthlyPurchases(IEnumerable<FuelPurchase> rows, CancellationToken ct = default)
+    {
+        var totals = new Dictionary<(FuelType, string), FuelPurchase>();
+        string? previous = null;
+        var month = NoDate;
+        foreach (var row in rows)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (row.DateShamsi != previous)
+            {
+                previous = row.DateShamsi;
+                month = MonthKeyOf(previous);
+            }
+            var key = (row.Fuel, month);
+            if (!totals.TryGetValue(key, out var sum))
+                totals.Add(key, sum = new FuelPurchase { Fuel = row.Fuel, DateShamsi = row.DateShamsi });
+            sum.Liters += row.Liters;
+            sum.TotalUsd += row.TotalUsd;
+            sum.TotalAfn += row.TotalAfn;
+        }
+        return totals.Values.ToList();
+    }
+
     public const string NoDate = "بدون تاریخ";
 
     private static readonly Regex HasDigit = new(@"\d");

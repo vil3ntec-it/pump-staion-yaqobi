@@ -4,6 +4,7 @@
              xmlns:c="using:PumpYaqobi.App.Controls"
              xmlns:th="using:PumpYaqobi.App.Themes"
              x:Class="PumpYaqobi.App.Views.Sections.StorageSectionView"
+             IsEnabled="{Binding !ReadingBook}"
              x:DataType="vm:StorageSectionViewModel">
   <!-- یک قد برای چهار خانهٔ زیرِ عددِ مخزن — دو کادرِ تایپ و دو کادرِ خواندنی -->
   <UserControl.Styles>

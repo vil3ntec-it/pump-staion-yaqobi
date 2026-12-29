@@ -217,8 +217,8 @@ public sealed partial class StorageSectionViewModel : SectionViewModel
     //  سایه، همه در درختِ دیداری، همه با هر فریمِ اسکرول. همان چاله‌ای که
     //  ‎ExcelGrid.StickyRowLimit‎ برای جدول‌ها بست، این‌جا برای کارت‌ها باز بود.
     //
-    //  ⛔ ‎Purchases‎ همان فهرستِ کامل می‌ماند — موجودی، پول‌ها، PDF و «فی
-    //     لیتر» همه از آن حساب می‌شوند و یک ردیف هم کم نمی‌شود. فقط
+    //  موجودی از جمع دقیق خریدهای قدیمی و ردیف‌های خوانده‌شده به دست می‌آید.
+    //  چاپ همهٔ خریدها را از همان دفتر می‌خواند. فقط
     //     **کارت‌ها** پنجره دارند: تازه‌ترین ‎PurchasePage‎ تا، و دکمهٔ
     //     «خریدهای قدیمی‌تر» هر بار همان‌قدر دیگر می‌آورد (همان الگوی
     //     ‎ShowOlder‎ِ بک‌اپ و سطلِ زباله).
@@ -233,6 +233,7 @@ public sealed partial class StorageSectionViewModel : SectionViewModel
     private int _purchaseLimit = PurchasePage;
     private PumpYaqobi.Services.Data.PurchaseTail _tail;
     private CancellationTokenSource? _purchaseRead;
+    [ObservableProperty] private bool _readingBook;
     private (int Date, long Id) _purchaseAnchor;
     private long _bookRevision;
 
@@ -714,13 +715,22 @@ public sealed partial class StorageSectionViewModel : SectionViewModel
 
     /// <summary>‎pdfStorage(fuelType)‎ — ورقِ همان مخزنی که باز است.</summary>
     [RelayCommand]
-    private Task PdfAsync()
+    private async Task PdfAsync()
     {
+        if (_purchaseRead != null) return;
+        if (_tail.Count != 0 && _bookRevision != PumpYaqobi.Services.Data.DataVersion.Purchases)
+        {
+            var ledger = _host.DbPath;
+            var fuel = Fuel;
+            await LoadAsync();
+            if (ledger != _host.DbPath || fuel != Fuel || _purchaseRead != null ||
+                _bookRevision != PumpYaqobi.Services.Data.DataVersion.Purchases) return;
+        }
         IReadOnlyCollection<FuelPurchase> buys = _tail.Count == 0
             ? Purchases.Select(p => p.Entity).ToList()
             : _host.StorageData.ReportPurchases(Fuel, Purchases.Count + _tail.Count, _bookRevision);
         var input = new StorageReportInput(Fuel, buys, _tank, DocDates.Line());
-        return Documents.ShowAsync(() => new StorageReport(input, Calc), "مخزن " + FuelLabel);
+        await Documents.ShowAsync(() => new StorageReport(input, Calc), "مخزن " + FuelLabel);
     }
 
     protected override async Task LoadAsync()
@@ -728,6 +738,7 @@ public sealed partial class StorageSectionViewModel : SectionViewModel
         _soldCache = null;   // تیلِ دیگر ⇒ فروشِ دیگر؛ تا حسابِ کاملِ بعدی از دیتابیس
         _purchaseRead?.Cancel();
         using var read = _purchaseRead = new CancellationTokenSource();
+        ReadingBook = true;
         var (service, fuel, ledger) = (_host.StorageData, Fuel, _host.DbPath);
         var revision = PumpYaqobi.Services.Data.DataVersion.Purchases;
         PumpYaqobi.Services.Data.PurchaseBook book;
@@ -738,7 +749,10 @@ public sealed partial class StorageSectionViewModel : SectionViewModel
                 : service.ReadPurchaseBook(fuel, read.Token);
         }
         catch (OperationCanceledException) when (read.IsCancellationRequested) { return; }
-        finally { if (_purchaseRead == read) _purchaseRead = null; }
+        finally
+        {
+            if (_purchaseRead == read) { _purchaseRead = null; ReadingBook = false; }
+        }
         if (read.IsCancellationRequested || ledger != _host.DbPath || fuel != Fuel) return;
         var buys = book.Head;
         _bookRevision = revision;
@@ -755,7 +769,6 @@ public sealed partial class StorageSectionViewModel : SectionViewModel
         var dips = await _host.StorageData.DipsAsync(Fuel);
         Dips.Clear();
         foreach (var d in dips) Dips.Add(new DipRowViewModel(d, this));
-        RefreshDipTotals();
         RefreshDipTotals();
 
         //  ⛔ پر کردنِ کادرها چیزی روی تنظیمات نمی‌نویسد (۱۴۰۵/۰۷/۱۶) — پیش از این
