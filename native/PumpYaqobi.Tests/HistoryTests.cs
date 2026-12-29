@@ -68,6 +68,40 @@ public class HistoryTests : IDisposable
     }
 
     [Fact]
+    public async Task History_day_commands_reset_the_anchor_and_limit_across_sparse_months()
+    {
+        var (history, factory) = Host();
+        using (var db = factory.Create())
+        {
+            // Three per day puts both page boundaries inside a tied date.
+            for (int i = 0; i < 579; i++)
+            {
+                var month = 1 + i / 84;
+                var day = 1 + (i / 3) % 28;
+                db.RetailRows.Add(new RetailRow
+                {
+                    DateKey = 14050000 + 100 * month + day,
+                    DateShamsi = $"1405/{month:00}/{day:00}",
+                    Name = $"sample {i}", Liters = 2.125m, PricePerLiter = 77.25m,
+                });
+            }
+            await db.SaveChangesAsync();
+        }
+        var all = await history.FeedAsync("chakana");
+        Assert.Equal(579, all.Count);
+        var first = (await history.TryPageAsync("chakana", opening: false))!;
+        var next = (await history.TryPageAsync("chakana", anchor: first.Last, opening: false))!;
+        var last = (await history.TryPageAsync("chakana", anchor: next.Last, opening: false))!;
+        Assert.Equal(all, first.Rows.Concat(next.Rows).Concat(last.Rows));
+        Assert.False(last.Next);
+        var back = (await history.TryPageAsync("chakana", anchor: last.First, reverse: true, opening: false))!;
+        Assert.Equal(next.Rows, back.Rows);
+        var output = new List<HistoryRow>();
+        history.ForEachHistoryPage("chakana", 14050200, 14050599, output.AddRange);
+        Assert.Equal(all.Where(r => r.DateKey is >= 14050200 and <= 14050599), output);
+    }
+
+    [Fact]
     public async Task Shift_pages_keep_both_shifts_and_skip_empty_reports_without_losing_print_rows()
     {
         var (history, factory) = Host();

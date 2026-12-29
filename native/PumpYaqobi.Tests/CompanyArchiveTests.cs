@@ -182,6 +182,35 @@ public class CompanyArchiveTests : IDisposable
     }
 
     [Fact]
+    public async Task Tail_recheck_detects_in_place_changes_and_never_retains_the_edited_head()
+    {
+        var (_, service, factory) = Host();
+        const FuelType fuel = FuelType.Petrol;
+        using (var db = factory.Create())
+        {
+            for (var i = 0; i <= StorageDataService.PurchaseWindow; i++)
+                db.FuelPurchases.Add(new FuelPurchase { Fuel = fuel, Liters = 1.125m, DateKey = 14050101 });
+            await db.SaveChangesAsync();
+        }
+        var first = service.ReadPurchaseBook(fuel);
+        Assert.Equal(1.125m, first.Tail.Liters);
+        first.Head[0].Liters = 500;
+        var again = service.ReadPurchaseBook(fuel);
+        Assert.Equal(1.125m, again.Head[0].Liters);
+        Assert.Equal(first.Tail, again.Tail);
+        using (var db = factory.Create())
+            await db.Database.ExecuteSqlRawAsync(
+                "UPDATE FuelPurchases SET Liters='3.625' WHERE Id=(SELECT MIN(Id) FROM FuelPurchases)");
+        Assert.Equal(3.625m, service.ReadPurchaseBook(fuel).Tail.Liters);
+        await using var other = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={factory.DbPath};Pooling=False");
+        await other.OpenAsync();
+        using var cmd = other.CreateCommand();
+        cmd.CommandText = "DELETE FROM FuelPurchases WHERE Id=(SELECT MIN(Id) FROM FuelPurchases)";
+        Assert.Equal(1, cmd.ExecuteNonQuery());
+        Assert.Equal(default(PurchaseTail), service.ReadPurchaseBook(fuel).Tail);
+    }
+
+    [Fact]
     public async Task Ordered_price_uses_both_shifts_and_adjustments_for_only_the_selected_fuel()
     {
         var (_, svc, factory) = Host();

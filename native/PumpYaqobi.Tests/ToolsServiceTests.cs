@@ -44,6 +44,38 @@ public class ToolsServiceTests : IDisposable
 
     // ── تخلیهٔ تانکر ───────────────────────────────────────────────────────
     [Fact]
+    public async Task Debt_rolls_do_not_reuse_mutable_people_or_survive_raw_commits_and_deletion()
+    {
+        var (tools, _, factory) = Host();
+        await using (var db = factory.Create())
+        {
+            var person = new Debtor { Name = "sample", LegacyId = "summary-1" };
+            person.MainAccount.FuelRows.Add(new DebtRow { Liters = 1.123456789m, DateKey = 14050101 });
+            person.MainAccount.FuelRows.Add(new DebtRow { Liters = 0.000000001m, DateKey = 14050102 });
+            db.Debtors.Add(person);
+            await db.SaveChangesAsync();
+        }
+        var first = Assert.Single(await tools.DebtSummaryAsync(false));
+        Assert.Equal(1.123456790m, first.Figures.Bardagi);
+        first.Person.MainAccount.FuelRows.Clear();
+        Assert.Equal(first.Figures, Assert.Single(await tools.AgingAsync(AgingFilter.All)).Figures);
+        Assert.Empty(await tools.DebtSummaryAsync(true));
+        // Change only a value. Counts, IDs and the in-process EF save counter stay unchanged.
+        await using (var samePool = factory.Create())
+            await samePool.Database.ExecuteSqlRawAsync("UPDATE DebtRows SET Liters='9.25' WHERE DateKey=14050101");
+        Assert.Equal(9.250000001m, Assert.Single(await tools.DebtSummaryAsync(false)).Figures.Bardagi);
+        await using var other = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_file};Pooling=False");
+        await other.OpenAsync();
+        using var cmd = other.CreateCommand();
+        cmd.CommandText = "UPDATE DebtRows SET DeletedAt='2025-01-01' WHERE DateKey=14050102";
+        Assert.Equal(1, cmd.ExecuteNonQuery());
+        Assert.Equal(9.25m, Assert.Single(await tools.DebtSummaryAsync(false)).Figures.Bardagi);
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => tools.DebtSummaryAsync(false, cancelled.Token));
+    }
+
+    [Fact]
     public async Task Unload_pages_cover_tied_dates_and_keep_whole_book_totals()
     {
         var (tools, _, factory) = Host();

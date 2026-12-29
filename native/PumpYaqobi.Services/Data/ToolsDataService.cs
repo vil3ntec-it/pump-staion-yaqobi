@@ -82,6 +82,10 @@ public sealed partial class ToolsDataService
     private async Task<List<Debtor>> LoadSummarisedAsync(CancellationToken ct)
     {
         await using var db = _dbf.Create();
+        await db.Database.OpenConnectionAsync(ct);
+        var connection = (Microsoft.Data.Sqlite.SqliteConnection)db.Database.GetDbConnection();
+        using var snapshot = connection.BeginTransaction(deferred: true);
+        using var enlist = db.Database.UseTransaction(snapshot);
 
         var people = await db.Debtors.AsNoTracking().Where(d => !d.IsNoInvoice)
                              .OrderBy(d => d.Name).ToListAsync(ct);
@@ -108,35 +112,16 @@ public sealed partial class ToolsDataService
         // پس جمع همان‌جا که بود می‌ماند (‎decimal‎، دقیق)، ولی از دیتابیس فقط
         // **هشت ستونِ لازم** خوانده می‌شود، نه رکوردِ کاملِ ردیف با بیست‌وچند
         // ستون و ساختِ شیءِ موجودیت. همان کارِ قبلی، با کسری از هزینه.
-        var slim = db.DebtRows.AsNoTracking()
-            .Select(r => new
-            {
-                r.FuelAccountId, r.MoneyAccountId, r.DateKey,
-                r.Liters, r.Rasid, r.RasidFuel, r.Albaqi, r.Bardagi,
-            }).AsAsyncEnumerable();
-
-        // حساب ⇦ جمع‌ها و دو تاریخ (تیل و پول جدا، مثلِ ‎AccountTotals‎)
-        var agg = new Dictionary<(long Account, bool Money), Roll>();
-
-        await foreach (var r in slim.WithCancellation(ct))
-        {
-            var money = r.FuelAccountId is null;
-            var id = r.FuelAccountId ?? r.MoneyAccountId;
-            if (id is not { } acc || !byAccount.ContainsKey(acc)) continue;
-
-            var key = (acc, money);
-            agg.TryGetValue(key, out var v);
-            v.Rasid += r.Rasid;
-            v.Albaqi += r.Albaqi;
-            v.Bardagi += r.Bardagi;
-            if (!money) { v.Liters += r.Liters; v.RasidFuel += r.RasidFuel; }
-            if (r.DateKey > 0)
-            {
-                if (v.First == 0 || r.DateKey < v.First) v.First = r.DateKey;
-                if (r.DateKey > v.Last) v.Last = r.DateKey;
-            }
-            agg[key] = v;
-        }
+        // Aging and both debt summaries use the same decimal rolls. The model
+        // objects returned to the UI are always constructed afresh.
+        var read = new ReadSnapshot(snapshot);
+        var memo = _previousRolls;
+        ct.ThrowIfCancellationRequested();
+        var agg = memo != null && memo.Read.Matches(read)
+            ? memo.Rolls : ReadRolls(snapshot, byAccount, ct);
+        ct.ThrowIfCancellationRequested();
+        // Keep only a single bounded result. A miss always uses this transaction.
+        if (agg.Count <= 8192) _previousRolls = new(read, agg);
 
         foreach (var ((acc, money), v) in agg)
         {
@@ -166,6 +151,45 @@ public sealed partial class ToolsDataService
     {
         public decimal Liters, Rasid, RasidFuel, Albaqi, Bardagi;
         public int First, Last;
+    }
+
+    private sealed record SummaryMemo(ReadSnapshot Read, Dictionary<(long Account, bool Money), Roll> Rolls);
+    private volatile SummaryMemo? _previousRolls;
+
+    private static Dictionary<(long Account, bool Money), Roll> ReadRolls(
+        Microsoft.Data.Sqlite.SqliteTransaction snapshot, Dictionary<long, DebtAccount> accounts,
+        CancellationToken ct)
+    {
+        var result = new Dictionary<(long Account, bool Money), Roll>();
+        using var cmd = snapshot.Connection!.CreateCommand();
+        cmd.Transaction = snapshot;
+        cmd.CommandText = """
+            SELECT FuelAccountId, MoneyAccountId, DateKey, Liters, Rasid, RasidFuel, Albaqi, Bardagi
+            FROM DebtRows WHERE DeletedAt IS NULL
+            """;
+        using var rows = cmd.ExecuteReader();
+        while (rows.Read())
+        {
+            ct.ThrowIfCancellationRequested();
+            var money = rows.IsDBNull(0);
+            if (money && rows.IsDBNull(1)) continue;
+            var account = rows.GetInt64(money ? 1 : 0);
+            if (!accounts.ContainsKey(account)) continue;
+            var key = (account, money);
+            result.TryGetValue(key, out var v);
+            v.Rasid += rows.GetDecimal(4);
+            v.Albaqi += rows.GetDecimal(6);
+            v.Bardagi += rows.GetDecimal(7);
+            if (!money) { v.Liters += rows.GetDecimal(3); v.RasidFuel += rows.GetDecimal(5); }
+            var date = rows.GetInt32(2);
+            if (date > 0)
+            {
+                if (v.First == 0 || date < v.First) v.First = date;
+                if (date > v.Last) v.Last = date;
+            }
+            result[key] = v;
+        }
+        return result;
     }
 
     // ── قرض‌های دسته‌جمعی و مدتِ عضویت ───────────────────────────────────────

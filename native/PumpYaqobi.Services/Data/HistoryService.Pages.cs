@@ -125,32 +125,40 @@ public sealed partial class HistoryService
             if (reverse) low = Math.Max(low, a.DateKey);
             else high = Math.Min(high, a.DateKey);
         }
-        cmd.Parameters.AddWithValue("$date", 0);
-        cmd.Parameters.AddWithValue("$id", 0);
-        cmd.Parameters.AddWithValue("$take", 0);
+        // Keep the two SQL statements alive separately. Alternating CommandText on
+        // one SQLite command discarded the prepared statement for every date.
+        cmd.CommandText = $"SELECT DateKey FROM {src.Table} WHERE DateKey BETWEEN $low AND $high AND {src.Visible} ORDER BY DateKey {(reverse ? "ASC" : "DESC")} LIMIT 1";
+        var min = cmd.Parameters["$low"];
+        var max = cmd.Parameters["$high"];
+        using var idsForDay = snapshot.Connection!.CreateCommand();
+        idsForDay.Transaction = snapshot;
+        var day = idsForDay.Parameters.Add("$date", SqliteType.Integer);
+        var limit = idsForDay.Parameters.Add("$take", SqliteType.Integer);
+        idsForDay.Parameters.AddWithValue("$id", anchor?.Id ?? 0);
+        var direction = reverse ? "DESC" : "ASC";
+        var order = kind == "amanat" ? $"AccountId {direction}, Id {direction}" : $"Id {direction}";
+        var comparison = reverse ? "<" : ">";
+        var continuation = kind == "amanat"
+            ? $"AND (AccountId,Id) {comparison} (SELECT AccountId,Id FROM AmanatRows WHERE Id=$id)"
+            : $"AND Id {comparison} $id";
+        bool? continuing = null;
         while (low <= high && keys.Count <= size)
         {
             ct.ThrowIfCancellationRequested();
-            cmd.CommandText = $"SELECT DateKey FROM {src.Table} WHERE DateKey BETWEEN $low AND $high AND {src.Visible} ORDER BY DateKey {(reverse ? "ASC" : "DESC")} LIMIT 1";
-            cmd.Parameters["$low"].Value = low;
-            cmd.Parameters["$high"].Value = high;
+            min.Value = low;
+            max.Value = high;
             if (cmd.ExecuteScalar() is not long date) break;
             var same = anchor?.DateKey == date;
-            var seek = !same ? "" : reverse ? "AND Id < $id" : "AND Id > $id";
-            var direction = reverse ? "DESC" : "ASC";
-            var order = $"Id {direction}";
-            if (kind == "amanat")
+            if (continuing != same)
             {
-                // Preserve the account grouping of the original Include, even at a page boundary.
-                order = $"AccountId {direction}, Id {direction}";
-                if (same)
-                    seek = $"AND (AccountId,Id) {(reverse ? "<" : ">")} (SELECT AccountId,Id FROM AmanatRows WHERE Id=$id)";
+                // The anchor predicate must be removed once we move to a different day.
+                continuing = same;
+                var seek = same ? continuation : "";
+                idsForDay.CommandText = $"SELECT Id FROM {src.Table} WHERE DateKey=$date {seek} AND {src.Visible} ORDER BY {order} LIMIT $take";
             }
-            cmd.CommandText = $"SELECT Id FROM {src.Table} WHERE DateKey=$date {seek} AND {src.Visible} ORDER BY {order} LIMIT $take";
-            cmd.Parameters["$date"].Value = date;
-            cmd.Parameters["$id"].Value = anchor?.Id ?? 0;
-            cmd.Parameters["$take"].Value = size + 1 - keys.Count;
-            using var reader = cmd.ExecuteReader();
+            day.Value = date;
+            limit.Value = size + 1 - keys.Count;
+            using var reader = idsForDay.ExecuteReader();
             while (reader.Read()) keys.Add(new((int)date, reader.GetInt64(0)));
             if (reverse) low = date + 1;
             else high = date - 1;

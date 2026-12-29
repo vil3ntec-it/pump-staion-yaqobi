@@ -103,6 +103,9 @@ public sealed partial class StorageDataService
             throw new InvalidOperationException("خریدها تغییر کرده‌اند. مخزن را تازه کنید و دوباره چاپ بگیرید.");
     }
 
+    private sealed record TailMemo(ReadSnapshot Read, FuelType Fuel, int Date, long Id, PurchaseTail Tail);
+    private volatile TailMemo? _previousTail;
+
     public PurchaseBook ReadPurchaseBook(FuelType fuel, CancellationToken ct = default)
     {
         _perm.Require(Permission.ViewData);
@@ -117,6 +120,14 @@ public sealed partial class StorageDataService
             .Take(PurchaseWindow).ToList();
         if (head.Count < PurchaseWindow) return new(head, default);
         var last = head[^1];
+        // Only the immutable tail can be reused. Editing and printing still
+        // receive new head entities from the current transaction every time.
+        var read = new ReadSnapshot(snapshot);
+        var prior = _previousTail;
+        ct.ThrowIfCancellationRequested();
+        if (prior != null && prior.Fuel == fuel && prior.Date == last.DateKey &&
+            prior.Id == last.Id && prior.Read.Matches(read))
+            return new(head, prior.Tail);
         using var cmd = connection.CreateCommand();
         cmd.Transaction = snapshot;
         cmd.CommandText = """
@@ -138,7 +149,10 @@ public sealed partial class StorageDataService
             usd += reader.GetDecimal(1);
             afn += reader.GetDecimal(2);
         }
-        return new(head, new PurchaseTail(count, liters, usd, afn));
+        ct.ThrowIfCancellationRequested();
+        var tail = new PurchaseTail(count, liters, usd, afn);
+        _previousTail = new(read, fuel, last.DateKey, last.Id, tail);
+        return new(head, tail);
     }
 
     public List<FuelPurchase> OlderPurchases(FuelType fuel, int date, long id, int take)
