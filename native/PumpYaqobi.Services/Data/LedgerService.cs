@@ -37,20 +37,25 @@ public sealed partial class LedgerService<T> where T : EntityBase, ILedgerRow, n
             ? Permission.ManagerOnly : Permission.DeleteData;
     }
 
+    // Share the pager's indexed year predicate. Keep unfiltered reads in
+    // their original order and retain prefix matching for non-calendar keys.
+    private static IQueryable<T> FilteredRows(PumpYaqobi.Persistence.PumpDbContext db, string? monthKey)
+    {
+        var rows = db.Set<T>().AsNoTracking();
+        if (string.IsNullOrWhiteSpace(monthKey)) return rows;
+        if (!monthKey.EndsWith('/')) return rows.Where(x => x.MonthKey == monthKey);
+        if (monthKey.Length == 5 && monthKey.AsSpan(0, 4).IndexOfAnyExceptInRange('0', '9') < 0)
+            return Window(db, monthKey);
+        return rows.Where(x => x.MonthKey != null && x.MonthKey.StartsWith(monthKey));
+    }
+
     public async Task<List<T>> ListAsync(string? monthKey, CancellationToken ct = default)
     {
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
-        var q = db.Set<T>().AsNoTracking().AsQueryable();
         // ⚠️ سه حالت، همان سه گزینهٔ کشویِ سایت:
         //   «1405/07» یک ماه · «1405/» همهٔ ماه‌های آن سال · خالی همهٔ سال‌ها
-        if (!string.IsNullOrWhiteSpace(monthKey))
-        {
-            if (monthKey.EndsWith('/'))
-                q = q.Where(x => x.MonthKey != null && x.MonthKey.StartsWith(monthKey));
-            else
-                q = q.Where(x => x.MonthKey == monthKey);
-        }
+        var q = FilteredRows(db, monthKey);
         return await q.OrderBy(x => x.DateKey).ThenBy(x => x.Id).ToListAsync(ct);
     }
 
@@ -74,14 +79,7 @@ public sealed partial class LedgerService<T> where T : EntityBase, ILedgerRow, n
     {
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
-        var q = db.Set<T>().AsNoTracking().AsQueryable();
-        if (!string.IsNullOrWhiteSpace(monthKey))
-        {
-            if (monthKey.EndsWith('/'))
-                q = q.Where(x => x.MonthKey != null && x.MonthKey.StartsWith(monthKey));
-            else
-                q = q.Where(x => x.MonthKey == monthKey);
-        }
+        var q = FilteredRows(db, monthKey);
 
         var sum = 0m;
         await foreach (var v in q.Select(column).AsAsyncEnumerable().WithCancellation(ct)) sum += v;
@@ -111,14 +109,7 @@ public sealed partial class LedgerService<T> where T : EntityBase, ILedgerRow, n
     {
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
-        var q = db.Set<T>().AsNoTracking().AsQueryable();
-        if (!string.IsNullOrWhiteSpace(monthKey))
-        {
-            if (monthKey.EndsWith('/'))
-                q = q.Where(x => x.MonthKey != null && x.MonthKey.StartsWith(monthKey));
-            else
-                q = q.Where(x => x.MonthKey == monthKey);
-        }
+        var q = FilteredRows(db, monthKey);
         return await q.OrderBy(x => x.DateKey).ThenBy(x => x.Id).Select(projection).ToListAsync(ct);
     }
 
