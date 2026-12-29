@@ -907,26 +907,35 @@ public sealed partial class StorageSectionViewModel : SectionViewModel
         ShowTank(sold, _avgCache);
     }
 
+    private int _tankRequest;
+
     private async Task RecalcAsync()
     {
+        var request = ++_tankRequest;
+        var storage = _host.StorageData;
+        var selected = Fuel;
+        var path = _host.DbPath;
+        bool Stale() => request != _tankRequest || selected != Fuel || path != _host.DbPath ||
+                        !ReferenceEquals(storage, _host.StorageData);
         // ⛔ فقط ستونِ ‎Sale‎ — نه کلِ پارچه‌های پنج سال با هر دو شیفت (۱۴۰۵/۰۷/۱۳).
         //  این تابع با هر باز شدنِ بخش **و هر ویرایشِ هر خرید** می‌دود.
         if (PagedDips)
         {
-            var (data, fuel, ledger) = (_host.StorageData, Fuel, _host.DbPath);
-            var adjustment = await Task.Run(() => data.DipAdjustment(fuel));
-            if (fuel != Fuel || ledger != _host.DbPath) return;
+            var adjustment = await Task.Run(() => storage.DipAdjustment(selected));
+            if (Stale()) return;
             _bookAdjustment = adjustment;
         }
-        var sold = (await _host.StorageData.ShiftSumsAsync(Fuel)).Sale;
-        var avg = await _host.StorageData.AvgDailySaleAsync(Fuel);
+        var (sold, avg) = await Task.Run(async () =>
+            (storage.SoldLiters(selected), await storage.AvgDailySaleAsync(selected)));
+        if (Stale()) return;
         _soldCache = sold;
         _avgCache = avg;
         ShowTank(sold, avg);
 
         // فیِ لیترِ خرید و تاریخِ آخرین خرید — همان دو عددِ «خلاصه پول‌ها». فی = همان خریدی
         // که الان از مخزن کشیده می‌شود (‎RefreshBuyPerLiterAsync‎، ۱۴۰۵/۰۷/۲۲)
-        await _host.StorageData.RefreshBuyPerLiterAsync(Fuel);
+        await storage.RefreshBuyPerLiterAsync(selected);
+        if (Stale()) return;
         PerLiter = Shamsi.Money(Math.Round(
             _host.Settings.GetDecimal(Fuel == FuelType.Diesel
                 ? PumpYaqobi.Services.Data.SettingsService.BuyPerLiterDiesel

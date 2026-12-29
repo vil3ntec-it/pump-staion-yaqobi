@@ -634,6 +634,16 @@ public sealed partial class StorageDataService
         return v;
     }
 
+    // The tank card needs liters only. The subsequent price refresh can
+    // reuse this total only if it still sees the exact same database snapshot.
+    public decimal SoldLiters(FuelType fuel, CancellationToken ct = default)
+    {
+        _perm.Require(Permission.ViewData);
+        using var db = _dbf.Create();
+        db.Database.OpenConnection();
+        return SoldForPrice(db, fuel, ct);
+    }
+
     private sealed record FuelSales(ReadSnapshot Read, FuelType Fuel, decimal Liters);
     private volatile FuelSales? _petrolSales, _dieselSales;
 

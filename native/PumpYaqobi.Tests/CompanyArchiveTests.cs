@@ -231,6 +231,9 @@ public class CompanyArchiveTests : IDisposable
         foreach (var day in new[] { -1, 0, 14040101, 14050101, 14050102, 14050202, 14051230 })
         foreach (var fuel in new[] { petrol, FuelType.Diesel })
             Assert.Equal(RealProfitService.PriceAt(all, fuel, day), RealProfitService.PriceAt(prices, fuel, day));
+        Assert.Equal(10.250m, svc.SoldLiters(petrol));
+        Assert.Equal((await svc.ShiftSumsAsync(petrol)).Sale, svc.SoldLiters(petrol));
+        Assert.Equal(0m, svc.SoldLiters(FuelType.Diesel));
         Assert.Equal(44.75m, await svc.RefreshBuyPerLiterAsync(petrol));
         Assert.Equal(79m, await svc.RefreshBuyPerLiterAsync(FuelType.Diesel));
         dip.BookAdjust += .001m;
@@ -243,6 +246,7 @@ public class CompanyArchiveTests : IDisposable
         cmd.CommandText = "UPDATE ShiftDataSet SET Sale='7.251' WHERE Id=(SELECT DayShiftId FROM Reports LIMIT 1)";
         Assert.Equal(1, cmd.ExecuteNonQuery());
         Assert.Equal(44.75m, await svc.RefreshBuyPerLiterAsync(petrol));
+        Assert.Equal(10.251m, svc.SoldLiters(petrol));
         cmd.CommandText = "UPDATE ShiftDataSet SET DeletedAt='2026-12-01' WHERE Id=(SELECT NightShiftId FROM Reports LIMIT 1)";
         Assert.Equal(1, cmd.ExecuteNonQuery());
         Assert.Equal(42.625m, await svc.RefreshBuyPerLiterAsync(petrol));
