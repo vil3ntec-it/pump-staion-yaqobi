@@ -55,15 +55,39 @@ public sealed partial class RateHistorySectionViewModel : SectionViewModel
     public override Task OnActivatedAsync() => RefreshAsync();
     public override bool ActivationRepeatsLoad => true;
 
-    private async Task RefreshAsync()
+    public bool HasNewer { get; private set; }
+    public bool HasOlder { get; private set; }
+    private int _request;
+
+    private Task RefreshAsync() => ReadAsync(null, false);
+
+    [RelayCommand]
+    private Task OlderAsync() => HasOlder && Rows.Count != 0
+        ? ReadAsync(Rows[^1].Entity.Id, false) : Task.CompletedTask;
+
+    [RelayCommand]
+    private Task NewerAsync() => HasNewer && Rows.Count != 0
+        ? ReadAsync(Rows[0].Entity.Id, true) : Task.CompletedTask;
+
+    private async Task ReadAsync(long? anchor, bool newer)
     {
+        var request = ++_request;
+        var tools = _host.Tools;
+        var ledger = _host.DbPath;
+        var (page, more) = await Task.Run(() => tools.RatePageAsync(anchor, newer));
+        if (request != _request || ledger != _host.DbPath) return;
+        if (anchor != null && page.Count == 0) { await RefreshAsync(); return; }
+        int offset = anchor == null ? 0 : newer
+            ? Math.Max(0, Rows[0].Index - 1 - page.Count) : Rows[^1].Index;
+        HasNewer = newer ? more : anchor.HasValue;
+        HasOlder = newer ? anchor.HasValue : more;
         using (Rows.Batch())
         {
             Rows.Clear();
-            var i = 0;
-            foreach (var e in await _host.Tools.RateHistoryAsync())
-            Rows.Add(new RateHistoryRowViewModel(e, ++i));
+            foreach (var e in page) Rows.Add(new RateHistoryRowViewModel(e, ++offset));
         }
+        OnPropertyChanged(nameof(HasNewer));
+        OnPropertyChanged(nameof(HasOlder));
         OnPropertyChanged(nameof(IsEmpty));
     }
 
@@ -71,14 +95,21 @@ public sealed partial class RateHistorySectionViewModel : SectionViewModel
     [RelayCommand]
     private Task PdfAsync()
     {
-        var rows = Rows.ToList();
-        return Documents.ShowAsync(() => new HistoryReport(PdfInput(rows, DocDates.Line())), "تاریخچهٔ نرخ اتحادیه");
+        var ledger = _host.DbPath;
+        var tools = _host.Tools;
+        var input = PdfInput(Array.Empty<RateHistoryRowViewModel>(), DocDates.Line());
+        return Documents.ShowAsync(() => new HistoryReport(input, emit =>
+            tools.ForEachRate(ledger, e => emit(PrintRow(new RateHistoryRowViewModel(e, 0))))),
+            "تاریخچهٔ نرخ اتحادیه");
     }
+
+    private static HistoryReportRow PrintRow(RateHistoryRowViewModel r) =>
+        new(new[] { r.FuelText, r.RateText, r.DateShamsi });
 
     public static HistoryReportInput PdfInput(IReadOnlyList<RateHistoryRowViewModel> rows, string dates) =>
         new("نرخ اتحادیه", "همهٔ ثبت‌ها",
             new[] { new HistoryReportColumn("نوع تیل"), new HistoryReportColumn("نرخ", Brush: "Pump.Ok"),
                     new HistoryReportColumn("تاریخ") },
-            rows.Select(r => new HistoryReportRow(new[] { r.FuelText, r.RateText, r.DateShamsi })).ToList(),
+            rows.Select(PrintRow).ToList(),
             dates);
 }

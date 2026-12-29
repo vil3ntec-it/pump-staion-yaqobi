@@ -487,6 +487,34 @@ public sealed partial class ToolsDataService
 
     // ── تاریخچهٔ نرخِ اتحادیه ───────────────────────────────────────────────
     /// <summary>تازه‌ترین اول — همان ترتیبی که نسخهٔ وب با ‎unshift‎ می‌ساخت.</summary>
+    public const int RatePageSize = 128;
+
+    public async Task<(List<RateHistoryEntry> Rows, bool More)> RatePageAsync(
+        long? anchor, bool newer, CancellationToken ct = default)
+    {
+        _perm.Require(Permission.ViewData);
+        await using var db = _dbf.Create();
+        var q = db.RateHistory.AsNoTracking();
+        if (anchor is long id) q = newer ? q.Where(r => r.Id > id) : q.Where(r => r.Id < id);
+        var page = await (newer ? q.OrderBy(r => r.Id) : q.OrderByDescending(r => r.Id))
+            .Take(RatePageSize + 1).ToListAsync(ct);
+        var more = page.Count > RatePageSize;
+        if (more) page.RemoveAt(RatePageSize);
+        if (newer) page.Reverse();
+        return (page, more);
+    }
+
+    // One ordered statement for the complete PDF, irrespective of the visible page.
+    public void ForEachRate(string ledger, Action<RateHistoryEntry> emit)
+    {
+        _perm.Require(Permission.ViewData);
+        using var db = _dbf.Create();
+        if (db.Database.GetDbConnection().DataSource != ledger)
+            throw new InvalidOperationException("Ledger changed");
+        foreach (var rate in db.RateHistory.AsNoTracking().OrderByDescending(r => r.Id))
+            emit(rate);
+    }
+
     public async Task<List<RateHistoryEntry>> RateHistoryAsync(CancellationToken ct = default)
     {
         _perm.Require(Permission.ViewData);
@@ -500,7 +528,7 @@ public sealed partial class ToolsDataService
     ///
     /// ⚠️ نرخِ صفر و نرخِ برابر با آخرین ثبتِ همان سوخت نوشته نمی‌شوند، وگرنه
     /// هر بار ذخیرهٔ تنظیمات یک ردیفِ تکراری می‌ساخت و تاریخچه بی‌مصرف می‌شد.
-    /// فهرست روی ۳۰۰ ردیفِ آخر می‌ماند، مثل نسخهٔ وب.
+    /// صفحه‌بندی روی نمایش انجام می‌شود و نرخ‌های قدیمی در دفتر می‌مانند.
     /// </summary>
     public async Task<bool> RecordRateAsync(FuelType fuel, decimal rate, CancellationToken ct = default)
     {
@@ -520,12 +548,6 @@ public sealed partial class ToolsDataService
         });
         await db.SaveChangesAsync(ct);
 
-        var extra = await db.RateHistory.OrderByDescending(r => r.Id).Skip(300).ToListAsync(ct);
-        if (extra.Count > 0)
-        {
-            db.RateHistory.RemoveRange(extra);
-            await db.SaveChangesAsync(ct);
-        }
         return true;
     }
 

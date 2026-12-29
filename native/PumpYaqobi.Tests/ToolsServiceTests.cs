@@ -147,6 +147,43 @@ public class ToolsServiceTests : IDisposable
 
     // ── تاریخچهٔ نرخ ───────────────────────────────────────────────────────
     [Fact]
+    public async Task RateHistory_PreservesOlderRowsAfterRecordingANewPrice()
+    {
+        var (tools, _, factory) = Host();
+        using (var db = factory.Create())
+        {
+            for (int i = 0; i < 612; i++)
+                db.RateHistory.Add(new RateHistoryEntry { DateKey = 14050301, Fuel = FuelType.Diesel,
+                    Rate = i + 1.25m, DeletedAt = i == 3 ? DateTime.UtcNow : null });
+            await db.SaveChangesAsync();
+        }
+        var original = await tools.RateHistoryAsync();
+        Assert.Equal(611, original.Count);
+        Assert.True(await tools.RecordRateAsync(FuelType.Petrol, 99.375m));
+        Assert.False(await tools.RecordRateAsync(FuelType.Diesel, 612.25m));
+        var expected = await tools.RateHistoryAsync();
+        Assert.Equal(612, expected.Count);
+        Assert.Equal(original.Select(x => x.Id), expected.Skip(1).Select(x => x.Id));
+        var ids = new List<long>();
+        var page = await tools.RatePageAsync(null, false);
+        while (true)
+        {
+            ids.AddRange(page.Rows.Select(x => x.Id));
+            Assert.True(ids.Count <= expected.Count);
+            if (!page.More) break;
+            var next = await tools.RatePageAsync(page.Rows.Last().Id, false);
+            var back = await tools.RatePageAsync(next.Rows.First().Id, true);
+            Assert.Equal(page.Rows.Select(x => x.Id), back.Rows.Select(x => x.Id));
+            page = next;
+        }
+        Assert.Equal(expected.Select(x => x.Id), ids);
+        var printed = new List<long>();
+        tools.ForEachRate(factory.DbPath, e => printed.Add(e.Id));
+        Assert.Equal(ids, printed);
+        Assert.Throws<InvalidOperationException>(() => tools.ForEachRate("another.db", _ => { }));
+    }
+
+    [Fact]
     public async Task RateHistory_OnlyRecordsRealChanges()
     {
         var (tools, _, _) = Host();
