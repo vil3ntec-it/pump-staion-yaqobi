@@ -37,6 +37,23 @@ public class BaseHistoryTests : IDisposable
     }
 
     [Fact]
+    public async Task Month_picker_skips_ties_and_deleted_months_and_keeps_fuels_separate()
+    {
+        var (service, factory) = Host();
+        using var db = factory.Create();
+        foreach (var date in new[] { "1404/12/29", "1405/02/01", "1405/02/01", "1405/02/30", "1405/04/05" })
+            db.Reports.Add(new ParchaReport { Fuel = FuelType.Petrol, DateShamsi = date });
+        db.Reports.Add(new ParchaReport { Fuel = FuelType.Diesel, DateShamsi = "1405/01/31" });
+        await db.SaveChangesAsync();
+        db.Reports.Remove(db.Reports.Single(r => r.DateShamsi == "1405/04/05"));
+        await db.SaveChangesAsync();
+        Assert.Equal(new[] { "1405/02", "1404/12" }, await service.MonthsAsync(FuelType.Petrol));
+        Assert.Equal(new[] { "1405/01" }, await service.MonthsAsync(FuelType.Diesel));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            service.MonthsAsync(FuelType.Diesel, new CancellationToken(true)));
+    }
+
+    [Fact]
     public async Task Report_cards_seek_within_a_day_then_cross_months_without_losing_shifts()
     {
         var (service, factory) = Host();

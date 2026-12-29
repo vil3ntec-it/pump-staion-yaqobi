@@ -370,9 +370,7 @@ public sealed partial class StorageDataService
     {
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
-        var keys = await db.Reports.AsNoTracking().Where(r => r.DateKey > 0)
-                           .Select(r => r.DateKey / 100).Distinct().ToListAsync(ct);
-        return keys.Select(k => $"{k / 100:0000}/{k % 100:00}").ToList();
+        return await ReportDates.MonthsAsync(db, null, ct);
     }
 
     // ── میله‌زنی ───────────────────────────────────────────────────────────

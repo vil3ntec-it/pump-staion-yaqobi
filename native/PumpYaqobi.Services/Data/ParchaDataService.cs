@@ -230,14 +230,19 @@ public sealed class ParchaDataService
         // ⚠️ دو پرس‌وجوی ساده، نه یک ‎SelectMany‎ روی آرایهٔ دو ناوبری: آن یکی
         // را EF ترجمه نمی‌کند و همان لحظه به حافظه می‌افتد.
         var reps = db.Reports.AsNoTracking().Where(r => r.Fuel == fuel);
-        var day = await reps.Where(r => r.DayShift != null
-                                        && (pumpNum <= 0 || r.DayShift!.PumpNum == pumpNum))
-                            .Select(r => r.DayShift!.End).ToListAsync(ct);
-        var night = await reps.Where(r => r.NightShift != null
-                                          && (pumpNum <= 0 || r.NightShift!.PumpNum == pumpNum))
-                              .Select(r => r.NightShift!.End).ToListAsync(ct);
-        var all = day.Concat(night).ToList();
-        return all.Count == 0 ? 0m : all.Max();
+        var day = reps.Where(r => r.DayShift != null
+                            && (pumpNum <= 0 || r.DayShift!.PumpNum == pumpNum))
+                      .Select(r => r.DayShift!.End);
+        var night = reps.Where(r => r.NightShift != null
+                            && (pumpNum <= 0 || r.NightShift!.PumpNum == pumpNum))
+                        .Select(r => r.NightShift!.End);
+        decimal? max = null;
+        foreach (var ends in new[] { day, night })
+        {
+            await foreach (var value in ends.AsAsyncEnumerable().WithCancellation(ct))
+                if (max == null || value > max) max = value;
+        }
+        return max ?? 0m;
     }
 
     /// <summary>
@@ -463,10 +468,8 @@ public sealed class ParchaDataService
     {
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
-        var keys = await db.Reports.AsNoTracking().Where(r => r.Fuel == fuel && r.DateKey > 0)
-                           .Select(r => r.DateKey).Distinct().ToListAsync(ct);
-        return keys.Select(k => $"{k / 10000:0000}/{k / 100 % 100:00}")
-                   .Distinct().OrderByDescending(x => x).ToList();
+        var months = await ReportDates.MonthsAsync(db, fuel, ct);
+        return months.OrderByDescending(m => m).ToList();
     }
 
     /// <summary>شمارهٔ پارچهٔ بعدی برای همین سوخت — مثلِ ‎fuelReports.length + 1‎.</summary>
