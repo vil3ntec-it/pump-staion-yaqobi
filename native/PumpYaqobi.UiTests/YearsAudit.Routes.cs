@@ -355,6 +355,25 @@ internal static partial class YearsAudit
                     Settle(win);
                 }
                 if (dense) AuditLedger(win, sec, sec.Id, Visit);
+                if (sec is ParchaSectionViewModel pa && dense && Environment.GetEnvironmentVariable("PUMP_DENSE_TABLE") == "Reports")
+                {
+                    Visit("shifts/reports", () => { pa.ReportsOpen = true; return pa.LogTask; },
+                        () => pa.ShowReportList && pa.Reports.Count > 0, () => pa.Reports.Count);
+                    if (pa.HasOlderReports && pa.Reports.Count > 0)
+                    {
+                        var first = pa.Reports.Select(x => x.Entity.Id).ToArray();
+                        Visit("shifts/reports/older", () => pa.OlderReportsCommand.ExecuteAsync(null),
+                            () => pa.HasNewerReports && pa.Reports.Count > 0 &&
+                                  !pa.Reports.Any(x => first.Contains(x.Entity.Id)), () => pa.Reports.Count);
+                        var olderIds = pa.Reports.Select(x => x.Entity.Id).ToArray();
+                        Visit("shifts/reports/newer", () => pa.NewerReportsCommand.ExecuteAsync(null),
+                            () => !pa.HasNewerReports && pa.Reports.Select(x => x.Entity.Id).SequenceEqual(first),
+                            () => pa.Reports.Count);
+                        Console.WriteLine($"REPORT head={string.Join(',', first)} older={string.Join(',', olderIds)} back={string.Join(',', pa.Reports.Select(x => x.Entity.Id))}");
+                    }
+                    pa.ReportsOpen = false;
+                    Settle(win);
+                }
                 if (sec is AttendanceSectionViewModel att && dense && Environment.GetEnvironmentVariable("PUMP_DENSE_TABLE") == "Attendance")
                 {
                     Console.WriteLine($"ATT month={att.Month} rows={att.Rows.Count} months={att.Months.Count} next={att.NextVisible}");

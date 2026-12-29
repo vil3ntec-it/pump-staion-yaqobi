@@ -36,6 +36,55 @@ public class BaseHistoryTests : IDisposable
         return (new ParchaDataService(dbf, perm, trash, new ParchaService(), sync, () => "1405/07/01"), dbf);
     }
 
+    [Fact]
+    public async Task Report_cards_seek_within_a_day_then_cross_months_without_losing_shifts()
+    {
+        var (service, factory) = Host();
+        using var db = factory.Create();
+        for (int i = 1; i <= 143; ++i)
+        {
+            var date = i < 66 ? "1404/12/01" : "1405/01/02";
+            db.Reports.Add(new ParchaReport
+            {
+                Fuel = i % 7 == 0 ? FuelType.Diesel : FuelType.Petrol, ReportNum = i,
+                DateKey = PumpYaqobi.Application.Localization.Shamsi.Key(date), DateShamsi = date,
+                DayShift = new ShiftData { Name = $"Day{i}" },
+                NightShift = i % 2 == 0 ? new ShiftData { Name = $"Night{i}" } : null
+            });
+        }
+        await db.SaveChangesAsync();
+        db.Reports.Remove(db.Reports.OrderBy(r => r.Id).First());
+        await db.SaveChangesAsync();
+        foreach (var fuel in new[] { FuelType.Petrol, FuelType.Diesel })
+        {
+            var all = await service.ListAsync(fuel, null);
+            Assert.Equal(all.Count, await service.CountAsync(fuel));
+            foreach (var f in new[] { "", "1404/", "/01/", "missing" })
+            {
+                var expected = all.Where(r => r.DateShamsi.Contains(f)).Reverse().ToList();
+                var page = service.ReadLogPage(fuel, f, null, false);
+                var seen = new List<ParchaReport>();
+                while (true)
+                {
+                    Assert.InRange(page.Rows.Count, 0, ParchaDataService.LogPageSize);
+                    seen.AddRange(page.Rows);
+                    if (!page.More) break;
+                    var last = page.Rows[^1];
+                    var next = service.ReadLogPage(fuel, f, new(last.DateKey, last.Id), false);
+                    var first = next.Rows[0];
+                    var back = service.ReadLogPage(fuel, f, new(first.DateKey, first.Id), true);
+                    Assert.Equal(page.Rows.Select(r => r.Id), back.Rows.Select(r => r.Id));
+                    Assert.Equal(seen.Count > page.Rows.Count, back.More);
+                    page = next;
+                }
+                Assert.Equal(expected.Select(r => (r.Id, r.DayShift?.Name, r.NightShift?.Name)),
+                    seen.Select(r => (r.Id, r.DayShift?.Name, r.NightShift?.Name)));
+            }
+        }
+        Assert.Throws<OperationCanceledException>(() =>
+            service.ReadLogPage(FuelType.Petrol, "", null, false, new CancellationToken(true)));
+    }
+
     private static Task<ShiftSaveResult> Save(ParchaDataService p, string date, string name,
                                               int num, decimal start, decimal end, bool force = true,
                                               bool low = false) =>

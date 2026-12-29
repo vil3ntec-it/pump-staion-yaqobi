@@ -17,7 +17,9 @@ internal static class DatedPage
     {
         ct.ThrowIfCancellationRequested();
         db.Database.OpenConnection();
-        using var snapshot = ((SqliteConnection)db.Database.GetDbConnection()).BeginTransaction(deferred: true);
+        var connection = (SqliteConnection)db.Database.GetDbConnection();
+        using var snapshot = connection.BeginTransaction(deferred: true);
+        using var interrupt = ct.Register(() => SQLitePCL.raw.sqlite3_interrupt(connection.Handle));
         using var enlist = db.Database.UseTransaction(snapshot);
         var q = source.AsNoTracking();
         var rows = new List<T>(size + 1);

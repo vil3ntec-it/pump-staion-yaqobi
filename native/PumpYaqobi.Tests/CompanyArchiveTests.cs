@@ -144,6 +144,16 @@ public class CompanyArchiveTests : IDisposable
             Assert.Equal(expected, calc.Tank(tail.WithHead(head), 13.875m, 50m));
         }
         Assert.Equal(default(PurchaseTail), tail);
+        var boundary = full.FindIndex(p => p.DateKey != full[0].DateKey);
+        Assert.True(boundary > 2);
+        // Fill part of the page with a dense day's last rows and continue
+        // across midnight. The cursor may already be gone after a sync.
+        var cursor = full[boundary - 3];
+        Assert.Equal(full.Skip(boundary - 2).Take(12).Select(p => p.Id),
+            service.OlderPurchases(fuel, cursor.DateKey, cursor.Id, 12).Select(p => p.Id));
+        Assert.Equal(full.Skip(boundary).Take(12).Select(p => p.Id),
+            service.OlderPurchases(fuel, cursor.DateKey, 0, 12).Select(p => p.Id));
+        Assert.Empty(service.OlderPurchases(fuel, full[^1].DateKey, full[^1].Id, 1));
         Assert.Equal(full.Select(p => p.Id), head.Select(p => p.Id));
         var report = service.ReportPurchases(fuel, full.Count, DataVersion.Purchases);
         Assert.Equal(full.Select(p => p.Id), report.Select(p => p.Id));

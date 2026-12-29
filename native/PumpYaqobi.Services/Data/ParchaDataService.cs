@@ -388,6 +388,23 @@ public sealed class ParchaDataService
                        .FirstOrDefaultAsync(r => r.Id == id, ct);
     }
 
+    public const int LogPageSize = 32;
+
+    // Only for the interactive report cards. Export, posting and shift
+    // reconciliation still operate on the complete book.
+    public (List<ParchaReport> Rows, bool More) ReadLogPage(FuelType fuel, string filter,
+        LedgerCursor? anchor, bool newer, CancellationToken ct = default)
+    {
+        _perm.Require(Permission.ViewData);
+        using var db = _dbf.Create();
+        var q = db.Reports.AsNoTracking().Include(r => r.DayShift).Include(r => r.NightShift)
+            .Where(r => r.Fuel == fuel);
+        if (filter.Length != 0)
+            q = q.Where(r => r.DateShamsi.Contains(filter));
+        return DatedPage.Read(db, q, anchor is { } a ? (a.DateKey, a.Id) : null,
+            LogPageSize, !newer, newer, ct);
+    }
+
     public async Task<List<ParchaReport>> ListAsync(FuelType fuel, string? monthKey,
                                                     CancellationToken ct = default)
     {
@@ -427,6 +444,9 @@ public sealed class ParchaDataService
         try
         {
             await using var command = db.Database.GetDbConnection().CreateCommand();
+            var connection = (Microsoft.Data.Sqlite.SqliteConnection)command.Connection!;
+            using var interrupt = ct.Register(() => SQLitePCL.raw.sqlite3_interrupt(connection.Handle));
+            ct.ThrowIfCancellationRequested();
             command.CommandText = firstOnly
                 ? "SELECT EXISTS(SELECT 1 FROM Reports WHERE Fuel = $fuel AND DeletedAt IS NULL)"
                 : "SELECT COUNT(*) FROM Reports WHERE Fuel = $fuel AND DeletedAt IS NULL";

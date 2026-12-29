@@ -146,10 +146,9 @@ public sealed partial class StorageDataService
         _perm.Require(Permission.ViewData);
         if (take < 1 || take > PurchaseWindow) throw new ArgumentOutOfRangeException(nameof(take));
         using var db = _dbf.Create();
-        return db.FuelPurchases.FromSqlInterpolated($"""
-            SELECT * FROM FuelPurchases
-            WHERE DeletedAt IS NULL AND Fuel = {(int)fuel} AND (DateKey, Id) < ({date}, {id})
-            ORDER BY DateKey DESC, Id DESC LIMIT {take}
-            """).AsNoTracking().OrderByDescending(p => p.DateKey).ThenByDescending(p => p.Id).ToList();
+        // A tuple cursor can walk the entire day before finding the ID.
+        // Seek on that exact day and then fill from earlier days in one read.
+        return DatedPage.Read(db, db.FuelPurchases.Where(p => p.Fuel == fuel),
+            (date, id), take, true, false, default).Rows;
     }
 }
