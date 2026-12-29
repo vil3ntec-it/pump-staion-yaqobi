@@ -15,6 +15,34 @@ public class HawalaCalcTests
         new() { Hawala = hawala, Liters = liters, DateShamsi = $"1405/07/{day:00}", DateKey = 14050700 + day, Name = "روز " + day };
 
     [Fact]
+    public void Batch_matches_individual_takings_including_duplicate_tokens_and_equal_dates()
+    {
+        var baseline = new DebtStatusInfo(DebtStatus.Ok, DebtStatus.Ok, DebtStatus.Ok, DebtStatus.None);
+        var numbers = new[] { "42", "۴۲", "a", "a b", "42 · A", "142", "حواله", "", "none", "a|b" };
+        var rows = new[]
+        {
+            Row("۴۲", 0.125m, 4), Row("42 · A", 3.4m, 2), Row("42 · 42 | ۴۲", 0.1m, 2),
+            Row("حواله ٤٢", 0.01m), Row(" A  B ", 4), Row(" a|B ", 5), Row(null, 6),
+            Row("142", 10), Row("a", 0), Row("A", -1), Row("42", 1), Row("a،a,A", 7),
+            Row("4\u200c2", 11), Row("42", 13)
+        };
+        rows[1].Fuel = Domain.Enums.FuelType.Diesel;
+        rows[^1].DeletedAt = DateTime.UtcNow;
+        var batch = new HawalaCalc.TakeIndex(numbers);
+        foreach (var row in rows) batch.Add(row);
+        foreach (var number in numbers)
+        {
+            var expected = HawalaCalc.Takings(number, rows);
+            var actual = batch.Ordered(number);
+            Assert.Equal(expected.ToArray(), actual.ToArray());
+            var q = new HawalaQuota { Number = number, Liters = 17.203m };
+            foreach (var account in new DebtStatusInfo?[] { null, baseline,
+                         baseline with { Diesel = DebtStatus.Out }, baseline with { Money = DebtStatus.Out } })
+                Assert.Equal(HawalaCalc.Of(q, rows, account), HawalaCalc.FromTakings(q, actual, account));
+        }
+    }
+
+    [Fact]
     public void Takings_CountOnlyTheSameNumber()
     {
         var rows = new[] { Row("42", 5, 1), Row("۴۲", 5, 2), Row("43", 7, 3), Row("", 9, 4), Row("42 · 1234", 3, 5), Row("142", 4, 6) };

@@ -107,7 +107,16 @@ internal static class HawalaProbe
         Check("برداشت ۳۶ و مانده ۱۴", it.UsedText.StartsWith("36") && it.LeftText.StartsWith("14"), it.UsedText + " / " + it.LeftText);
         Check("سه برداشت با نام و تاریخ", it.Takings.Count == 3, it.TakeCountText);
         Check("حسابِ قرض‌دار هنوز تیل دارد ⇒ حواله نسوخته", !it.IsBurned, it.StateText);
+        bool HasBoundDetails() => win.GetVisualDescendants().OfType<ItemsRepeater>()
+            .Any(list => ReferenceEquals(list.DataContext, it) && ReferenceEquals(list.ItemsSource, it.Takings)
+                         && it.Takings.Count == 3);
+        Check("Collapsed quota has no bound rows", it.VisibleTakings is null && !HasBoundDetails());
         it.IsOpen = true; Pump(win, 10);
+        Check("Expanded quota binds all three rows", HasBoundDetails());
+        it.IsOpen = false; Pump(win, 4);
+        Check("Closing releases bound rows", it.VisibleTakings is null && !HasBoundDetails());
+        it.IsOpen = true; Pump(win, 10);
+        Check("Reopening restores the same three rows", HasBoundDetails());
         if (shots is not null) { Directory.CreateDirectory(shots); Shot(win, shots, "hawala-70"); }
 
         // ── «تیلِ قرض‌دار تمام شد ⇒ حواله هم تمام، مانده سوخت» ──

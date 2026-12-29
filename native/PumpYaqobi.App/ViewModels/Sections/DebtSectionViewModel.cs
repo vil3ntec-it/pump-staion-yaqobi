@@ -295,8 +295,12 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
     /// <summary>⛽ تیل چکنهٔ حواله — صفحهٔ جداگانه، همان جای آرشیو.</summary>
     public async Task OpenHawalasAsync(PersonViewModel person, AccountViewModel acct)
     {
+        var (ledger, entity, previous) = (_host.DbPath, acct.Entity, Overlay);
         var page = new HawalaPageViewModel(_host, person, acct, this);
         await page.LoadAsync();
+        if (ledger != _host.DbPath || !ReferenceEquals(Person, person) || !PersonOpen ||
+            !ReferenceEquals(acct, person.Current) || !ReferenceEquals(acct.Entity, entity) ||
+            !ReferenceEquals(Overlay, previous)) return;
         Overlay = page;
     }
 
@@ -435,7 +439,7 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
             }
             ApplyFilter();
             ReadingCards = false;
-            await LoadHawalaDotsAsync(cards, page.Accounts);
+            await LoadHawalaDotsAsync(cards, page.Accounts, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         finally
@@ -490,7 +494,8 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
     /// «وقتی ۷۰ تا ۱۰۰ تیلش رفت… بیرون، سرِ کادرِ قرض‌دار هم، مثلِ کشویی‌های ماه و سال.»
     /// پس از نشستنِ کارت‌ها و روی نخِ دیگر؛ «بی‌هشدار» هیچ نقطه‌ای نمی‌گیرد.
     /// </summary>
-    private async Task LoadHawalaDotsAsync(List<DebtorCardViewModel> cards, Dictionary<long, List<DebtAccount>> accounts)
+    private async Task LoadHawalaDotsAsync(List<DebtorCardViewModel> cards, Dictionary<long, List<DebtAccount>> accounts,
+                                           CancellationToken ct)
     {
         try
         {
@@ -498,7 +503,8 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
             foreach (var a in accounts.Values.SelectMany(l => l)) byId[a.Id] = a;
             var hit = await Task.Run(() => _host.Hawalas.AlertAccountsAsync(id =>
                 byId.TryGetValue(id, out var a) ? HawalaCalc.ForMode(_host.Debt.Status(new[] { a }), a.Mode) : null,
-                visible: byId.Keys.ToArray()));
+                ct, visible: byId.Keys.ToArray()), ct);
+            if (ct.IsCancellationRequested) return;
             foreach (var c in cards) c.HawalaAlert = !c.Muted && c.Accounts.Any(a => hit.Contains(a.Id));
         }
         catch { /* نقطهٔ سرخ نباید فهرست را بشکند */ }

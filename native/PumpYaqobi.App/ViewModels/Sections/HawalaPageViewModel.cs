@@ -21,18 +21,21 @@ public sealed partial class HawalaItemViewModel : ObservableObject
 {
     private readonly HawalaPageViewModel _page;
 
-    public HawalaItemViewModel(HawalaQuota q, IReadOnlyList<DebtRow> rows, HawalaPageViewModel page,
+    public HawalaItemViewModel(HawalaQuota q, IReadOnlyList<HawalaCalc.Take> takes, HawalaPageViewModel page,
                                DebtStatusInfo? account = null)
     {
         Entity = q; _page = page;
-        Takings = HawalaCalc.Takings(q.Number, rows)
-            .Select(t => new HawalaTakeViewModel(t)).ToList();
-        _status = HawalaCalc.Of(q, rows, account);
+        _takes = takes;
+        _status = HawalaCalc.FromTakings(q, takes, account);
         _litersEdit = Shamsi.Money(q.Liters);
     }
 
     public HawalaQuota Entity { get; }
-    public IReadOnlyList<HawalaTakeViewModel> Takings { get; }
+    private readonly IReadOnlyList<HawalaCalc.Take> _takes;
+    private IReadOnlyList<HawalaTakeViewModel>? _details;
+    public IReadOnlyList<HawalaTakeViewModel> Takings =>
+        _details ??= _takes.Select(t => new HawalaTakeViewModel(t)).ToList();
+    public IReadOnlyList<HawalaTakeViewModel>? VisibleTakings => IsOpen ? Takings : null;
     private HawalaCalc.Status _status;
 
     public string Title => "حوالهٔ " + Entity.Number + (string.IsNullOrWhiteSpace(Entity.Note) ? "" : " — " + Entity.Note);
@@ -56,10 +59,10 @@ public sealed partial class HawalaItemViewModel : ObservableObject
         _ => "🟢 باز",
     };
     public string StateBrushKey => _status.Alert ? "Pump.Danger" : "Pump.Ok";
-    public string TakeCountText => Takings.Count == 0 ? "هنوز برداشتی نشده" : Shamsi.Money(Takings.Count) + " برداشت";
-    public bool HasTakings => Takings.Count > 0;
+    public string TakeCountText => _takes.Count == 0 ? "هنوز برداشتی نشده" : Shamsi.Money(_takes.Count) + " برداشت";
+    public bool HasTakings => _takes.Count > 0;
 
-    [ObservableProperty] private bool _isOpen;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(VisibleTakings))] private bool _isOpen;
     [ObservableProperty] private string _litersEdit;
 
     [RelayCommand] private void Toggle() => IsOpen = !IsOpen;
@@ -109,23 +112,39 @@ public sealed partial class HawalaPageViewModel : ObservableObject
         }
     }
 
+    private long _request;
+
     public async Task LoadAsync()
     {
-        var qs = await _host.Hawalas.ListAsync(Account.Entity.Id);
-        var rows = qs.Count == 0 ? new List<DebtRow>() : await _host.Hawalas.AccountRowsAsync(Account.Entity.Id);
+        var request = ++_request;
+        var (ledger, service, entity) = (_host.DbPath, _host.Hawalas, Account.Entity);
+        var id = entity.Id;
+        var summary = Account.HawalaRequest;
+        bool Obsolete() => request != _request || ledger != _host.DbPath || !ReferenceEquals(Account.Entity, entity);
+
+        var qs = await Task.Run(() => service.ListAsync(id));
+        if (Obsolete()) return;
+        var takes = qs.Count == 0 ? null : await Task.Run(() => service.ReadTakesAsync(id, qs));
+        if (Obsolete()) return;
+
+        var acct = HawalaCalc.ForMode(_host.Debt.Status(new[] { entity }), entity.Mode);
+        var sorted = await Task.Run(() => qs
+            .Select(q => new HawalaItemViewModel(q, takes!.Ordered(q.Number), this, acct))
+            .OrderByDescending(i => i.Alert && !i.IsDone).ThenBy(i => i.IsDone).ThenBy(i => i.Entity.SortIndex).ToList());
+        if (Obsolete()) return;
         var open = Items.Where(i => i.IsOpen).Select(i => i.Entity.Id).ToHashSet();
-        //  ⛔ حسابِ خودِ قرض‌دار سقفِ حواله است — شرح بالای ‎HawalaCalc‎
-        var acct = HawalaCalc.ForMode(_host.Debt.Status(new[] { Account.Entity }), Account.Entity.Mode);
         Items.Clear();
-        //  کم‌مانده‌ها و تمام‌شده‌ها اول — همان‌هایی که نقطهٔ سرخ دارند
-        foreach (var q in qs)
-            Items.Add(new HawalaItemViewModel(q, rows, this, acct) { IsOpen = open.Contains(q.Id) });
-        var sorted = Items.OrderByDescending(i => i.Alert && !i.IsDone).ThenBy(i => i.IsDone).ThenBy(i => i.Entity.SortIndex).ToList();
-        Items.Clear();
-        foreach (var i in sorted) Items.Add(i);
+        foreach (var item in sorted)
+        {
+            item.IsOpen = open.Contains(item.Entity.Id);
+            Items.Add(item);
+        }
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(SummaryText));
-        await Account.LoadHawalaAsync();
+        if (summary == Account.HawalaRequest)
+            Account.ApplyHawalaSummary(sorted.Count, sorted.Any(i => i.Alert));
+        else
+            await Account.LoadHawalaAsync();
     }
 
     [RelayCommand]

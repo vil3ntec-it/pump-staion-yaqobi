@@ -38,11 +38,41 @@ public sealed class HawalaService
                            .Where(r => (r.FuelAccountId == accountId || r.MoneyAccountId == accountId)
                                        && r.Hawala != null && r.Hawala != "")
                            .ToListAsync(ct);
-        var arcs = await db.DebtTableArchives.AsNoTracking().Where(x => x.AccountId == accountId)
-                           .Select(x => new DebtTableArchive { Id = x.Id, RowsJson = x.RowsJson }).ToListAsync(ct);
-        foreach (var a in arcs)
-            rows.AddRange(DebtorService.ArchiveRows(a).Where(r => !string.IsNullOrWhiteSpace(r.Hawala)));
+        await AddArchivedAsync(db, accountId, rows.Add, ct);
         return rows;
+    }
+
+    // Only materialize matches for this read. Do not retain every active entity or archive JSON.
+    public async Task<HawalaCalc.TakeIndex> ReadTakesAsync(long accountId, IEnumerable<HawalaQuota> quotas,
+                                                          CancellationToken ct = default)
+    {
+        _perm.Require(Permission.ViewData);
+        var index = new HawalaCalc.TakeIndex(quotas.Select(q => q.Number));
+        await using var db = _dbf.Create();
+        var query = db.DebtRows.AsNoTracking()
+            .Where(r => (r.FuelAccountId == accountId || r.MoneyAccountId == accountId)
+                        && r.Hawala != null && r.Hawala != "")
+            .Select(r => new DebtRow
+            {
+                DateShamsi = r.DateShamsi, Name = r.Name, Liters = r.Liters, DateKey = r.DateKey,
+                Hawala = r.Hawala, Fuel = r.Fuel, DeletedAt = r.DeletedAt
+            });
+        await foreach (var row in query.AsAsyncEnumerable().WithCancellation(ct))
+            index.Add(row);
+        await AddArchivedAsync(db, accountId, index.Add, ct);
+        return index;
+    }
+
+    private static async Task AddArchivedAsync(PumpDbContext db, long accountId, Action<DebtRow> add, CancellationToken ct)
+    {
+        var arcs = db.DebtTableArchives.AsNoTracking().Where(x => x.AccountId == accountId)
+            .Select(x => new DebtTableArchive { Id = x.Id, RowsJson = x.RowsJson });
+        await foreach (var archive in arcs.AsAsyncEnumerable().WithCancellation(ct))
+        {
+            ct.ThrowIfCancellationRequested();
+            foreach (var row in DebtorService.ArchiveRows(archive))
+                if (!string.IsNullOrWhiteSpace(row.Hawala)) add(row);
+        }
     }
 
     /// <returns>خطا (فارسی) یا ‎null‎.</returns>
@@ -108,9 +138,10 @@ public sealed class HawalaService
         var hit = new HashSet<long>();
         foreach (var g in qs.GroupBy(q => q.AccountId))
         {
-            var rows = await AccountRowsAsync(g.Key, ct);
+            ct.ThrowIfCancellationRequested();
+            var takes = await ReadTakesAsync(g.Key, g, ct);
             var st = account(g.Key);
-            if (g.Any(q => HawalaCalc.Of(q, rows, st).Alert)) hit.Add(g.Key);
+            if (g.Any(q => HawalaCalc.FromTakings(q, takes.Ordered(q.Number), st).Alert)) hit.Add(g.Key);
         }
         return hit;
     }
@@ -126,8 +157,8 @@ public sealed class HawalaService
     {
         var qs = await ListAsync(accountId, ct);
         if (qs.Count == 0) return (0, 0);
-        var rows = await AccountRowsAsync(accountId, ct);
+        var takes = await ReadTakesAsync(accountId, qs, ct);
         var st = account?.Invoke();
-        return (qs.Count, qs.Count(q => HawalaCalc.Of(q, rows, st).Alert));
+        return (qs.Count, qs.Count(q => HawalaCalc.FromTakings(q, takes.Ordered(q.Number), st).Alert));
     }
 }
