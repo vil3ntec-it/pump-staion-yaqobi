@@ -24,12 +24,38 @@ public sealed partial class StorageDataService
         var days = new Dictionary<(FuelType, string), ParchaReport>();
         var counts = new Dictionary<ParchaReport, int>();
         var recent = new List<ParchaReport>(12);
+        var cache = new DailyIndex();
+        var sales = cache.Read(snapshot, true, ct);
 
         decimal Tank(FuelType fuel)
         {
             decimal sold = 0;
             var latest = new List<(int Key, ParchaReport Report)>(7);
-            var records = db.Reports.AsNoTracking().Where(r => r.Fuel == fuel)
+            var reports = db.Reports.AsNoTracking().Where(r => r.Fuel == fuel);
+            if (sales != null)
+            {
+                var candidates = new List<(int Key, long Id)>();
+                foreach (var row in Check(sales))
+                {
+                    if (row.Fuel != fuel) continue;
+                    sold += row.Sale;
+                    if (string.IsNullOrEmpty(row.Date) || row.Terms == 0) continue;
+                    int dateKey = Shamsi.Key(row.Date);
+                    if (!days.TryGetValue((fuel, row.Date), out var day))
+                    {
+                        days[(fuel, row.Date)] = day = new ParchaReport
+                            { DateShamsi = row.Date, DateKey = dateKey, Fuel = fuel, DayShift = new() };
+                        counts[day] = 0;
+                    }
+                    Add(day, row.Sale, row.Money, row.Profit, row.Terms);
+                    if (row.Visible != null)
+                        foreach (var id in row.Visible) candidates.Add((dateKey, id));
+                }
+                var ids = candidates.OrderByDescending(x => x.Key).ThenBy(x => x.Id)
+                    .Take(6).Select(x => x.Id).ToArray();
+                reports = reports.Where(r => ids.Contains(r.Id)).OrderBy(r => r.Id);
+            }
+            var records = reports
                 .Select(r => new
                 {
                     r.DateShamsi,
@@ -41,22 +67,28 @@ public sealed partial class StorageDataService
             foreach (var r in records)
             {
                 ct.ThrowIfCancellationRequested();
-                sold += r.DS ?? 0m;
-                sold += r.NS ?? 0m;
+                if (sales == null)
+                {
+                    sold += r.DS ?? 0m;
+                    sold += r.NS ?? 0m;
+                }
                 if (string.IsNullOrEmpty(r.DateShamsi) || (r.DS == null && r.NS == null)) continue;
                 if (r.DateShamsi != previousDate)
                 {
                     previousDate = r.DateShamsi;
                     key = Shamsi.Key(previousDate);
                 }
-                var index = (fuel, r.DateShamsi);
-                if (!days.TryGetValue(index, out var day))
+                if (sales == null)
                 {
-                    days[index] = day = new ParchaReport { DateShamsi = r.DateShamsi, DateKey = key, Fuel = fuel, DayShift = new() };
-                    counts[day] = 0;
+                    var index = (fuel, r.DateShamsi);
+                    if (!days.TryGetValue(index, out var day))
+                    {
+                        days[index] = day = new ParchaReport { DateShamsi = r.DateShamsi, DateKey = key, Fuel = fuel, DayShift = new() };
+                        counts[day] = 0;
+                    }
+                    if (r.DS.HasValue) Add(day, r.DS.Value, r.DM ?? 0m, r.DP ?? 0m);
+                    if (r.NS.HasValue) Add(day, r.NS.Value, r.NM ?? 0m, r.NP ?? 0m);
                 }
-                if (r.DS.HasValue) Add(day, r.DS.Value, r.DM ?? 0m, r.DP ?? 0m);
-                if (r.NS.HasValue) Add(day, r.NS.Value, r.NM ?? 0m, r.NP ?? 0m);
                 if (latest.Count == 6 && key <= latest[^1].Key) continue;
                 if ((r.DS ?? 0m) == 0m && (r.NS ?? 0m) == 0m && (r.DM ?? 0m) == 0m && (r.NM ?? 0m) == 0m) continue;
                 int pos = latest.FindIndex(pair => pair.Key < key);
@@ -82,19 +114,22 @@ public sealed partial class StorageDataService
             foreach (var row in rows) { ct.ThrowIfCancellationRequested(); yield return row; }
         }
 
-        void Add(ParchaReport report, decimal liters, decimal money, decimal profit)
+        void Add(ParchaReport report, decimal liters, decimal money, decimal profit, int terms = 1)
         {
             var shift = report.DayShift!;
             shift.Sale += liters;
             shift.Money += money;
             shift.Profit += profit;
-            counts[report]++;
+            counts[report] += terms;
         }
 
         decimal petrol = Tank(FuelType.Petrol), diesel = Tank(FuelType.Diesel);
         var expenses = new Dictionary<string, Expense>();
         var years = Enumerable.Range(year - 6, 7).Select(y => y + "/").ToHashSet();
-        var query = db.Expenses.AsNoTracking().Select(e => new { e.MonthKey, e.DateShamsi, e.Amount });
+        var query = cache.Read(snapshot, false, ct)?.Select(e =>
+            new Expense { MonthKey = e.Month, DateShamsi = e.Date, Amount = e.Money })
+            ?? db.Expenses.AsNoTracking().Select(e =>
+                new Expense { MonthKey = e.MonthKey, DateShamsi = e.DateShamsi, Amount = e.Amount });
         foreach (var e in Check(query))
         {
             if (e.MonthKey is not { Length: >= 5 } || !years.Contains(e.MonthKey[..5])) continue;
@@ -110,6 +145,7 @@ public sealed partial class StorageDataService
                 safe[index] = total = new SafeEntry { DateShamsi = e.DateShamsi, Kind = e.Kind, Currency = e.Currency };
             total.Amount += e.Amount;
         }
+        cache.Publish(snapshot, ct);
         return new(new DashInput
         {
             Reports = days.Values.ToArray(), ShiftCounts = counts,

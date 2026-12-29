@@ -604,28 +604,46 @@ public sealed partial class StorageDataService
             if (revision != DataVersion.Current) sold = SoldForPrice(db, fuel, ct);
         }
         else sold = SoldForPrice(db, fuel, ct);
-        await db.Database.CloseConnectionAsync();
-        var purchases = db.FuelPurchases.AsNoTracking().Where(p => p.Fuel == fuel);
-        var lots = purchases.OrderBy(p => p.DateKey).ThenBy(p => p.Id)
-            .Select(p => new DrawIn(p.DateKey, p.Id, p.Liters, p.PerLiter));
-        var adjust = Adjustments(db.TankDips, fuel).Where(d => d.BookAdjust != 0m)
-                             .Select(d => d.BookAdjust);
+        // The price reader needs four columns from the ordered purchase
+        // stream. Avoid compiling three EF queries on the first shift card.
+        var connection = (Microsoft.Data.Sqlite.SqliteConnection)db.Database.GetDbConnection();
+        using var command = connection.CreateCommand();
+        command.Parameters.AddWithValue("$fuel", (int)fuel);
+        command.CommandText = """
+            SELECT BookAdjust FROM TankDips
+            WHERE DeletedAt IS NULL AND Fuel=$fuel AND BookAdjust NOT IN ('0','0.0')
+            """;
         decimal adjustment = 0m;
-        await foreach (var change in adjust.AsAsyncEnumerable().WithCancellation(ct))
-            adjustment += change;
+        using (var reader = command.ExecuteReader())
+            while (reader.Read())
+            {
+                ct.ThrowIfCancellationRequested();
+                adjustment += reader.GetDecimal(0);
+            }
         var consumed = sold - adjustment;
         IEnumerable<DrawIn> OrderedLots()
         {
-            foreach (var lot in lots)
+            command.CommandText = """
+                SELECT DateKey, Id, Liters, PerLiter FROM FuelPurchases
+                WHERE DeletedAt IS NULL AND Fuel=$fuel ORDER BY DateKey, Id
+                """;
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
             {
                 ct.ThrowIfCancellationRequested();
-                yield return lot;
+                yield return new DrawIn(reader.GetInt32(0), reader.GetInt64(1), reader.GetDecimal(2), reader.GetDecimal(3));
             }
         }
         IEnumerable<DrawIn> ins = OrderedLots();
 
-        var tanks = await db.FuelTanks.AsNoTracking().Where(t => t.Fuel == fuel)
-                            .Select(t => new { t.Id, t.Num }).ToListAsync(ct);
+        var tanks = new List<(long Id, int Num)>();
+        command.CommandText = "SELECT Id, Num FROM FuelTanks WHERE DeletedAt IS NULL AND Fuel=$fuel";
+        using (var reader = command.ExecuteReader())
+            while (reader.Read())
+            {
+                ct.ThrowIfCancellationRequested();
+                tanks.Add((reader.GetInt64(0), reader.GetInt32(1)));
+            }
         if (tanks.Count > 0)
         {
             var levels = await TankLevelsAsync(fuel, ct);
@@ -677,6 +695,13 @@ public sealed partial class StorageDataService
         var prior = fuel == FuelType.Diesel ? _dieselSales : _petrolSales;
         ct.ThrowIfCancellationRequested();
         if (prior != null && prior.Fuel == fuel && prior.Read.Matches(read)) return prior.Liters;
+        var cache = new DailyIndex();
+        if (cache.Read(snapshot, true, ct) is { } totals)
+        {
+            var liters = totals.Where(t => t.Fuel == fuel).Sum(t => t.Sale);
+            cache.Publish(snapshot, ct);
+            return liters;
+        }
         using var cmd = connection.CreateCommand();
         cmd.Transaction = snapshot;
         cmd.CommandText = """

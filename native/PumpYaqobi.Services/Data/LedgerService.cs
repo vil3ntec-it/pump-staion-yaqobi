@@ -120,6 +120,13 @@ public sealed partial class LedgerService<T> where T : EntityBase, ILedgerRow, n
             var previous = _expenses;
             ct.ThrowIfCancellationRequested();
             if (previous != null && previous.Read.Matches(read)) return previous.Amount;
+            var cache = new DailyIndex();
+            if (cache.Read(snapshot, false, ct) is { } totals)
+            {
+                var amount = totals.Sum(t => t.Money);
+                cache.Publish(snapshot, ct);
+                return amount;
+            }
             using var command = connection.CreateCommand();
             command.Transaction = snapshot;
             // Repeated amounts are common. Count identical TEXT values on

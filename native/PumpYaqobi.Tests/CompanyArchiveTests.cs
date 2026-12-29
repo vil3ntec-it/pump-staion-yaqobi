@@ -33,6 +33,88 @@ public class CompanyArchiveTests : IDisposable
     }
 
     [Fact]
+    public void DailyIndex_follows_day_and_night_edits_date_moves_soft_delete_and_rollback()
+    {
+        var (_, service, factory) = Host();
+        using var db = factory.Create();
+        var report = new ParchaReport
+        {
+            Fuel = FuelType.Petrol, DateKey = 14040101, DateShamsi = "1404/01/01",
+            DayShift = new ShiftData { Sale = 12.125m, Money = 48.25m, Profit = -1m },
+            NightShift = new ShiftData { Sale = 1.25m, Money = 5m, Profit = 2m }
+        };
+        db.Reports.Add(report);
+        db.Expenses.Add(new Expense { DateShamsi = "1404/01/01", DateKey = 14040101,
+            MonthKey = "1404/01", Amount = 1.125m });
+        db.SaveChanges();
+        var before = service.ReadDashboard(1404, 0, default);
+        Assert.Equal(13.375m, service.SoldLiters(FuelType.Petrol));
+        Assert.Equal(2, before.Charts.ShiftCounts!.Single().Value);
+        Assert.Equal(1.125m, before.Charts.Expenses.Single().Amount);
+        Assert.Equal(2, db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM FbDaily1").Single());
+
+        using (var tx = db.Database.BeginTransaction())
+        {
+            db.Database.ExecuteSqlRaw("UPDATE ShiftDataSet SET Sale='500'");
+            Assert.Equal(1, db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM FbDaily1").Single());
+            tx.Rollback();
+        }
+        Assert.Equal(13.375m, service.SoldLiters(FuelType.Petrol));
+        db.Database.ExecuteSqlRaw("UPDATE ShiftDataSet SET Sale='2.625' WHERE Id IN (SELECT NightShiftId FROM Reports)");
+        Assert.Equal(14.75m, service.SoldLiters(FuelType.Petrol));
+        db.Database.ExecuteSqlRaw("UPDATE Expenses SET Amount='9.875',DateKey=14040202,DateShamsi='1404/02/02'");
+        db.Database.ExecuteSqlRaw("UPDATE Reports SET DateKey=14040202,DateShamsi='1404/02/02'");
+        var changed = service.ReadDashboard(1404, 0, default);
+        Assert.Equal("1404/02/02", changed.Recent.Single().DateShamsi);
+        Assert.Equal(9.875m, changed.Charts.Expenses.Single().Amount);
+        db.Database.ExecuteSqlRaw("UPDATE ShiftDataSet SET DeletedAt='2025-01-01' WHERE Id IN (SELECT DayShiftId FROM Reports)");
+        Assert.Equal(2.625m, service.SoldLiters(FuelType.Petrol));
+        db.Database.ExecuteSqlRaw("UPDATE Reports SET DeletedAt='2025-01-01'");
+        db.Database.ExecuteSqlRaw("DELETE FROM Expenses");
+        Assert.Equal(0m, service.SoldLiters(FuelType.Petrol));
+        Assert.Empty(service.ReadDashboard(1404, 0, default).Charts.Expenses);
+        db.Database.ExecuteSqlRaw("UPDATE Reports SET DeletedAt=NULL");
+        Assert.Equal(2.625m, service.SoldLiters(FuelType.Petrol));
+        db.Database.ExecuteSqlRaw("DROP TRIGGER FbDaily1_SU");
+        db.Database.ExecuteSqlRaw("UPDATE ShiftDataSet SET Sale='7'");
+        Assert.Equal(7m, service.SoldLiters(FuelType.Petrol));
+        factory.EnsureReady();
+        Assert.Equal(7m, service.SoldLiters(FuelType.Petrol));
+    }
+
+    [Fact]
+    public void DailyIndex_replacing_one_expense_invalidates_both_dates()
+    {
+        var (_, service, factory) = Host();
+        using var db = factory.Create();
+        foreach (decimal amount in new[] { 1.125m, 3.25m })
+            db.Expenses.Add(new Expense { DateShamsi = "1404/01/01", DateKey = 14040101,
+                MonthKey = "1404/01", Amount = amount });
+        db.SaveChanges();
+        Assert.Equal(4.375m, service.ReadDashboard(1404, 0, default).Charts.Expenses.Single().Amount);
+        db.Database.ExecuteSqlRaw("""
+            PRAGMA recursive_triggers=OFF;
+            INSERT OR REPLACE INTO Expenses (Id,DateKey,DateShamsi,MonthKey,Amount,CreatedAt,UpdatedAt)
+            SELECT Id,14040201,'1404/02/01','1404/02','8.5',CreatedAt,UpdatedAt
+            FROM Expenses WHERE Amount='1.125';
+            """);
+        var actual = service.ReadDashboard(1404, 0, default).Charts.Expenses;
+        Assert.Equal(3.25m, actual.Single(e => e.DateShamsi == "1404/01/01").Amount);
+        Assert.Equal(8.5m, actual.Single(e => e.DateShamsi == "1404/02/01").Amount);
+    }
+
+    [Fact]
+    public void DailyIndex_preserves_high_scale_input_by_streaming()
+    {
+        var (_, service, factory) = Host();
+        using var db = factory.Create();
+        db.Reports.Add(new ParchaReport { Fuel = FuelType.Diesel, DayShift = new ShiftData { Sale = .123456789123m } });
+        db.SaveChanges();
+        Assert.Equal(.123456789123m, service.SoldLiters(FuelType.Diesel));
+        Assert.Equal(0, db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM FbDaily1").Single());
+    }
+
+    [Fact]
     public async Task Large_company_directory_signals_headers_before_exact_balances_and_can_cancel()
     {
         var (co, _, factory) = Host();

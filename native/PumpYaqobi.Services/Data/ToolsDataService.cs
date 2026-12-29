@@ -648,16 +648,23 @@ public sealed partial class ToolsDataService
         using var snapshot = ((Microsoft.Data.Sqlite.SqliteConnection)db.Database.GetDbConnection())
             .BeginTransaction(deferred: true);
         using var enlist = db.Database.UseTransaction(snapshot);
-        return new MonthReportSource(
+        var cache = new DailyIndex();
+        var shifts = statement ? cache.Read(snapshot, true, ct) : null;
+        var expenses = statement ? cache.Read(snapshot, false, ct) : null;
+        var source = new MonthReportSource(
             statement
-                ? MonthReportService.MonthlyReports(db.Reports.AsNoTracking().Select(r =>
+                ? MonthReportService.MonthlyReports(shifts?.Select(t =>
+                    new MonthReportService.ShiftLine(t.Date, t.Fuel, t.Terms == 0 ? null : t.Sale,
+                        t.Money, t.Profit, null, null, null) { DayCount = t.Terms })
+                    ?? db.Reports.AsNoTracking().Select(r =>
                     new MonthReportService.ShiftLine(r.DateShamsi, r.Fuel,
                         (decimal?)r.DayShift!.Sale, (decimal?)r.DayShift!.Money, (decimal?)r.DayShift!.Profit,
                         (decimal?)r.NightShift!.Sale, (decimal?)r.NightShift!.Money, (decimal?)r.NightShift!.Profit)), ct)
                 : await db.Reports.AsNoTracking()
                     .Include(r => r.DayShift).Include(r => r.NightShift).ToListAsync(ct),
             statement
-                ? CashTotals(db.Expenses.AsNoTracking().Select(e =>
+                ? CashTotals(expenses?.Select(e => new CashLine(e.Date, e.Money, default, Currency.Afn))
+                    ?? db.Expenses.AsNoTracking().Select(e =>
                     new CashLine(e.DateShamsi, e.Amount, default, Currency.Afn)), ct)
                     .Select(e => new Expense { DateShamsi = e.Date, Amount = e.Amount }).ToList()
                 : await db.Expenses.AsNoTracking().ToListAsync(ct),
@@ -679,6 +686,8 @@ public sealed partial class ToolsDataService
                         Currency = e.Currency, Kind = e.Kind }).ToList()
                 : await db.SafeEntries.AsNoTracking().ToListAsync(ct),
             await db.TankerUnloads.AsNoTracking().ToListAsync(ct));
+        cache.Publish(snapshot, ct);
+        return source;
     }
 
     /// <summary>

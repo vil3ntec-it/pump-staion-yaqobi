@@ -285,6 +285,7 @@ public sealed class PumpDbFactory
                 + "CREATE INDEX IF NOT EXISTS IX_DebtRows_HistoryHidden ON DebtRows(Id) WHERE "
                 + HistoryService.HiddenDebt + ";";
             db.Database.ExecuteSqlRaw(historyIndexes);
+            db.Database.ExecuteSqlRaw(DailyIndex.Schema);
             batch.Commit();
         }
         WriteStamp(db, typeof(PumpDbFactory).Assembly.ManifestModule.ModuleVersionId.ToString("N")
@@ -438,7 +439,7 @@ public sealed class PumpDbFactory
             if (opened) cmd.Connection.Open();
             try
             {
-                cmd.CommandText = "SELECT count(*) FROM sqlite_master WHERE type IN ('table','index');";
+                cmd.CommandText = "SELECT count(*) FROM sqlite_master WHERE type IN ('table','index') OR (type='trigger' AND name GLOB 'FbDaily1_*');";
                 return Convert.ToInt64(cmd.ExecuteScalar());
             }
             finally { if (opened) cmd.Connection.Close(); }

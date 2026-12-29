@@ -237,7 +237,9 @@ public sealed partial class DebtorService
         var ids = await db.Debtors.AsNoTracking()
             .Where(d => d.IsNoInvoice == noInvoice).Select(d => d.Id).ToListAsync(ct);
 
-        return await SummariesAsync(db, ids, false, ct);
+        // The profit page needs just the no-invoice accounts. Reuse the
+        // directory's indexed reader instead of aggregating unrelated rows.
+        return await SummariesAsync(db, ids, noInvoice, ct);
     }
 
     private static async Task<Dictionary<long, List<DebtAccount>>> SummariesAsync(
@@ -379,10 +381,10 @@ public sealed partial class DebtorService
                 SELECT m.Id FROM json_each($ids) k CROSS JOIN DebtRows m
                 WHERE m.MoneyAccountId BETWEEN k.value AND k.value)";
         if (activeOnly)
-            filter = @" AND EXISTS (SELECT 1 FROM DebtAccounts a
+            filter = @" AND COALESCE(r.FuelAccountId,r.MoneyAccountId) IN (
+                SELECT a.Id FROM DebtAccounts a
                 JOIN Debtors d ON d.Id = COALESCE(a.MainOfDebtorId,a.DebtorId)
-                WHERE a.Id = COALESCE(r.FuelAccountId,r.MoneyAccountId)
-                AND a.DeletedAt IS NULL AND d.DeletedAt IS NULL AND d.IsNoInvoice = 0)";
+                WHERE a.DeletedAt IS NULL AND d.DeletedAt IS NULL AND d.IsNoInvoice = 0)";
         var sql = @"
             SELECT AccountId, Money, Fuel,
                    SUM(Liters)          AS SumLiters,

@@ -89,7 +89,10 @@ public sealed class MonthReportService
 
     public readonly record struct ShiftLine(string? Date, FuelType Fuel,
         decimal? DaySale, decimal? DayMoney, decimal? DayProfit,
-        decimal? NightSale, decimal? NightMoney, decimal? NightProfit);
+        decimal? NightSale, decimal? NightMoney, decimal? NightProfit)
+    {
+        public int DayCount { get; init; } = 1;
+    }
 
     public static List<ParchaReport> MonthlyReports(IEnumerable<ShiftLine> lines, CancellationToken ct)
     {
@@ -106,19 +109,19 @@ public sealed class MonthReportService
             }
             if (!totals.TryGetValue((key, line.Fuel), out var row))
                 totals.Add((key, line.Fuel), row = new MonthRow { Fuel = line.Fuel, DateShamsi = line.Date });
-            Add(row, line.DaySale, line.DayMoney, line.DayProfit);
+            Add(row, line.DaySale, line.DayMoney, line.DayProfit, line.DayCount);
             Add(row, line.NightSale, line.NightMoney, line.NightProfit);
         }
         return totals.Values.Cast<ParchaReport>().ToList();
 
-        static void Add(MonthRow row, decimal? sale, decimal? money, decimal? profit)
+        static void Add(MonthRow row, decimal? sale, decimal? money, decimal? profit, int count = 1)
         {
             if (!sale.HasValue) return;
             var shift = row.DayShift ??= new ShiftData();
             shift.Sale += sale.Value;
             shift.Money += money ?? 0m;
             shift.Profit += profit ?? 0m;
-            row.Shifts++;
+            row.Shifts += count;
         }
     }
 
