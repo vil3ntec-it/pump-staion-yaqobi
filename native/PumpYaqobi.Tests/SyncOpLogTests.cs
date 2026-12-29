@@ -203,6 +203,29 @@ public class SyncOpLogTests : IDisposable
     }
 
     [Fact]
+    public void DetachedEditUsesTheSameWindowsFileBeforeAndAfterOpeningSQLite()
+    {
+        var slashPath = _file.Replace('\\', '/');
+        var factory = new PumpDbFactory(slashPath);
+        using (var seed = factory.Create())
+        {
+            seed.SafeEntries.Add(Row("seed"));
+            seed.SaveChanges();
+        }
+        SafeEntry row;
+        using (var reader = factory.Create())
+            row = reader.SafeEntries.AsNoTracking().Single();
+        row.Title = "edited";
+        using (var writer = factory.Create())
+        {
+            writer.TrackEdit(row);
+            writer.SaveChanges();
+        }
+        using var verify = _dbf.Create();
+        Assert.Equal("edited", verify.SafeEntries.AsNoTracking().Single().Title);
+    }
+
+    [Fact]
     public void DetachedEditCannotWriteIntoAnotherLedgerWithTheSameLocalId()
     {
         using var other = new SyncOpLogTests();

@@ -7,6 +7,7 @@ using PumpYaqobi.Application.Localization;
 using PumpYaqobi.Application.Services;
 using PumpYaqobi.Domain.Entities;
 using PumpYaqobi.Domain.Enums;
+using PumpYaqobi.Services.Data;
 
 namespace PumpYaqobi.App.ViewModels.Sections;
 
@@ -103,7 +104,7 @@ public sealed partial class ParchaReceiptRowViewModel : RowViewModel
     public string RasidText { get => Shown(nameof(RasidText), Shamsi.MoneyOrBlank(Rasid)); set { if (!Typed(nameof(RasidText), value)) return; Rasid = Shamsi.Num(value); } }
 
     internal decimal Bardagi =>
-        Math.Round(PostingService.FuelBardagi(Liters, PricePerLiter), 0, MidpointRounding.AwayFromZero);
+        ParchaReceiptService.RoundedBardagi(Liters, PricePerLiter);
 
     public string BardagiText => Shamsi.Money(Bardagi);
     public string AlbaqiText => Shamsi.Money(Bardagi - Rasid);
@@ -176,7 +177,14 @@ public sealed partial class ParchaReceiptSectionViewModel : SectionViewModel, IR
     {
         get
         {
+            if (IsPaged && _outside is null) return Array.Empty<TotalCell>();
             var (liters, bardagi, rasid) = _amounts ??= SumAmounts();
+            if (IsPaged && _outside is { } extra)
+            {
+                liters += extra.Liters;
+                bardagi += extra.Bardagi;
+                rasid += extra.Rasid;
+            }
             var albaqi = bardagi - rasid;
             return new[]
             {
@@ -193,25 +201,115 @@ public sealed partial class ParchaReceiptSectionViewModel : SectionViewModel, IR
 
     protected override Task LoadAsync() => RefreshAsync();
 
-    public async Task RefreshAsync()
+    [ObservableProperty] private bool _isPaged;
+    [ObservableProperty] private bool _hasPreviousPage;
+    [ObservableProperty] private bool _hasNextPage;
+    [ObservableProperty] private bool _readingPage;
+    [ObservableProperty] private string _totalsStatus = "";
+    private LedgerCursor? _anchor, _first, _last;
+    private bool _reverse;
+    private int _request;
+    private CancellationTokenSource? _sumRead;
+    private (decimal Liters, decimal Bardagi, decimal Rasid)? _outside;
+    public Task TotalsTask { get; private set; } = Task.CompletedTask;
+
+    [RelayCommand] private Task FirstPageAsync() => ReadAsync(null, false);
+    [RelayCommand] private Task LastPageAsync() => ReadAsync(null, true);
+    [RelayCommand] private Task PreviousPageAsync() => HasPreviousPage ? ReadAsync(_first, true) : Task.CompletedTask;
+    [RelayCommand] private Task NextPageAsync() => HasNextPage ? ReadAsync(_last, false) : Task.CompletedTask;
+    public Task RefreshAsync() => ReadAsync(_anchor, _reverse);
+
+    private async Task ReadAsync(LedgerCursor? anchor, bool reverse)
     {
-        // ⛔ اول نوشته‌های در صف: خواندنِ دوباره پیش از نشستنِ آخرین تایپ،
-        // مقدارِ کهنهٔ دیسک را جلوی چشم می‌گذاشت و ویرایشِ بعدیِ همان ردیف
-        // (که کلِ ردیف را می‌نویسد) تایپِ قبلی را پس می‌گرفت.
-        foreach (var r in Rows.ToList())
-            try { await r.FlushAsync(); } catch { /* نگهبانِ ذخیره می‌گوید */ }
-        using (Rows.Batch())
+        var request = ++_request;
+        var ledger = _host.DbPath;
+        ReadingPage = true;
+        try
         {
-            Rows.Clear();
-            var i = 0;
-            foreach (var e in await _host.ParchaReceipts.ListAsync())
+            // A failed edit must not be discarded on a page change.
+            if (!await FlushReceiptsAsync(Rows.ToArray())) return;
+            if (request != _request || ledger != _host.DbPath) return;
+            var service = _host.ParchaReceipts;
+            // A synchronous SQLite seek must not queue behind long-running scans
+            // and backups on the shared pool. The pager is disabled during the read.
+            Task<LedgerPage<ParchaReceipt>> ReadWindow(LedgerCursor? mark, bool backwards) =>
+                Task.Factory.StartNew(() => service.ReadPage(mark, backwards),
+                    CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            var page = await ReadWindow(anchor, reverse);
+            if (page.Items.Count == 0 && anchor.HasValue)
             {
-                var vm = new ParchaReceiptRowViewModel(e, this) { Index = ++i };
-                Rows.Add(vm);
+                anchor = null;
+                reverse = !reverse;
+                page = await ReadWindow(null, reverse);
             }
+            if (request != _request || ledger != _host.DbPath) return;
+            _sumRead?.Cancel();
+            _anchor = anchor;
+            _reverse = reverse;
+            HasPreviousPage = page.HasPrevious;
+            HasNextPage = page.HasNext;
+            IsPaged = page.Paged;
+            _outside = null;
+            _first = _last = null;
+            if (page.Items.Count > 0)
+            {
+                _first = new(page.Items[0].DateKey, page.Items[0].Id);
+                _last = new(page.Items[^1].DateKey, page.Items[^1].Id);
+            }
+            Rows.ResetTo(page.Items.Select((e, i) => new ParchaReceiptRowViewModel(e, this) { Index = i + 1 }));
+            OnPropertyChanged(nameof(IsEmpty));
+            TotalsStatus = IsPaged ? "در حال محاسبهٔ جمع همهٔ رسیدها…" : "";
+            RefreshTotals();
+            if (IsPaged && IsShown) TotalsTask = ReadTotalsAsync();
         }
-        OnPropertyChanged(nameof(IsEmpty));
-        RefreshTotals();
+        finally { if (request == _request) ReadingPage = false; }
+    }
+
+    protected override void OnVisibilityChanged(bool shown)
+    {
+        if (!shown) _sumRead?.Cancel();
+        else if (IsPaged && !ReadingPage && _outside is null) TotalsTask = ReadTotalsAsync();
+    }
+
+    private async Task ReadTotalsAsync()
+    {
+        _sumRead?.Cancel();
+        using var cts = _sumRead = new CancellationTokenSource();
+        var ledger = _host.DbPath;
+        var service = _host.ParchaReceipts;
+        var visible = Rows.Select(r => r.Entity.Id).ToHashSet();
+        try
+        {
+            await Task.Delay(450, cts.Token);
+            var sum = await Task.Run(() => service.SumExcept(visible, cts.Token), cts.Token);
+            if (cts.IsCancellationRequested || ledger != _host.DbPath) return;
+            _outside = sum;
+            TotalsStatus = "";
+            RefreshTotals();
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            if (!cts.IsCancellationRequested && ledger == _host.DbPath)
+                TotalsStatus = "جمع همهٔ رسیدها محاسبه نشد";
+        }
+        finally { if (_sumRead == cts) _sumRead = null; }
+    }
+
+    // FlushAsync deliberately catches storage failures and leaves the row dirty.
+    // Never replace its editor or post an older persisted amount in that case.
+    private async Task<bool> FlushReceiptsAsync(ParchaReceiptRowViewModel[] rows)
+    {
+        var generation = RowViewModel.LedgerGeneration;
+        foreach (var r in rows)
+        {
+            if (generation != RowViewModel.LedgerGeneration) return false;
+            await r.FlushAsync();
+        }
+        if (generation != RowViewModel.LedgerGeneration) return false;
+        if (!rows.Any(r => r.IsDirty)) return true;
+        _host.Toast("رسید ذخیره نشد. تغییرها در جدول باقی ماند. دوباره تلاش کنید.", ToastKind.Error);
+        return false;
     }
 
     public Task SaveRowAsync(ParchaReceipt e)
@@ -224,7 +322,7 @@ public sealed partial class ParchaReceiptSectionViewModel : SectionViewModel, IR
     private async Task AddRowAsync()
     {
         await _host.ParchaReceipts.AddAsync();
-        await RefreshAsync();
+        await ReadAsync(null, true);
     }
 
     [RelayCommand]
@@ -239,7 +337,7 @@ public sealed partial class ParchaReceiptSectionViewModel : SectionViewModel, IR
         await RefreshAsync();
     }
 
-    public int RowCount => Rows.Count;
+    public int RowCount => ReadingPage ? 0 : Rows.Count;
 
     /// <summary>
     /// ‎Ctrl+عدد‎ / ‎Shift+عدد‎ روی جدولِ رسیدها.
@@ -252,7 +350,7 @@ public sealed partial class ParchaReceiptSectionViewModel : SectionViewModel, IR
     public async Task AddRowsAsync(int count)
     {
         await _host.ParchaReceipts.AddRangeAsync(count);
-        await RefreshAsync();
+        await ReadAsync(null, true);
     }
 
     public IReadOnlyList<object> LastRows(int count) =>
@@ -274,7 +372,7 @@ public sealed partial class ParchaReceiptSectionViewModel : SectionViewModel, IR
     private async Task PostRowAsync(ParchaReceiptRowViewModel? row)
     {
         if (row is null) return;
-        await row.FlushAsync();
+        if (!await FlushReceiptsAsync([row]) || !Rows.Contains(row)) return;
         var (res, person) = await _host.ParchaReceipts.PostAsync(row.Entity.Id);
         switch (res)
         {
@@ -296,7 +394,7 @@ public sealed partial class ParchaReceiptSectionViewModel : SectionViewModel, IR
     [RelayCommand]
     private async Task PostAllAsync()
     {
-        foreach (var r in Rows.ToList()) await r.FlushAsync();
+        if (!await FlushReceiptsAsync(Rows.ToArray())) return;
         var rep = await _host.ParchaReceipts.PostAllAsync();
         var msg = "✅ ثبت: " + rep.Ok
                 + (rep.Duplicate > 0 ? " — تکراری(ورق): " + rep.Duplicate : "")

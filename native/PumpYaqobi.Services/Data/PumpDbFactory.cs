@@ -194,6 +194,11 @@ public sealed class PumpDbFactory
 
     private static Ledger ConfigureLedger(string path)
     {
+        // Before Open, SQLite reports the configured filename. Once opened
+        // it reports native Windows separators. Keep both identities equal
+        // without relaxing TrackEdit's check against other ledgers.
+        if (OperatingSystem.IsWindows() && Path.IsPathFullyQualified(path))
+            path = Path.GetFullPath(path);
         var connection = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
         {
             DataSource = path, Pooling = true, DefaultTimeout = 30
@@ -244,12 +249,26 @@ public sealed class PumpDbFactory
             db.Database.ExecuteSqlRaw("""
             CREATE INDEX IF NOT EXISTS IX_RetailRows_ActiveMonthDate ON RetailRows(MonthKey, DateKey) WHERE DeletedAt IS NULL;
             CREATE INDEX IF NOT EXISTS IX_RetailRows_ActiveYearDate ON RetailRows(substr(MonthKey,1,5), DateKey) WHERE DeletedAt IS NULL;
+            CREATE INDEX IF NOT EXISTS IX_Expenses_LiveAmount ON Expenses(Amount) WHERE DeletedAt IS NULL;
             CREATE INDEX IF NOT EXISTS IX_Expenses_ActiveMonthDate ON Expenses(MonthKey, DateKey) WHERE DeletedAt IS NULL;
+            CREATE INDEX IF NOT EXISTS IX_ShiftDataSet_LivePump ON ShiftDataSet(PumpNum) WHERE DeletedAt IS NULL;
+            CREATE INDEX IF NOT EXISTS IX_Reports_LiveFuel ON Reports(Fuel) WHERE DeletedAt IS NULL;
+            CREATE INDEX IF NOT EXISTS IX_FuelPurchases_LiveFuelDate ON FuelPurchases(Fuel,DateKey) WHERE DeletedAt IS NULL;
+            CREATE INDEX IF NOT EXISTS IX_Invoices_ActiveStatusNumber ON Invoices(Status, InvoiceNumber) WHERE DeletedAt IS NULL;
+            CREATE INDEX IF NOT EXISTS IX_Invoices_ActiveAccount ON Invoices(DebtAccountId) WHERE DeletedAt IS NULL AND DebtAccountId IS NOT NULL;
+            CREATE INDEX IF NOT EXISTS IX_Invoices_ActiveAlias ON Invoices(DebtAlias) WHERE DeletedAt IS NULL AND DebtAlias IS NOT NULL;
             CREATE INDEX IF NOT EXISTS IX_Expenses_ActiveHistory ON Expenses(DeletedAt, DateKey DESC) WHERE DeletedAt IS NULL;
             CREATE INDEX IF NOT EXISTS IX_Expenses_ActiveYearDate ON Expenses(substr(MonthKey,1,5), DateKey) WHERE DeletedAt IS NULL;
             CREATE INDEX IF NOT EXISTS IX_SafeEntries_ActiveMonthDate ON SafeEntries(MonthKey, DateKey) WHERE DeletedAt IS NULL;
             CREATE INDEX IF NOT EXISTS IX_SafeEntries_ActiveYearDate ON SafeEntries(substr(MonthKey,1,5), DateKey) WHERE DeletedAt IS NULL;
             CREATE INDEX IF NOT EXISTS IX_ExchangeRows_ActiveMonthDate ON ExchangeRows(MonthKey, DateKey) WHERE DeletedAt IS NULL;
+            CREATE INDEX IF NOT EXISTS IX_TankDips_Adjustments ON TankDips(Fuel,DateKey,Id)
+                WHERE DeletedAt IS NULL AND BookAdjust NOT IN ('0','0.0');
+            CREATE INDEX IF NOT EXISTS IX_CompanyRows_LiveOwner ON CompanyRows(CompanyId,Id) WHERE DeletedAt IS NULL;
+            CREATE INDEX IF NOT EXISTS IX_RateHistory_LiveFuelId ON RateHistory(Fuel,Id) WHERE DeletedAt IS NULL;
+            CREATE INDEX IF NOT EXISTS IX_TankerUnloads_ActiveDate ON TankerUnloads(DateKey,Id) WHERE DeletedAt IS NULL;
+            CREATE INDEX IF NOT EXISTS IX_WaraqTransactions_LiveShiftId ON WaraqTransactions(ShiftId,Id) WHERE DeletedAt IS NULL;
+            CREATE INDEX IF NOT EXISTS IX_AmanatRows_History ON AmanatRows(DateKey,AccountId,Id) WHERE DeletedAt IS NULL AND CAST(Liters AS NUMERIC)>0;
             CREATE INDEX IF NOT EXISTS IX_ExchangeRows_ActiveYearDate ON ExchangeRows(substr(MonthKey,1,5), DateKey) WHERE DeletedAt IS NULL;
             CREATE INDEX IF NOT EXISTS IX_RetailRows_SrcPrefix
                 ON RetailRows(SrcKey COLLATE NOCASE) WHERE SrcKey IS NOT NULL;
@@ -266,6 +285,7 @@ public sealed class PumpDbFactory
                 + "CREATE INDEX IF NOT EXISTS IX_DebtRows_HistoryHidden ON DebtRows(Id) WHERE "
                 + HistoryService.HiddenDebt + ";";
             db.Database.ExecuteSqlRaw(historyIndexes);
+            db.Database.ExecuteSqlRaw(DailyIndex.Schema);
             batch.Commit();
         }
         WriteStamp(db, typeof(PumpDbFactory).Assembly.ManifestModule.ModuleVersionId.ToString("N")
@@ -419,7 +439,7 @@ public sealed class PumpDbFactory
             if (opened) cmd.Connection.Open();
             try
             {
-                cmd.CommandText = "SELECT count(*) FROM sqlite_master WHERE type IN ('table','index');";
+                cmd.CommandText = "SELECT count(*) FROM sqlite_master WHERE type IN ('table','index') OR (type='trigger' AND name GLOB 'FbDaily1_*');";
                 return Convert.ToInt64(cmd.ExecuteScalar());
             }
             finally { if (opened) cmd.Connection.Close(); }

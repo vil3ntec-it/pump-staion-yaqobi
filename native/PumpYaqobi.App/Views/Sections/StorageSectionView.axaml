@@ -4,6 +4,7 @@
              xmlns:c="using:PumpYaqobi.App.Controls"
              xmlns:th="using:PumpYaqobi.App.Themes"
              x:Class="PumpYaqobi.App.Views.Sections.StorageSectionView"
+             IsEnabled="{Binding !ReadingBook}"
              x:DataType="vm:StorageSectionViewModel">
   <!-- یک قد برای چهار خانهٔ زیرِ عددِ مخزن — دو کادرِ تایپ و دو کادرِ خواندنی -->
   <UserControl.Styles>
@@ -571,7 +572,13 @@
             </c:ExcelGrid>
 
             <!-- ردیفِ «جمله»ی اندازه‌گیری‌ها -->
-            <c:TotalsBar Grid.Row="3" ItemsSource="{Binding DipTotalCells}" />
+            <DockPanel Grid.Row="3">
+              <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="6" Margin="6,0">
+                <Button Content="جدیدتر" IsVisible="{Binding NewerDipsVisible}" Command="{Binding NewerDipsCommand}" />
+                <Button Content="قدیمی‌تر" IsVisible="{Binding OlderDipsVisible}" Command="{Binding OlderDipsCommand}" />
+              </StackPanel>
+              <c:TotalsBar ItemsSource="{Binding DipTotalCells}" />
+            </DockPanel>
           </Grid>
         </Border>
       </StackPanel>

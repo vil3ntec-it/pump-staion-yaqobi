@@ -199,12 +199,19 @@ public sealed class AmanatService
     public AmanatAccountCalc AccountCalc(AmanatAccount acc, AmanatSettings s,
                                          Func<AmanatRow, decimal> autoDaysOf)
     {
+        return AccountCalc(acc, s, autoDaysOf, acc.Rows);
+    }
+
+    // Same calculation for a detached editor and a forward-only directory read.
+    public AmanatAccountCalc AccountCalc(AmanatAccount acc, AmanatSettings s,
+        Func<AmanatRow, decimal> autoDaysOf, IEnumerable<AmanatRow> rows)
+    {
         int n = 0, open = 0;
         decimal liters = 0, litersOpen = 0, taken = 0, loss = 0, rest = 0, share = 0;
         bool hasActual = false;
         decimal actual = 0, realLoss = 0, realDiff = 0;
 
-        foreach (var r in acc.Rows)
+        foreach (var r in rows)
         {
             var c = RowCalc(r, acc, s, autoDaysOf(r));
             n++;

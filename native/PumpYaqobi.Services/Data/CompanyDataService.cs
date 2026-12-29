@@ -21,6 +21,62 @@ public sealed class CompanyDataService
     public CompanyDataService(PumpDbFactory dbf, PermissionService perm, TrashService trash)
     { _dbf = dbf; _perm = perm; _trash = trash; }
 
+    public (int Positive, decimal Balance) DashboardBalances(CompanyService calculator, CancellationToken ct)
+    {
+        int positive = 0;
+        decimal balance = 0;
+        foreach (var row in DirectoryBalances(calculator, ct))
+        {
+            if (row.Summary.AlbaqiAfn > 0) positive++;
+            balance += row.Summary.AlbaqiAfn;
+        }
+        return (positive, balance);
+    }
+
+    public IEnumerable<(TilCompany Company, CompanySummary Summary, int Count)> DirectoryBalances(
+        CompanyService calculator, CancellationToken ct, Action<IReadOnlyList<TilCompany>>? onLargeDirectory = null)
+    {
+        _perm.Require(Permission.ViewData);
+        ct.ThrowIfCancellationRequested();
+        using var db = _dbf.Create();
+        db.Database.OpenConnection();
+        var connection = (Microsoft.Data.Sqlite.SqliteConnection)db.Database.GetDbConnection();
+        using var snapshot = connection.BeginTransaction(deferred: true);
+        using var enlist = db.Database.UseTransaction(snapshot);
+        int count = 0;
+        IEnumerable<TilCompany> companies = db.TilCompanies.AsNoTracking().OrderBy(c => c.Name);
+        // Headers and balances must see the same ledger, even during a sync.
+        // Probe only the first 20,001 visible rows, never COUNT the whole book.
+        if (onLargeDirectory != null && db.CompanyRows.OrderBy(r => r.Id).Select(r => r.Id).Skip(20_000).Any())
+        {
+            var headers = companies.ToList();
+            onLargeDirectory(headers);
+            companies = headers;
+        }
+        foreach (var company in companies)
+        {
+            ct.ThrowIfCancellationRequested();
+            var summary = calculator.SummarizeReplayable(company, Read(company.Id));
+            yield return (company, summary, count);
+        }
+
+        IEnumerable<CompanyRow> Read(long id)
+        {
+            // The calculator can enumerate more than once. Its final pass
+            // visits every row, even if an earlier fallback stopped early.
+            count = 0;
+            var q = db.CompanyRows.AsNoTracking().Where(r => r.CompanyId == id).OrderBy(r => r.Id)
+                .Select(r => new { r.Kg, r.Ton, r.Usd, r.Rate, r.Poul, r.PayRate, r.PoulCurrency });
+            foreach (var r in q)
+            {
+                ct.ThrowIfCancellationRequested();
+                count++;
+                yield return new CompanyRow { Kg = r.Kg, Ton = r.Ton, Usd = r.Usd, Rate = r.Rate,
+                    Poul = r.Poul, PayRate = r.PayRate, PoulCurrency = r.PoulCurrency };
+            }
+        }
+    }
+
     public async Task<List<TilCompany>> ListAsync(CancellationToken ct = default)
     {
         _perm.Require(Permission.ViewData);

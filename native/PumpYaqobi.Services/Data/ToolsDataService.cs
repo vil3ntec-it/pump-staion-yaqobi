@@ -17,7 +17,7 @@ namespace PumpYaqobi.Services.Data;
 /// ⚠️ هیچ‌کدام از این‌ها به حسابِ کسی دست نمی‌زنند. اگر روزی عددی این‌جا با
 /// بخشِ خودش فرق کرد، اشتباه از این‌جاست نه از آن‌جا.
 /// </summary>
-public sealed class ToolsDataService
+public sealed partial class ToolsDataService
 {
     private readonly PumpDbFactory _dbf;
     private readonly PermissionService _perm;
@@ -82,6 +82,10 @@ public sealed class ToolsDataService
     private async Task<List<Debtor>> LoadSummarisedAsync(CancellationToken ct)
     {
         await using var db = _dbf.Create();
+        await db.Database.OpenConnectionAsync(ct);
+        var connection = (Microsoft.Data.Sqlite.SqliteConnection)db.Database.GetDbConnection();
+        using var snapshot = connection.BeginTransaction(deferred: true);
+        using var enlist = db.Database.UseTransaction(snapshot);
 
         var people = await db.Debtors.AsNoTracking().Where(d => !d.IsNoInvoice)
                              .OrderBy(d => d.Name).ToListAsync(ct);
@@ -108,35 +112,16 @@ public sealed class ToolsDataService
         // پس جمع همان‌جا که بود می‌ماند (‎decimal‎، دقیق)، ولی از دیتابیس فقط
         // **هشت ستونِ لازم** خوانده می‌شود، نه رکوردِ کاملِ ردیف با بیست‌وچند
         // ستون و ساختِ شیءِ موجودیت. همان کارِ قبلی، با کسری از هزینه.
-        var slim = db.DebtRows.AsNoTracking()
-            .Select(r => new
-            {
-                r.FuelAccountId, r.MoneyAccountId, r.DateKey,
-                r.Liters, r.Rasid, r.RasidFuel, r.Albaqi, r.Bardagi,
-            }).AsAsyncEnumerable();
-
-        // حساب ⇦ جمع‌ها و دو تاریخ (تیل و پول جدا، مثلِ ‎AccountTotals‎)
-        var agg = new Dictionary<(long Account, bool Money), Roll>();
-
-        await foreach (var r in slim.WithCancellation(ct))
-        {
-            var money = r.FuelAccountId is null;
-            var id = r.FuelAccountId ?? r.MoneyAccountId;
-            if (id is not { } acc || !byAccount.ContainsKey(acc)) continue;
-
-            var key = (acc, money);
-            agg.TryGetValue(key, out var v);
-            v.Rasid += r.Rasid;
-            v.Albaqi += r.Albaqi;
-            v.Bardagi += r.Bardagi;
-            if (!money) { v.Liters += r.Liters; v.RasidFuel += r.RasidFuel; }
-            if (r.DateKey > 0)
-            {
-                if (v.First == 0 || r.DateKey < v.First) v.First = r.DateKey;
-                if (r.DateKey > v.Last) v.Last = r.DateKey;
-            }
-            agg[key] = v;
-        }
+        // Aging and both debt summaries use the same decimal rolls. The model
+        // objects returned to the UI are always constructed afresh.
+        var read = new ReadSnapshot(snapshot);
+        var memo = _previousRolls;
+        ct.ThrowIfCancellationRequested();
+        var agg = memo != null && memo.Read.Matches(read)
+            ? memo.Rolls : ReadRolls(snapshot, byAccount, ct);
+        ct.ThrowIfCancellationRequested();
+        // Keep only a single bounded result. A miss always uses this transaction.
+        if (agg.Count <= 8192) _previousRolls = new(read, agg);
 
         foreach (var ((acc, money), v) in agg)
         {
@@ -166,6 +151,45 @@ public sealed class ToolsDataService
     {
         public decimal Liters, Rasid, RasidFuel, Albaqi, Bardagi;
         public int First, Last;
+    }
+
+    private sealed record SummaryMemo(ReadSnapshot Read, Dictionary<(long Account, bool Money), Roll> Rolls);
+    private volatile SummaryMemo? _previousRolls;
+
+    private static Dictionary<(long Account, bool Money), Roll> ReadRolls(
+        Microsoft.Data.Sqlite.SqliteTransaction snapshot, Dictionary<long, DebtAccount> accounts,
+        CancellationToken ct)
+    {
+        var result = new Dictionary<(long Account, bool Money), Roll>();
+        using var cmd = snapshot.Connection!.CreateCommand();
+        cmd.Transaction = snapshot;
+        cmd.CommandText = """
+            SELECT FuelAccountId, MoneyAccountId, DateKey, Liters, Rasid, RasidFuel, Albaqi, Bardagi
+            FROM DebtRows WHERE DeletedAt IS NULL
+            """;
+        using var rows = cmd.ExecuteReader();
+        while (rows.Read())
+        {
+            ct.ThrowIfCancellationRequested();
+            var money = rows.IsDBNull(0);
+            if (money && rows.IsDBNull(1)) continue;
+            var account = rows.GetInt64(money ? 1 : 0);
+            if (!accounts.ContainsKey(account)) continue;
+            var key = (account, money);
+            result.TryGetValue(key, out var v);
+            v.Rasid += rows.GetDecimal(4);
+            v.Albaqi += rows.GetDecimal(6);
+            v.Bardagi += rows.GetDecimal(7);
+            if (!money) { v.Liters += rows.GetDecimal(3); v.RasidFuel += rows.GetDecimal(5); }
+            var date = rows.GetInt32(2);
+            if (date > 0)
+            {
+                if (v.First == 0 || date < v.First) v.First = date;
+                if (date > v.Last) v.Last = date;
+            }
+            result[key] = v;
+        }
+        return result;
     }
 
     // ── قرض‌های دسته‌جمعی و مدتِ عضویت ───────────────────────────────────────
@@ -274,19 +298,37 @@ public sealed class ToolsDataService
         StaffShortPeriodAsync(ProfitPeriod period, CancellationToken ct = default)
     {
         _perm.Require(Permission.ViewData);
-        await using var db = _dbf.Create();
-        // ⚠️ ‎AsSplitQuery‎: «پمپ‌ها» و «تراکنش‌ها» دو مجموعهٔ کنارِ هم زیرِ یک
-        // شیفت‌اند؛ در یک کوئری، هر پمپ در هر تراکنش ضرب می‌شود.
-        var q = db.WaraqEntries.AsNoTracking().AsSplitQuery()
-            .Include(w => w.Shifts).ThenInclude(s => s.Pumps)
-            .Include(w => w.Shifts).ThenInclude(s => s.Transactions)
-            .AsQueryable();
-        if (period.Keys is { } k) q = q.Where(w => w.DateKey >= k.Lo && w.DateKey <= k.Hi);
-        var entries = await q.OrderByDescending(w => w.DateKey).ToListAsync(ct);
-        var settles = (await db.StaffShortSettles.AsNoTracking().ToListAsync(ct))
-                      .Where(s => StaffShortService.SettleIn(s, period))
-                      .OrderByDescending(s => s.Id).ToList();
-        return (_staff.RowsFor(entries, settles, period), _staff.Lines(entries), settles);
+        return await Task.Run(() =>
+        {
+            using var db = _dbf.Create();
+            db.Database.OpenConnection();
+            var connection = (Microsoft.Data.Sqlite.SqliteConnection)db.Database.GetDbConnection();
+            using var snapshot = connection.BeginTransaction(deferred: true);
+            using var enlist = db.Database.UseTransaction(snapshot);
+            var q = db.WaraqEntries.AsNoTracking();
+            if (period.Keys is { } k) q = q.Where(w => w.DateKey >= k.Lo && w.DateKey <= k.Hi);
+            var lines = new List<StaffShortLine>();
+            // Preserve the old split query's order for equal balances and
+            // name aliases. Never materialize the full transaction graph.
+            var ids = q.OrderByDescending(w => w.DateKey).ThenBy(w => w.Id).Select(w => w.Id);
+            foreach (var group in ids.AsEnumerable().Chunk(128))
+            {
+                ct.ThrowIfCancellationRequested();
+                var pages = WaraqSummary.Read(snapshot, _staff.Calculator, group, 0, ct)
+                    .ToDictionary(p => p.Entry.Id);
+                foreach (var id in group)
+                {
+                    var page = pages[id];
+                    foreach (var shift in page.Shifts)
+                        if (_staff.Line(page.Entry, shift.Shift, shift.Totals) is { } line)
+                            lines.Add(line);
+                }
+            }
+            var settles = db.StaffShortSettles.AsNoTracking().OrderByDescending(s => s.Id)
+                .AsEnumerable().Where(s => StaffShortService.SettleIn(s, period)).ToList();
+            var rows = _staff.RowsFromLines(lines.Where(l => period.Contains(l.DateKey)), settles);
+            return (rows, lines.OrderBy(l => l.DateKey).ThenBy(l => l.Kind).ToList(), settles);
+        }, ct);
     }
 
     /// <summary>فروشِ هر کارمند و هر پایه در همان دوره (۳.۱.۲۶۸) — ‎WaraqService.SalesBy‎.</summary>
@@ -487,11 +529,46 @@ public sealed class ToolsDataService
 
     // ── تاریخچهٔ نرخِ اتحادیه ───────────────────────────────────────────────
     /// <summary>تازه‌ترین اول — همان ترتیبی که نسخهٔ وب با ‎unshift‎ می‌ساخت.</summary>
+    public const int RatePageSize = 128;
+
+    // Id is the INTEGER PRIMARY KEY. Depending on the other indexes' stats,
+    // SQLite may scan the sync index and sort all matching rows before LIMIT.
+    // Use the table's rowid order for the all-fuel feed. Keep per-fuel lookups
+    // on their own index and retain EF's active-row filter.
+    private static IQueryable<RateHistoryEntry> OrderedRateSource(DbSet<RateHistoryEntry> rates) =>
+        rates.FromSqlRaw("SELECT * FROM RateHistory NOT INDEXED").AsNoTracking();
+
+    public async Task<(List<RateHistoryEntry> Rows, bool More)> RatePageAsync(
+        long? anchor, bool newer, CancellationToken ct = default)
+    {
+        _perm.Require(Permission.ViewData);
+        await using var db = _dbf.Create();
+        var q = OrderedRateSource(db.RateHistory);
+        if (anchor is long id) q = newer ? q.Where(r => r.Id > id) : q.Where(r => r.Id < id);
+        var page = await (newer ? q.OrderBy(r => r.Id) : q.OrderByDescending(r => r.Id))
+            .Take(RatePageSize + 1).ToListAsync(ct);
+        var more = page.Count > RatePageSize;
+        if (more) page.RemoveAt(RatePageSize);
+        if (newer) page.Reverse();
+        return (page, more);
+    }
+
+    // One ordered statement for the complete PDF, irrespective of the visible page.
+    public void ForEachRate(string ledger, Action<RateHistoryEntry> emit)
+    {
+        _perm.Require(Permission.ViewData);
+        using var db = _dbf.Create();
+        if (db.Database.GetDbConnection().DataSource != ledger)
+            throw new InvalidOperationException("Ledger changed");
+        foreach (var rate in OrderedRateSource(db.RateHistory).OrderByDescending(r => r.Id))
+            emit(rate);
+    }
+
     public async Task<List<RateHistoryEntry>> RateHistoryAsync(CancellationToken ct = default)
     {
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
-        return await db.RateHistory.AsNoTracking()
+        return await OrderedRateSource(db.RateHistory)
                        .OrderByDescending(r => r.Id).ToListAsync(ct);
     }
 
@@ -500,7 +577,7 @@ public sealed class ToolsDataService
     ///
     /// ⚠️ نرخِ صفر و نرخِ برابر با آخرین ثبتِ همان سوخت نوشته نمی‌شوند، وگرنه
     /// هر بار ذخیرهٔ تنظیمات یک ردیفِ تکراری می‌ساخت و تاریخچه بی‌مصرف می‌شد.
-    /// فهرست روی ۳۰۰ ردیفِ آخر می‌ماند، مثل نسخهٔ وب.
+    /// صفحه‌بندی روی نمایش انجام می‌شود و نرخ‌های قدیمی در دفتر می‌مانند.
     /// </summary>
     public async Task<bool> RecordRateAsync(FuelType fuel, decimal rate, CancellationToken ct = default)
     {
@@ -520,30 +597,97 @@ public sealed class ToolsDataService
         });
         await db.SaveChangesAsync(ct);
 
-        var extra = await db.RateHistory.OrderByDescending(r => r.Id).Skip(300).ToListAsync(ct);
-        if (extra.Count > 0)
-        {
-            db.RateHistory.RemoveRange(extra);
-            await db.SaveChangesAsync(ct);
-        }
         return true;
     }
 
     // ── گزارش ماهانه ───────────────────────────────────────────────────────
     /// <summary>همهٔ ثبت‌هایی که گزارشِ ماه از آن‌ها جمع می‌زند — یک‌بار خوانده می‌شوند.</summary>
-    public async Task<MonthReportSource> MonthSourceAsync(CancellationToken ct = default)
+    public Task<MonthReportSource> MonthSourceAsync(CancellationToken ct = default) =>
+        ReadMonthAsync(false, ct);
+
+    // SQLite's async reader can run synchronously. Do the statement scan off the UI thread.
+    public Task<MonthReportSource> MonthlyStatementAsync(CancellationToken ct = default)
+    {
+        _perm.Require(Permission.ViewData);
+        return Task.Run(() => ReadMonthAsync(true, ct), ct);
+    }
+
+    // The month picker and both statement PDFs consume only monthly amounts.
+    // Keep one decimal subtotal per key. Do not use the stored MonthKey (legacy
+    // imports can disagree with DateShamsi), or SQLite's floating-point SUM.
+    private readonly record struct CashLine(string? Date, decimal Amount, SafeEntryKind Kind, Currency Currency);
+
+    private static IEnumerable<CashLine> CashTotals(IEnumerable<CashLine> rows, CancellationToken ct)
+    {
+        var totals = new Dictionary<(string, SafeEntryKind, Currency), CashLine>();
+        string? previous = null;
+        string month = MonthReportService.NoDate;
+        foreach (var row in rows)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (row.Date != previous)
+            {
+                previous = row.Date;
+                month = MonthReportService.MonthKeyOf(previous);
+            }
+            var key = (month, row.Kind, row.Currency);
+            if (!totals.TryGetValue(key, out var sum))
+                totals.Add(key, row.Currency == Currency.Usd ? row with { Amount = 0m } : row);
+            else if (row.Currency != Currency.Usd)
+                totals[key] = sum with { Amount = sum.Amount + row.Amount };
+            // USD safe entries contribute a picker month but no AFN amount.
+        }
+        return totals.Values;
+    }
+
+    private async Task<MonthReportSource> ReadMonthAsync(bool statement, CancellationToken ct)
     {
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
-        return new MonthReportSource(
-            await db.Reports.AsNoTracking()
+        await db.Database.OpenConnectionAsync(ct);
+        using var snapshot = ((Microsoft.Data.Sqlite.SqliteConnection)db.Database.GetDbConnection())
+            .BeginTransaction(deferred: true);
+        using var enlist = db.Database.UseTransaction(snapshot);
+        var cache = new DailyIndex();
+        var shifts = statement ? cache.Read(snapshot, true, ct) : null;
+        var expenses = statement ? cache.Read(snapshot, false, ct) : null;
+        var source = new MonthReportSource(
+            statement
+                ? MonthReportService.MonthlyReports(shifts?.Select(t =>
+                    new MonthReportService.ShiftLine(t.Date, t.Fuel, t.Terms == 0 ? null : t.Sale,
+                        t.Money, t.Profit, null, null, null) { DayCount = t.Terms })
+                    ?? db.Reports.AsNoTracking().Select(r =>
+                    new MonthReportService.ShiftLine(r.DateShamsi, r.Fuel,
+                        (decimal?)r.DayShift!.Sale, (decimal?)r.DayShift!.Money, (decimal?)r.DayShift!.Profit,
+                        (decimal?)r.NightShift!.Sale, (decimal?)r.NightShift!.Money, (decimal?)r.NightShift!.Profit)), ct)
+                : await db.Reports.AsNoTracking()
                     .Include(r => r.DayShift).Include(r => r.NightShift).ToListAsync(ct),
-            await db.Expenses.AsNoTracking().ToListAsync(ct),
-            await db.ExtraIncomes.AsNoTracking().ToListAsync(ct),
-            await db.FuelPurchases.AsNoTracking().ToListAsync(ct),
+            statement
+                ? CashTotals(expenses?.Select(e => new CashLine(e.Date, e.Money, default, Currency.Afn))
+                    ?? db.Expenses.AsNoTracking().Select(e =>
+                    new CashLine(e.DateShamsi, e.Amount, default, Currency.Afn)), ct)
+                    .Select(e => new Expense { DateShamsi = e.Date, Amount = e.Amount }).ToList()
+                : await db.Expenses.AsNoTracking().ToListAsync(ct),
+            statement
+                ? CashTotals(db.ExtraIncomes.AsNoTracking().Select(e =>
+                    new CashLine(e.DateShamsi, e.Amount, default, Currency.Afn)), ct)
+                    .Select(e => new ExtraIncome { DateShamsi = e.Date, Amount = e.Amount }).ToList()
+                : await db.ExtraIncomes.AsNoTracking().ToListAsync(ct),
+            statement
+                ? MonthReportService.MonthlyPurchases(db.FuelPurchases.AsNoTracking().Select(p =>
+                    new FuelPurchase { Fuel = p.Fuel, DateShamsi = p.DateShamsi,
+                        Liters = p.Liters, TotalUsd = p.TotalUsd, TotalAfn = p.TotalAfn }), ct)
+                : await db.FuelPurchases.AsNoTracking().ToListAsync(ct),
             await db.DebtQuickReceipts.AsNoTracking().ToListAsync(ct),
-            await db.SafeEntries.AsNoTracking().ToListAsync(ct),
+            statement
+                ? CashTotals(db.SafeEntries.AsNoTracking().Select(e =>
+                    new CashLine(e.DateShamsi, e.Amount, e.Kind, e.Currency)), ct)
+                    .Select(e => new SafeEntry { DateShamsi = e.Date, Amount = e.Amount,
+                        Currency = e.Currency, Kind = e.Kind }).ToList()
+                : await db.SafeEntries.AsNoTracking().ToListAsync(ct),
             await db.TankerUnloads.AsNoTracking().ToListAsync(ct));
+        cache.Publish(snapshot, ct);
+        return source;
     }
 
     /// <summary>

@@ -31,7 +31,7 @@ public sealed class DebtSummaryRowViewModel
     /// <summary>گِردکردنِ ‎rnd‎ی سایت: تا دو رقمِ اعشار، نه بیشتر.</summary>
     private static string Num(decimal v) => Shamsi.Money(Math.Round(v, 2));
 
-    public DebtSummaryRow Row { get; }
+    public DebtSummaryRow Row { get; internal set; }
     public int Index { get; }
     public string Name { get; }
     public string BardagiText { get; }
@@ -119,12 +119,11 @@ public sealed partial class DebtSummarySectionViewModel : SectionViewModel
         var rows = await _report.ReadAsync(() => _host.DbPath, ct => tools.DebtSummaryAsync(_money, ct));
         if (rows is null) return;
 
-        using (Rows.Batch())
-        {
-            Rows.Clear();
-            var i = 0;
-            foreach (var r in rows) Rows.Add(new DebtSummaryRowViewModel(r, ++i, Unit));
-        }
+        LatestReportRead.Publish(Rows, rows, (r, i) => new DebtSummaryRowViewModel(r, i, Unit),
+            static (v, r) => v.Row.Person.Id == r.Person.Id && v.Name == (r.Person.Name ?? "")
+                && v.Row.Figures == r.Figures && v.Row.Age.Days == r.Age.Days
+                && v.Row.Age.FromShamsi == r.Age.FromShamsi && v.Row.Age.Text == r.Age.Text,
+            static (v, r) => v.Row = r);
 
         _totBardagi = Shamsi.Money(Math.Round(rows.Sum(r => r.Figures.Bardagi), 2)) + Unit;
         _totRasid = Shamsi.Money(Math.Round(rows.Sum(r => r.Figures.Rasid), 2)) + Unit;
@@ -178,12 +177,10 @@ public sealed partial class MembershipSectionViewModel : SectionViewModel
         var tools = _host.Tools;
         var rows = await _report.ReadAsync(() => _host.DbPath, ct => tools.MembershipAsync(ct));
         if (rows is null) return;
-        using (Rows.Batch())
-        {
-            Rows.Clear();
-            var i = 0;
-            foreach (var r in rows) Rows.Add(new MembershipRowViewModel(r, ++i));
-        }
+        LatestReportRead.Publish(Rows, rows, static (r, i) => new MembershipRowViewModel(r, i),
+            static (v, r) => v.PersonId == r.Person.Id && v.Name == (r.Person.Name ?? "—")
+                && v.FromText == (r.FromShamsi.Length > 0 ? r.FromShamsi : "—")
+                && v.AgeText == (r.Text.Length > 0 ? r.Text : "—"));
         SummaryText = "مجموعاً " + Shamsi.Money(rows.Count) + " قرض‌دار — از قدیمی‌ترین مشتری به جدیدترین";
         OnPropertyChanged(nameof(IsEmpty));
     }
@@ -192,8 +189,10 @@ public sealed partial class MembershipSectionViewModel : SectionViewModel
 /// <summary>یک خط از «مدت عضویت».</summary>
 public sealed class MembershipRowViewModel
 {
+    internal long PersonId { get; }
     public MembershipRowViewModel(MembershipRow r, int index)
     {
+        PersonId = r.Person.Id;
         Index = index;
         Name = r.Person.Name ?? "—";
         FromText = r.FromShamsi.Length > 0 ? r.FromShamsi : "—";

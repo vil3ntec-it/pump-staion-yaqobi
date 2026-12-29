@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using PumpYaqobi.Application.Localization;
 using PumpYaqobi.Application.Security;
+using PumpYaqobi.Application.Services;
 using PumpYaqobi.Domain.Entities;
 using PumpYaqobi.Domain.Enums;
 
@@ -46,6 +47,64 @@ public sealed class AmanatDataService
         await using var db = _dbf.Create();
         return await db.AmanatAccounts.AsNoTracking().Include(a => a.Rows)
                        .Where(a => a.Fuel == fuel).OrderBy(a => a.Name).ToListAsync(ct);
+    }
+
+    public async Task<List<AmanatAccount>?> DirectoryAsync(CancellationToken ct = default)
+    {
+        _perm.Require(Permission.ViewData);
+        await using var db = _dbf.Create();
+        // Include archived rows in the size check only. Do not walk every
+        // soft-deleted row just to decide which reader to use.
+        if (!await db.AmanatRows.IgnoreQueryFilters().Skip(20000).AnyAsync(ct)) return null;
+        return await db.AmanatAccounts.AsNoTracking().OrderBy(a => a.Id).ToListAsync(ct);
+    }
+
+    public async Task<AmanatAccount?> FullAccountAsync(long id, CancellationToken ct = default)
+    {
+        _perm.Require(Permission.ViewData);
+        await using var db = _dbf.Create();
+        return await db.AmanatAccounts.AsNoTracking().Include(a => a.Rows)
+            .FirstOrDefaultAsync(a => a.Id == id, ct);
+    }
+
+    public AmanatAccountCalc ReadTotals(AmanatAccount account, AmanatService calc,
+        AmanatSettings settings, Func<AmanatRow, decimal> days, CancellationToken ct)
+    {
+        _perm.Require(Permission.ViewData);
+        using var db = _dbf.Create();
+        IEnumerable<AmanatRow> Stream()
+        {
+            foreach (var row in db.AmanatRows.AsNoTracking().Where(r => r.AccountId == account.Id))
+            {
+                ct.ThrowIfCancellationRequested();
+                yield return row;
+            }
+        }
+        return calc.AccountCalc(account, settings, days, Stream());
+    }
+
+    public bool MatchesDirectory(AmanatAccount account, string search, CancellationToken ct)
+    {
+        _perm.Require(Permission.ViewData);
+        var query = PostingService.NormFa(search);
+        if (query.Length == 0) return true;
+        var tail = PostingService.NormFa(account.Name + " " + account.Note);
+        if (tail.Contains(query, StringComparison.Ordinal)) return true;
+        using var db = _dbf.Create();
+        var names = db.AmanatRows.AsNoTracking().Where(r => r.AccountId == account.Id)
+            .Select(r => new { r.Name, r.ToAccount });
+        foreach (var row in names)
+        {
+            ct.ThrowIfCancellationRequested();
+            // Matches joins fields with whitespace before normalization. Keep
+            // enough suffix to match a query spanning two or more fields.
+            var part = PostingService.NormFa(row.Name + " " + row.ToAccount);
+            if (part.Length == 0) continue;
+            tail = tail.Length == 0 ? part : tail + " " + part;
+            if (tail.Contains(query, StringComparison.Ordinal)) return true;
+            if (tail.Length > query.Length) tail = tail[^query.Length..];
+        }
+        return false;
     }
 
     public async Task<AmanatAccount> AddAsync(FuelType fuel, CancellationToken ct = default)

@@ -8,14 +8,18 @@
   <c:SectionPage Header="تاریخچهٔ نرخ اتحادیه"
                  SubHeader="با هر تغییرِ نرخ در بخشِ «مفاد / ضرر / اتحادیه»، این‌جا خودکار ثبت می‌شود — روی هیچ محاسبه‌ای اثر ندارد">
     <c:SectionPage.Toolbar>
-      <Button Classes="ghost info" Content="🖨 PDF" Command="{Binding PdfCommand}"
+      <StackPanel Orientation="Horizontal" Spacing="6">
+        <Button Classes="ghost" Content="جدیدتر" Command="{Binding NewerCommand}" IsVisible="{Binding HasNewer}" />
+        <Button Classes="ghost" Content="قدیمی‌تر" Command="{Binding OlderCommand}" IsVisible="{Binding HasOlder}" />
+        <Button Classes="ghost info" Content="🖨 PDF" Command="{Binding PdfCommand}"
               ToolTip.Tip="PDF و چاپِ تاریخچهٔ نرخ" />
+      </StackPanel>
     </c:SectionPage.Toolbar>
 
     <StackPanel Spacing="10">
 
       <Border Classes="panel" Padding="0">
-        <c:ExcelGrid ItemsSource="{Binding Rows}" x:CompileBindings="False"
+        <c:ExcelGrid LimitRowOverscan="True" ItemsSource="{Binding Rows}" x:CompileBindings="False"
                      IsReadOnly="True" BorderThickness="0" CornerRadius="0">
           <DataGrid.Columns>
             <DataGridTextColumn Header="نوع تیل" Binding="{Binding FuelText}" Width="Auto" />

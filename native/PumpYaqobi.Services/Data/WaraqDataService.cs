@@ -11,7 +11,7 @@ namespace PumpYaqobi.Services.Data;
 /// یک ورق برای هر روز. ورقِ تکراریِ همان تاریخ ساخته نمی‌شود — نسخهٔ وب هم
 /// همین را می‌کرد («ورقِ فلان تاریخ از قبل وجود داشت، همان باز شد»).
 /// </summary>
-public sealed class WaraqDataService
+public sealed partial class WaraqDataService
 {
     private readonly PumpDbFactory _dbf;
     private readonly PermissionService _perm;

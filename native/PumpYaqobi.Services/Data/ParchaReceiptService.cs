@@ -39,6 +39,66 @@ public sealed class ParchaReceiptService
                        .OrderBy(r => r.DateKey).ThenBy(r => r.Id).ToListAsync(ct);
     }
 
+    // Keep existing inline editing for ordinary queues. Seek the primary key
+    // inside a single date first, even when millions of dates are identical.
+    public LedgerPage<ParchaReceipt> ReadPage(LedgerCursor? cursor = null, bool reverse = false,
+        CancellationToken ct = default)
+    {
+        _perm.Require(Permission.ViewData);
+        using var db = _dbf.Create();
+        db.Database.OpenConnection();
+        var connection = (Microsoft.Data.Sqlite.SqliteConnection)db.Database.GetDbConnection();
+        using var snapshot = connection.BeginTransaction(deferred: true);
+        using var transaction = db.Database.UseTransaction(snapshot);
+        var source = db.ParchaReceipts.AsNoTracking();
+        IOrderedQueryable<ParchaReceipt> Order(IQueryable<ParchaReceipt> q) => reverse
+            ? q.OrderByDescending(x => x.DateKey).ThenByDescending(x => x.Id)
+            : q.OrderBy(x => x.DateKey).ThenBy(x => x.Id);
+        const int pageSize = 256;
+        ct.ThrowIfCancellationRequested();
+        // One look-ahead row decides whether navigation is needed, including
+        // for empty receipts. Never materialize the entire queue on first open.
+
+        var page = new List<ParchaReceipt>(pageSize + 1);
+        if (cursor is { } key)
+        {
+            var day = source.Where(x => x.DateKey == key.DateKey);
+            page.AddRange(Order(reverse ? day.Where(x => x.Id < key.Id) : day.Where(x => x.Id > key.Id))
+                .Take(pageSize + 1).ToList());
+            source = reverse ? source.Where(x => x.DateKey < key.DateKey)
+                             : source.Where(x => x.DateKey > key.DateKey);
+        }
+        ct.ThrowIfCancellationRequested();
+        if (page.Count <= pageSize)
+            page.AddRange(Order(source).Take(pageSize + 1 - page.Count).ToList());
+        var more = page.Count > pageSize;
+        if (more) page.RemoveAt(pageSize);
+        if (reverse) page.Reverse();
+        return new(page, reverse ? more : cursor.HasValue, reverse ? cursor.HasValue : more);
+    }
+
+    // Project only amounts. The editor supplies its live values for the current page.
+    public (decimal Liters, decimal Bardagi, decimal Rasid) SumExcept(
+        HashSet<long> visible, CancellationToken ct)
+    {
+        _perm.Require(Permission.ViewData);
+        using var db = _dbf.Create();
+        decimal liters = 0, bardagi = 0, rasid = 0;
+        foreach (var r in db.ParchaReceipts.AsNoTracking()
+                     .Select(x => new { x.Id, x.Liters, x.PricePerLiter, x.Rasid }))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (visible.Contains(r.Id)) continue;
+            liters += r.Liters;
+            bardagi += RoundedBardagi(r.Liters, r.PricePerLiter);
+            rasid += r.Rasid;
+        }
+        return (liters, bardagi, rasid);
+    }
+
+    public static decimal RoundedBardagi(decimal liters, decimal rate) =>
+        Math.Round(PostingService.FuelBardagi(liters, rate), 0, MidpointRounding.AwayFromZero);
+
     public async Task<ParchaReceipt> AddAsync(CancellationToken ct = default)
     {
         _perm.Require(Permission.EditData);
@@ -109,12 +169,12 @@ public sealed class ParchaReceiptService
     {
         _perm.Require(Permission.EditData);
         await using var db = _dbf.Create();
-        var rows = await db.ParchaReceipts.OrderBy(x => x.DateKey).ThenBy(x => x.Id).ToListAsync(ct);
+        var rows = db.ParchaReceipts.AsNoTracking().OrderBy(x => x.DateKey).ThenBy(x => x.Id);
         var people = await LoadPeopleAsync(db, ct);
         var filled = new HashSet<long>();
 
         int ok = 0, dup = 0, nf = 0;
-        foreach (var r in rows)
+        await foreach (var r in rows.AsAsyncEnumerable().WithCancellation(ct))
         {
             // ردیفی که هنوز نامی ندارد، اصلاً امتحان نمی‌شود
             if (string.IsNullOrWhiteSpace(r.Account) && string.IsNullOrWhiteSpace(r.Name)) continue;

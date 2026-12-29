@@ -14,8 +14,8 @@ public sealed record LedgerPage<T>(List<T> Items, bool HasPrevious, bool HasNext
 public sealed partial class LedgerService<T>
 {
     // The ordinary editor and keyboard behavior stay unchanged for small months.
-    public const int InlineRows = 20_000;
     public const int PageSize = 256;
+    public const int InlineRows = PageSize;
 
     // The identifier comes from the EF model. Data, including dates and cursors, is bound.
     private static string Table(PumpDbContext db) =>
@@ -82,11 +82,9 @@ public sealed partial class LedgerService<T>
         else
         {
             var ordered = Sorted(query, backwards);
-            var large = backwards || await ordered.Skip(InlineRows)
-                .Select(x => (long?)x.Id).FirstOrDefaultAsync(ct) != null;
-            var limit = large ? PageSize : InlineRows;
-            data = await ordered.Take(limit + 1).ToListAsync(ct);
-            more = data.Count > limit;
+            // A single seek with one look-ahead row also handles short months.
+            data = await ordered.Take(PageSize + 1).ToListAsync(ct);
+            more = data.Count > PageSize;
         }
         if (more) data.RemoveAt(data.Count - 1);
         if (backwards) data.Reverse();

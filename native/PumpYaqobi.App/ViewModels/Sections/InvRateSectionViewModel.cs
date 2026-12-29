@@ -143,7 +143,18 @@ public sealed partial class InvRateSectionViewModel : SectionViewModel
     private List<InvRateRowViewModel> _all = new();
 
     public InvRateSectionViewModel(AppHost host)
-        : base("invrate", "invoices", "مقایسهٔ نرخ فاکتورها") => _host = host;
+        : base("invrate", "invoices", "مقایسهٔ نرخ فاکتورها")
+    {
+        _host = host;
+        Pager = new(host);
+    }
+
+    public InvoicePager Pager { get; }
+    [ObservableProperty] private bool _isPaged;
+    private InvoiceRateTotals? _totals;
+    private CancellationTokenSource? _totalsRead;
+    public Task TotalsTask { get; private set; } = Task.CompletedTask;
+    private decimal _petrol, _diesel;
 
     /// <summary>⚠️ ‎BulkRows‎: پر شدنِ جدول یک خبر می‌دهد نه ‎n‎ خبر
     /// — وگرنه جدول به ازای هر ردیف یک‌بار از نو چیده می‌شود و بخش می‌ایستد.</summary>
@@ -237,7 +248,11 @@ public sealed partial class InvRateSectionViewModel : SectionViewModel
 
     public async Task RefreshAsync()
     {
-        var list = await _host.Invoices.ListAsync();
+        Pager.Clear();
+        _totalsRead?.Cancel();
+        _totals = null;
+        IsPaged = _host.Invoices.IsLarge();
+        var list = IsPaged ? new List<Invoice>() : await _host.Invoices.ListAsync();
         var petrol = _host.Settings.UnionRate(FuelType.Petrol);
         var diesel = _host.Settings.UnionRate(FuelType.Diesel);
 
@@ -246,8 +261,38 @@ public sealed partial class InvRateSectionViewModel : SectionViewModel
                        v, i + 1, v.Fuel == FuelType.Diesel ? diesel : petrol, OnReceived))
                    .ToList();
 
+        (_petrol, _diesel) = (petrol, diesel);
         Sum();
         ApplyFilter();
+        if (IsPaged)
+        {
+            TotalsTask = CrashGuard.RunAsync("جمع نرخ فاکتورها", ReadTotalsAsync);
+            await Pager.Current;
+        }
+    }
+
+    protected override void OnVisibilityChanged(bool shown)
+    {
+        if (!shown) _totalsRead?.Cancel();
+        else if (IsPaged && _totals == null)
+            TotalsTask = CrashGuard.RunAsync("جمع نرخ فاکتورها", ReadTotalsAsync);
+    }
+
+    private async Task ReadTotalsAsync()
+    {
+        using var cancel = _totalsRead = new CancellationTokenSource();
+        var ledger = _host.DbPath;
+        var service = _host.Invoices;
+        try
+        {
+            await Task.Delay(350, cancel.Token);
+            var totals = await Task.Run(() => InvoiceRateTotals.Read(service, cancel.Token), cancel.Token);
+            if (cancel.IsCancellationRequested || ledger != _host.DbPath) return;
+            _totals = totals;
+            Sum();
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+        finally { if (_totalsRead == cancel) _totalsRead = null; }
     }
 
     /// <summary>تیکِ «ضرر دریافت شد» — همان لحظه روی دیسک؛ نشد ⇒ تیک برمی‌گردد و گفته می‌شود.</summary>
@@ -268,17 +313,18 @@ public sealed partial class InvRateSectionViewModel : SectionViewModel
     /// </summary>
     private void Sum()
     {
-        var scope = Selected is { } one ? new[] { one } : _all.ToArray();
-
-        decimal loss = 0, gain = 0, liters = 0;
-        int n = 0, pend = 0;
-        foreach (var r in scope)
+        var value = new InvoiceRateTotals();
+        if (Selected is { } one) value.Add(one);
+        else if (!IsPaged) { foreach (var item in _all) value.Add(item); }
+        else if (_totals != null) value = _totals;
+        else
         {
-            if (!r.Approved) { pend++; continue; }
-            if (!r.HasDiff) continue;
-            n++; liters += r.Liters;
-            loss += r.Loss; gain += r.Gain;
+            CountText = LitersText = LossText = GainText = NetText = PendingText = "…";
+            OnPropertyChanged(nameof(ScopeText));
+            OnPropertyChanged(nameof(TotalCells));
+            return;
         }
+        var (loss, gain, liters, n, pend) = (value.Loss, value.Gain, value.Liters, value.Count, value.Pending);
         Net = loss - gain;
 
         CountText = Shamsi.Money(n) + " فاکتور";
@@ -293,6 +339,29 @@ public sealed partial class InvRateSectionViewModel : SectionViewModel
 
     private void ApplyFilter()
     {
+        if (IsPaged)
+        {
+            var (index, search) = (FilterIndex, Search);
+            InvRateRowViewModel Model(Invoice v, int i) =>
+                new(v, i, v.Fuel == FuelType.Diesel ? _diesel : _petrol, OnReceived);
+            bool MatchInvoice(Invoice v)
+            {
+                if (!Matches(search, v.InvoiceNumber, (v.CustomerName ?? "").Trim(), v.DateShamsi ?? "")) return false;
+                if (index == 0) return true;
+                var row = Model(v, 0);
+                return row.Approved && row.HasDiff && (index == 1 ? row.Diff > 0m : row.Diff < 0m);
+            }
+            Selected = null;
+            Rows.Clear();
+            _ = CrashGuard.RunAsync("مقایسهٔ نرخ", () => Pager.Filter(null,
+                index == 0 && string.IsNullOrWhiteSpace(search) ? null : MatchInvoice, items =>
+                {
+                    Selected = null;
+                    Rows.ResetTo(items.Select((v, i) => Model(v, i+1)));
+                    IsEmpty = Rows.Count == 0;
+                }));
+            return;
+        }
         using (Rows.Batch())
         {
             Rows.Clear();

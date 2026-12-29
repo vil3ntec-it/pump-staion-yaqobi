@@ -22,7 +22,7 @@ public sealed partial class HistoryCardViewModel : ObservableObject
     public string Label => Entity.Label;
 
     /// <summary>«۱۲۴ ردیف · تازه‌ترین: ۱۴۰۵/۰۶/۱۲» یا «هنوز چیزی ثبت نشده».</summary>
-    public string SubText => Entity.Count == 0
+    public string SubText => Entity.Count < 0 ? "در حال شمارش…" : Entity.Count == 0
         ? "هنوز چیزی ثبت نشده"
         : Shamsi.Money(Entity.Count) + " ردیف"
           + (string.IsNullOrWhiteSpace(Entity.LatestDate) ? "" : " · تازه‌ترین: " + Entity.LatestDate);
@@ -223,7 +223,11 @@ public sealed partial class HistorySectionViewModel : SectionViewModel
     public ObservableCollection<HistoryCardViewModel> Cards { get; } = new();
     /// <summary>⚠️ ‎BulkRows‎: پر شدنِ جدول یک خبر می‌دهد نه ‎n‎ خبر
     /// — وگرنه جدول به ازای هر ردیف یک‌بار از نو چیده می‌شود و بخش می‌ایستد.</summary>
-    public BulkRows<HistoryRowViewModel> Rows { get; } = new();
+    public BulkRows<HistoryRowViewModel> Rows => HasColumns ? CustomRows : GenericRows;
+    // ColumnsOf creates new descriptors. Reuse one source per fixed schema,
+    // cleared on navigation, so inactive grids never receive row updates.
+    private readonly List<(IReadOnlyList<HistoryCol> Schema, BulkRows<HistoryRowViewModel> Source)> _sources = new();
+    public BulkRows<HistoryRowViewModel> CustomRows { get; private set; } = new();
     public BulkRows<string> Months { get; } = new();
 
     /// <summary>فهرستِ کارت‌ها باز است یا صفحهٔ یک بخش.</summary>
@@ -245,12 +249,23 @@ public sealed partial class HistorySectionViewModel : SectionViewModel
     /// ⚠️ فقط یکی از دو جدول ردیف دارد — جدولِ پنهان حق ندارد ردیفِ زنده داشته
     /// باشد (قاعدهٔ سرعتِ این ریپو).
     /// </summary>
-    public BulkRows<HistoryRowViewModel>? GenericRows => HasColumns ? null : Rows;
+    public BulkRows<HistoryRowViewModel> GenericRows { get; } = new();
 
     partial void OnColumnsChanged(IReadOnlyList<HistoryCol>? v)
     {
+        if (v is not null)
+        {
+            var rows = _sources.FirstOrDefault(x => x.Schema.SequenceEqual(v)).Source;
+            if (rows is null)
+            {
+                rows = new();
+                _sources.Add((v, rows));
+            }
+            CustomRows = rows;
+            OnPropertyChanged(nameof(CustomRows));
+        }
         OnPropertyChanged(nameof(HasColumns));
-        OnPropertyChanged(nameof(GenericRows));
+        OnPropertyChanged(nameof(Rows));
     }
 
     protected override Task LoadAsync() => RefreshCardsAsync();
@@ -274,15 +289,46 @@ public sealed partial class HistorySectionViewModel : SectionViewModel
     }
 
     private int _historyRequest;
-    private async Task RefreshCardsAsync()
+    private CancellationTokenSource? _counting;
+    public Task CardsTask { get; private set; } = Task.CompletedTask;
+
+    protected override void OnVisibilityChanged(bool shown)
     {
-        var request = ++_historyRequest;
+        if (!shown) _counting?.Cancel();
+        else if (IsLoaded && IsListVisible && Cards.Any(x => x.Entity.Count < 0))
+            _ = CrashGuard.RunAsync("شمارش تاریخچه", RefreshCardsAsync);
+    }
+
+    private Task RefreshCardsAsync()
+    {
+        _counting?.Cancel();
         var ledger = _host.DbPath;
-        var cards = await Task.Run(() => _host.History.CardsAsync());
-        if (request != _historyRequest || ledger != _host.DbPath) return;
+        var request = ++_historyRequest;
+        // Large ledgers can take minutes to calculate all thirteen counts.
+        // The user can choose a ledger immediately. Never show a partial count.
+        if (new FileInfo(ledger).Length < 256L * 1024 * 1024)
+            return CardsTask = CountCardsAsync(request, ledger);
         Cards.Clear();
-        foreach (var k in cards)
-            Cards.Add(new HistoryCardViewModel(k, this));
+        foreach (var (key, label) in HistoryService.Kinds)
+            Cards.Add(new HistoryCardViewModel(new HistoryKind(key, label, -1, ""), this));
+        CardsTask = CrashGuard.RunAsync("شمارش تاریخچه", () => CountCardsAsync(request, ledger));
+        return Task.CompletedTask;
+    }
+
+    private async Task CountCardsAsync(int request, string ledger)
+    {
+        using var cancel = _counting = new CancellationTokenSource();
+        var history = _host.History;
+        try
+        {
+            var cards = await Task.Run(() => history.CardsAsync(cancel.Token), cancel.Token);
+            if (request != _historyRequest || ledger != _host.DbPath || cancel.IsCancellationRequested) return;
+            Cards.Clear();
+            foreach (var k in cards)
+                Cards.Add(new HistoryCardViewModel(k, this));
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+        finally { if (_counting == cancel) _counting = null; }
     }
 
     // ══ «از کجا آمدم؟» ══════════════════════════════════════════════════════
@@ -327,6 +373,9 @@ public sealed partial class HistorySectionViewModel : SectionViewModel
         OriginId = ""; OriginTitle = "";
         IsListVisible = true;
         IsPageOpen = false;
+        _historyRequest++;
+        SetSlice(null);
+        ReadingSlice = false;
         OpenKind = "";
         if (_host.GoSection is { } go) await go(id);
     }
@@ -338,26 +387,103 @@ public sealed partial class HistorySectionViewModel : SectionViewModel
     /// تا امروز هر بار به «همه» برمی‌گشت. صافی‌ای که دیگر معنا ندارد (ماه یا
     /// پایه‌ای که ردیفی ندارد) به «همه» برمی‌گردد.
     /// </param>
+    private HistorySlice? _slice;
+    public bool IsPaged => _slice != null;
+    public bool HasPrevious => _slice?.Previous == true;
+    public bool HasNext => _slice?.Next == true;
+    [ObservableProperty] private bool _readingSlice;
+    public Task FilterTask { get; private set; } = Task.CompletedTask;
+
+    private static (int Start, int End) Range(string month)
+    {
+        if (month.Length == 0 || month == AllMonths) return (int.MinValue, int.MaxValue);
+        if (month.EndsWith(YearMonthPicker.AllMark, StringComparison.Ordinal))
+        {
+            int y = int.Parse(month[..^YearMonthPicker.AllMark.Length]);
+            return (y * 10000, y * 10000 + 9999);
+        }
+        int m = int.Parse(month.Replace("/", ""));
+        return (m * 100, m * 100 + 99);
+    }
+
+    private void SetSlice(HistorySlice? page)
+    {
+        _slice = page;
+        OnPropertyChanged(nameof(IsPaged));
+        OnPropertyChanged(nameof(HasPrevious));
+        OnPropertyChanged(nameof(HasNext));
+    }
+
+    [RelayCommand]
+    private Task PreviousAsync() => HasPrevious ? ReadSliceAsync(_slice!.First, true) : Task.CompletedTask;
+    [RelayCommand]
+    private Task NextAsync() => HasNext ? ReadSliceAsync(_slice!.Last, false) : Task.CompletedTask;
+
+    private async Task ReadSliceAsync(LedgerCursor? anchor, bool reverse)
+    {
+        var token = ++_historyRequest;
+        var (ledger, kind, month, service) = (_host.DbPath, OpenKind, Month, _host.History);
+        ReadingSlice = true;
+        Rows.Clear();
+        Summary = "در حال خواندن تاریخچه…";
+        try
+        {
+            var (lo, hi) = Range(month);
+            var page = await Task.Run(() => service.TryPageAsync(kind, lo, hi, anchor, reverse, false));
+            if (token != _historyRequest || ledger != _host.DbPath || page is null) return;
+            SetSlice(page);
+            _feed = page.Rows;
+            Apply();
+        }
+        catch (Exception)
+        {
+            if (token != _historyRequest) return;
+            Rows.Clear();
+            Summary = "خواندن تاریخچه ناموفق بود. دوباره تلاش کنید.";
+            OnPropertyChanged(nameof(IsEmpty));
+        }
+        finally { if (token == _historyRequest) ReadingSlice = false; }
+    }
+
     public async Task OpenAsync(string kind, bool keepFilters = false)
     {
+        _counting?.Cancel();
         var keep = keepFilters && IsPageOpen && kind == OpenKind;
         var (month, fuel, pump) = (Month, _fuelPick, _pumpPick);
         var request = ++_historyRequest;
         var ledger = _host.DbPath;
-        var (feed, months) = await Task.Run(async () =>
+        ReadingSlice = false;
+        var service = _host.History;
+        var (feed, months, slice) = await Task.Run(async () =>
         {
-            var data = await _host.History.FeedAsync(kind);
+            var (lo, hi) = Range(keep ? month : AllMonths);
+            var page = await service.TryPageAsync(kind, lo, hi);
+            if (page != null)
+            {
+                if (keep && month != AllMonths && !page.Months.Any(k => Range(k).Start >= lo && Range(k).End <= hi))
+                    page = await service.TryPageAsync(kind) ?? throw new InvalidOperationException();
+                return (page.Rows, page.Months, page);
+            }
+            var data = await service.FeedAsync(kind);
             var keys = data.Where(r => r.DateKey > 0).DistinctBy(r => r.DateKey / 100)
                 .Select(r => r.MonthKey).OrderByDescending(m => m).ToArray();
-            return (data, keys);
+            return (data, keys, (HistorySlice?)null);
         });
         if (request != _historyRequest || ledger != _host.DbPath) return;
+        // Never bind a previous page to the next kind's columns. Keep the
+        // generic grid attached to one empty source while the custom grid runs.
+        var columns = HistoryService.ColumnsOf(kind);
+        if ((HasColumns || columns != null) && (kind != OpenKind || !IsPageOpen))
+        {
+            Rows.Clear();
+            Columns = columns;
+        }
         OpenKind = kind;
-        Columns = HistoryService.ColumnsOf(kind);
         PageTitle = "🕘 تاریخچهٔ " + HistoryService.LabelOf(kind);
         IsListVisible = false;
         IsPageOpen = true;
 
+        SetSlice(slice);
         _feed = feed;
 
         // کشویِ ماه از خودِ ردیف‌ها ساخته می‌شود، نه از تقویم: ماهی که ثبتی
@@ -483,6 +609,9 @@ public sealed partial class HistorySectionViewModel : SectionViewModel
         IsPageOpen = false;
         OpenKind = "";
         Rows.Clear();
+        _historyRequest++;
+        ReadingSlice = false;
+        SetSlice(null);
         _feed = new List<HistoryRow>();
         await RefreshCardsAsync();
     }
@@ -515,10 +644,22 @@ public sealed partial class HistorySectionViewModel : SectionViewModel
     private Task PdfAsync()
     {
         if (IsListVisible || OpenKind.Length == 0) return Task.CompletedTask;
+        if (ReadingSlice) return Task.CompletedTask;
         var rows = Rows.ToList();
         var (kind, cols, filter) = (OpenKind, Columns, FilterText);
+        var (paged, service, month) = (IsPaged, _host.History, Month);
         return Documents.ShowAsync(
-            () => new HistoryReport(PdfInput(kind, cols, rows, filter, DocDates.Line())),
+            () =>
+            {
+                var input = PdfInput(kind, cols, rows, filter, DocDates.Line());
+                if (!paged) return new HistoryReport(input);
+                var (lo, hi) = Range(month);
+                return new HistoryReport(input, emit => service.ForEachHistoryPage(kind, lo, hi, batch =>
+                {
+                    var part = batch.Select((r, i) => new HistoryRowViewModel(r, i+1, null)).ToList();
+                    foreach (var row in PdfInput(kind, cols, part, filter, input.Dates).Rows) emit(row);
+                }));
+            },
             "تاریخچهٔ " + HistoryService.LabelOf(kind));
     }
 
@@ -566,7 +707,9 @@ public sealed partial class HistorySectionViewModel : SectionViewModel
     private bool _loadingFilters;
     partial void OnMonthChanged(string value)
     {
-        if (!_loadingFilters) Apply();
+        if (_loadingFilters) return;
+        if (!IsPaged) Apply();
+        else FilterTask = ReadSliceAsync(null, false);
     }
 
     private void Apply()
@@ -588,7 +731,7 @@ public sealed partial class HistorySectionViewModel : SectionViewModel
 
         Summary = count == 0
             ? (Month == AllMonths ? "هنوز چیزی در این بخش ثبت نشده" : "در این ماه چیزی ثبت نشده")
-            : "مجموعاً " + Shamsi.Money(count) + " ردیف"
+            : (IsPaged ? "در این صفحه " : "مجموعاً ") + Shamsi.Money(count) + " ردیف"
               + (Month == AllMonths ? "" : " در " + MonthWords)
               + " — از تازه به کهنه";
 

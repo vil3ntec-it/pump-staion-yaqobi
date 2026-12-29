@@ -23,6 +23,50 @@ public class ReceiptSourceOfTruthTests
         public decimal UnionRate(FuelType fuel) => 60m;
     }
 
+    [Fact]
+    public void Legacy_batch_matches_single_entry_order_dates_and_all_four_totals()
+    {
+        var calc = Calc();
+        DebtAccount Start()
+        {
+            var a = new DebtAccount { Id = 31, Mode = LedgerMode.Money };
+            calc.AddReceiptRow(a, LedgerMode.Fuel, FuelType.Diesel, 37.625m, "1403/01/01");
+            calc.AddReceiptRow(a, LedgerMode.Money, FuelType.Petrol, -2.31m, "1404/01/01");
+            return a;
+        }
+        var expected = Start();
+        var actual = Start();
+        var originals = new List<DebtRow>();
+        for (var i = 0; i < 1025; i++)
+        {
+            var unit = i % 2 == 0 ? LedgerMode.Money : LedgerMode.Fuel;
+            var fuel = i % 4 < 2 ? FuelType.Petrol : FuelType.Diesel;
+            decimal v = ((i % 19) - 8) * .125m;
+            string? date = i % 3 == 0 ? null : "1405/01/02";
+            actual.RasidLog.Add(new RasidEntry { Unit = unit, Fuel = fuel, Value = v, DateShamsi = date });
+            if (v != 0m) originals.Add(calc.AddReceiptRow(expected, unit, fuel, v, date ?? "1405/01/01"));
+        }
+        var migrated = calc.MigrateReceiptsToRows(actual, "1405/01/01");
+        static object Values(DebtRow r) => (r.FuelAccountId, r.MoneyAccountId, r.Fuel, r.ByMoney,
+            r.DateShamsi, r.SortIndex, r.RasidFuel, r.Rasid);
+        Assert.Equal(originals.Select(Values), migrated.Select(Values));
+        Assert.Equal((expected.RasidMoneyPetrol, expected.RasidFuelPetrol, expected.RasidMoneyDiesel, expected.RasidFuelDiesel),
+                     (actual.RasidMoneyPetrol, actual.RasidFuelPetrol, actual.RasidMoneyDiesel, actual.RasidFuelDiesel));
+        Assert.Equal(LedgerMode.Money, actual.Mode);
+        Assert.Empty(actual.RasidLog);
+        Assert.Empty(calc.MigrateReceiptsToRows(actual));
+    }
+
+    [Fact]
+    public void Zero_only_receipt_log_preserves_header_migration()
+    {
+        var a = new DebtAccount { RasidFuelPetrol = 1.125m, RasidMoneyDiesel = -10.25m };
+        a.RasidLog.Add(new RasidEntry { Value = 0m });
+        Assert.Equal(2, Calc().MigrateReceiptsToRows(a).Count);
+        Assert.Equal(1.125m, a.RasidFuelPetrol);
+        Assert.Equal(-10.25m, a.RasidMoneyDiesel);
+    }
+
     private static DebtAccount Fresh() =>
         new() { Mode = LedgerMode.Fuel, ReceiptsMigrated = true };
 

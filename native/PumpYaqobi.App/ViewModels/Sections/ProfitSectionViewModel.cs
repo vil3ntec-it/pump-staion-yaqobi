@@ -336,18 +336,31 @@ public sealed partial class ProfitSectionViewModel : SectionViewModel
     public override Task OnActivatedAsync() => RefreshAsync();
     public override bool ActivationRepeatsLoad => true;
 
+    private int _refresh;
+
     public async Task RefreshAsync()
     {
-        //  ماه‌هایی که هر کدام از منبع‌ها داده دارند — فقط کلیدها، نه ردیف‌ها
-        var months = new HashSet<string>(StringComparer.Ordinal) { Shamsi.ThisMonth() };
-        foreach (var m in await _host.StorageData.ReportMonthsAsync()) months.Add(m);
-        foreach (var m in await _host.Debtors.NoInvoiceMonthsAsync()) months.Add(m);
-        foreach (var m in await _host.ExpenseLedger.MonthsAsync()) months.Add(m);
-        foreach (var m in await _host.ExtraIncomeLedger.MonthsAsync()) months.Add(m);
-        foreach (var m in await _host.WaraqData.MonthsAsync()) months.Add(m);
-        _pending = await _host.Invoices.PendingRatesAsync();
-        foreach (var r in _pending)
-            if (r.DateKey > 0) months.Add($"{r.DateKey / 10000:0000}/{r.DateKey / 100 % 100:00}");
+        var refresh = ++_refresh;
+        ++_calculation;
+        var generation = RowViewModel.LedgerGeneration;
+        var (storage, debtors, expenses, income, waraq, invoices) =
+            (_host.StorageData, _host.Debtors, _host.ExpenseLedger, _host.ExtraIncomeLedger, _host.WaraqData, _host.Invoices);
+        var currentMonth = Shamsi.ThisMonth();
+        var (months, pending) = await Task.Run(async () =>
+        {
+            var keys = new HashSet<string>(StringComparer.Ordinal) { currentMonth };
+            foreach (var m in await storage.ReportMonthsAsync()) keys.Add(m);
+            foreach (var m in await debtors.NoInvoiceMonthsAsync()) keys.Add(m);
+            foreach (var m in await expenses.MonthsAsync()) keys.Add(m);
+            foreach (var m in await income.MonthsAsync()) keys.Add(m);
+            foreach (var m in await waraq.MonthsAsync()) keys.Add(m);
+            var rates = await invoices.PendingRatesAsync();
+            foreach (var r in rates)
+                if (r.DateKey > 0) keys.Add($"{r.DateKey / 10000:0000}/{r.DateKey / 100 % 100:00}");
+            return (keys, rates);
+        });
+        if (refresh != _refresh || generation != RowViewModel.LedgerGeneration) return;
+        _pending = pending;
 
         _loadingPicker = true;
         try { Picker.Load(months, PeriodKey(_period)); }
@@ -356,6 +369,7 @@ public sealed partial class ProfitSectionViewModel : SectionViewModel
         _period = ProfitPeriod.FromKey(Picker.SelectedKey);
 
         await ComputeAsync();
+        if (refresh != _refresh || generation != RowViewModel.LedgerGeneration) return;
         //  🔁 تبدیلِ تیل: قیمت‌های خودکار از همان خریدهای مخزن، و تاریخچه
         FillConvPrices(force: false);
         await LoadConversionsAsync();
@@ -380,8 +394,12 @@ public sealed partial class ProfitSectionViewModel : SectionViewModel
     /// عددهای همین دوره. «همهٔ زمان‌ها» <b>همان راهِ پیشین</b> است، مو‌به‌مو —
     /// پس عددی که کاربر تا امروز می‌دید عوض نمی‌شود.
     /// </summary>
+    private int _calculation;
+
     private async Task ComputeAsync()
     {
+        var calculation = ++_calculation;
+        var generation = RowViewModel.LedgerGeneration;
         var period = _period;
         var keys = period.Keys;
 
@@ -394,21 +412,31 @@ public sealed partial class ProfitSectionViewModel : SectionViewModel
         //  حالا هر پنج عدد از همان یکی-دو ستونِ خودشان می‌آیند.
         //  ⛔ ۱۴۰۵/۰۷/۲۰: فایده = پولِ لیترِ فروخته‌شدهٔ ورق‌ها، پطرول و دیزل هر دو —
         //  نه فایدهٔ پارچه (صاحب ریپو: «نه از پارچه حساب بشه»).
-        var lines = await _host.WaraqData.SalesLinesAsync(keys);
+        var waraq = _host.WaraqData;
+        var lines = await Task.Run(() => waraq.SalesLinesAsync(keys));
+        if (generation != RowViewModel.LedgerGeneration || calculation != _calculation || period != _period) return;
         var petrol = lines.Sum(l => l.PetrolMoney);
         var diesel = lines.Sum(l => l.DieselMoney);
         var (todayP, todayD) = CurrentRates();
         _ratesShown = (todayP, todayD);
         var rateDiff = ProfitLossService.PendingRateDiff(_pending.Where(r => period.Contains(r.DateKey)), todayP, todayD);
 
-        decimal extraSum, expenseSum;
+        // SQLite's async enumerator can synchronously read years of rows.
+        // Keep the existing decimal sums and filters, outside the UI dispatcher.
+        if (generation != RowViewModel.LedgerGeneration || calculation != _calculation) return;
+        var income = _host.ExtraIncomeLedger;
+        var expenses = _host.ExpenseLedger;
+        var (extraSum, expenseSum) = await Task.Run(async () => period.IsAll
+            ? (await income.SumAsync(e => e.Amount), await expenses.SumAsync(e => e.Amount))
+            : (await income.SumAsync(e => e.Amount, period.MonthFilter),
+               await expenses.SumAsync(e => e.Amount, period.MonthFilter)));
+        if (generation != RowViewModel.LedgerGeneration || calculation != _calculation) return;
+        var debtors = _host.Debtors;
         ProfitInput input;
         if (period.IsAll)
         {
-            extraSum = await _host.ExtraIncomeLedger.SumAsync(e => e.Amount);
-            expenseSum = await _host.ExpenseLedger.SumAsync(e => e.Amount);
             // «بی‌فاکتور»ها — بردگی‌شان مستقیم درآمد است (از قبل جمعِ خودِ SQLite بود)
-            var noinvAccounts = (await _host.Debtors.CardAccountsAsync(noInvoice: true))
+            var noinvAccounts = (await Task.Run(() => debtors.CardAccountsAsync(noInvoice: true)))
                 .Values.SelectMany(x => x).ToList();
             input = new ProfitInput
             {
@@ -423,13 +451,11 @@ public sealed partial class ProfitSectionViewModel : SectionViewModel
         else
         {
             //  همان یک ستون، فقط ماه یا سالِ همین دوره (‎MonthKey‎ی خودِ ردیف)
-            extraSum = await _host.ExtraIncomeLedger.SumAsync(e => e.Amount, period.MonthFilter);
-            expenseSum = await _host.ExpenseLedger.SumAsync(e => e.Amount, period.MonthFilter);
             input = new ProfitInput
             {
                 WaraqSalesPetrol = petrol,
                 WaraqSalesDiesel = diesel,
-                NoInvoiceSum = await _host.Debtors.NoInvoiceBardagiAsync(keys),
+                NoInvoiceSum = await Task.Run(() => debtors.NoInvoiceBardagiAsync(keys)),
                 ExtraIncomeSum = extraSum,
                 ExpenseSum = expenseSum,
                 InvoiceRateDiffSum = rateDiff,
@@ -437,6 +463,7 @@ public sealed partial class ProfitSectionViewModel : SectionViewModel
         }
         //  دوره وسطِ خواندن عوض شد ⇒ این جواب کهنه است
         if (period != _period) return;
+        if (generation != RowViewModel.LedgerGeneration || calculation != _calculation) return;
         _db = input;
         _lines = lines;
 
@@ -448,9 +475,11 @@ public sealed partial class ProfitSectionViewModel : SectionViewModel
         _filling = false;
 
         //  💰 سودِ واقعی (۱۴۰۵/۰۷/۱۸): همان لیترها × قیمتِ خریدِ واقعیِ مخزن، منهای مصارف
-        var prices = await _host.StorageData.BuyPricesAsync();
+        var storage = _host.StorageData;
+        var prices = await Task.Run(() => storage.EffectiveBuyPrices());
+        if (period != _period || !ReferenceEquals(storage, _host.StorageData)) return;
+        if (generation != RowViewModel.LedgerGeneration || calculation != _calculation) return;
         _prices = prices;
-        if (period != _period) return;
         _real = RealProfitService.Compute(lines, prices,
             _host.Settings.GetDecimal(PumpYaqobi.Services.Data.SettingsService.BuyPerLiterPetrol),
             _host.Settings.GetDecimal(PumpYaqobi.Services.Data.SettingsService.BuyPerLiterDiesel),

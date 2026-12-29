@@ -40,6 +40,62 @@ public class AccountUpdateTests : IDisposable
     }
 
     /// <summary>یک قرض‌دار با حسابِ اصلی و چند ردیف — همان شکلِ واقعی.</summary>
+    private sealed class Rates : IUnionRateProvider
+    {
+        public decimal UnionRate(FuelType fuel) => 60m;
+    }
+
+    [Fact]
+    public async Task Large_legacy_open_rolls_back_every_page_then_retries_once()
+    {
+        var (service, factory) = Host();
+        var (personId, accountId) = await SeedAsync(factory, 3);
+        var calc = new DebtCalculationService(new Rates());
+        await using var db = factory.Create();
+        for (var i = 0; i < 1028; i++)
+            db.RasidEntries.Add(new RasidEntry
+            {
+                AccountId = accountId, SortIndex = i, DateShamsi = "1404/10/03",
+                Fuel = i % 2 == 0 ? FuelType.Diesel : FuelType.Petrol,
+                Unit = i % 4 < 2 ? LedgerMode.Fuel : LedgerMode.Money, Value = 1.125m
+            });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var syncCount = await db.SyncOps.CountAsync();
+        var skipped = await service.LoadForOpenAsync(personId, true, calc, default);
+        Assert.False(skipped!.MainAccount!.ReceiptsMigrated);
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE TRIGGER interrupt_migration BEFORE UPDATE ON RasidEntries
+            WHEN OLD.SortIndex = 800 BEGIN SELECT RAISE(ABORT, 'late fault'); END;
+            """);
+        await Assert.ThrowsAsync<DbUpdateException>(() =>
+            service.LoadForOpenAsync(personId, false, calc, default));
+        Assert.False(await db.DebtAccounts.AnyAsync(a => a.ReceiptsMigrated));
+        Assert.Equal(1028, await db.RasidEntries.CountAsync());
+        Assert.Equal(3, await db.DebtRows.CountAsync());
+        Assert.Equal(syncCount, await db.SyncOps.CountAsync());
+        await db.Database.ExecuteSqlRawAsync("DROP TRIGGER interrupt_migration");
+        var first = (await service.LoadForOpenAsync(personId, false, calc, default))!.MainAccount!;
+        Assert.True(first.ReceiptsMigrated);
+        Assert.Empty(first.RasidLog);
+        Assert.Equal(517, first.FuelRows.Count);
+        Assert.Equal(514, first.MoneyRows.Count);
+        var logAfter = await db.SyncOps.CountAsync();
+        var again = (await service.LoadForOpenAsync(personId, false, calc, default))!.MainAccount!;
+        Assert.True(again.ReceiptsMigrated);
+        Assert.Empty(again.RasidLog);
+        Assert.Equal(1031, await db.DebtRows.CountAsync());
+        Assert.Equal(1028, await db.RasidEntries.IgnoreQueryFilters().CountAsync(e => e.DeletedAt != null));
+        Assert.Equal(logAfter, await db.SyncOps.CountAsync());
+        foreach (var unit in new[] { LedgerMode.Fuel, LedgerMode.Money })
+        foreach (var fuel in new[] { FuelType.Petrol, FuelType.Diesel })
+        {
+            var expected = 257 * 1.125m;
+            Assert.Equal(expected, calc.ReceiptTotal(first, unit, fuel));
+            Assert.Equal(expected, calc.ReceiptTotal(again, unit, fuel));
+        }
+    }
+
     private static async Task<(long PersonId, long AccountId)> SeedAsync(PumpDbFactory dbf, int rows)
     {
         await using var db = dbf.Create();

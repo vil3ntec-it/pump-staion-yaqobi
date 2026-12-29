@@ -52,6 +52,12 @@ public class SectionOpenSpeedTests
             .Where(l => !l.TrimStart().StartsWith("//")));
 
         Assert.Contains("_settings.LastSection = s.Id;", code);
+        var go = code.IndexOf("public async Task GoAsync(SectionViewModel?", StringComparison.Ordinal);
+        Assert.True(go >= 0);
+        var loaded = code.IndexOf("await s.EnsureLoadedAsync()", go, StringComparison.Ordinal);
+        var remember = code.IndexOf("_settings.LastSection = s.Id;", go, StringComparison.Ordinal);
+        Assert.True(loaded > go && remember > loaded);
+        Assert.Contains("ReferenceEquals(Current, s) && s.IsLoaded", code[loaded..remember]);
         Assert.Contains("_settings.SaveSoon();", code);
         //  ⛔ و هیچ `Save()`ِ هم‌زمانی در مسیرِ ناوبری و تعویضِ تم نماند
         Assert.DoesNotContain("_settings.Save();", code);

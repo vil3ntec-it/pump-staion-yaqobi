@@ -344,6 +344,10 @@
                     CommandParameter="all" Classes.on="{Binding IsAllPane}" />
           </StackPanel>
 
+        <StackPanel IsVisible="{Binding IsPaged}" IsEnabled="{Binding !Pager.Busy}" Orientation="Horizontal" Spacing="4">
+          <Button Classes="ghost" Content="قبلی" Command="{Binding Pager.PreviousCommand}" IsEnabled="{Binding Pager.HasPrevious}" />
+          <Button Classes="ghost" Content="بعدی" Command="{Binding Pager.NextCommand}" IsEnabled="{Binding Pager.HasNext}" />
+        </StackPanel>
           <TextBox Width="430" Text="{Binding Search}"
                    Watermark="🔍 شماره، نام مشتری، تماس، ماشین یا تاریخ…" />
         </StackPanel>

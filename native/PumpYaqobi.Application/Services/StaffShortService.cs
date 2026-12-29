@@ -47,56 +47,52 @@ public sealed class StaffShortService
     public const string NoName = "— بی‌نام —";
 
     /// <summary>هر شیفتِ هر ورق که کمبودی یا اضافی یا قرضِ اعلام‌شده دارد — یک سطر، به ترتیبِ تاریخ.</summary>
-    public List<StaffShortLine> Lines(IEnumerable<WaraqEntry> entries)
+    public List<StaffShortLine> Lines(IEnumerable<WaraqEntry> entries) =>
+        InEntryOrder(entries).OrderBy(l => l.DateKey).ThenBy(l => l.Kind).ToList();
+
+    public WaraqService Calculator => _waraq;
+
+    public StaffShortLine? Line(WaraqEntry w, WaraqShift sd, WaraqShiftTotals t)
     {
-        var list = new List<StaffShortLine>();
+        var r = _waraq.Shortage(t);
+        if (r.Shortage == 0m && r.Excess == 0m && r.Declared == 0m) return null;
+        var name = (sd.WorkerName ?? "").Trim();
+        if (name.Length == 0) name = NoName;
+        return new StaffShortLine(PostingService.NormFa(name), name, w.Id, w.DateShamsi ?? "",
+                                  w.DateKey, sd.Kind, r.Declared, t.Debt, t.Expenses,
+                                  r.Shortage, r.Excess);
+    }
+
+    private IEnumerable<StaffShortLine> InEntryOrder(IEnumerable<WaraqEntry> entries)
+    {
         foreach (var w in entries)
         {
             if (w is null) continue;
             foreach (var sd in w.Shifts)
-            {
-                if (sd is null) continue;
-                var t = _waraq.ShiftTotals(sd);
-                var r = _waraq.Shortage(t);
-                if (r.Shortage == 0m && r.Excess == 0m && r.Declared == 0m) continue;
-                var name = (sd.WorkerName ?? "").Trim();
-                if (name.Length == 0) name = NoName;
-                list.Add(new StaffShortLine(PostingService.NormFa(name), name, w.Id, w.DateShamsi ?? "",
-                                            w.DateKey, sd.Kind, r.Declared, t.Debt, t.Expenses,
-                                            r.Shortage, r.Excess));
-            }
+                if (sd != null && Line(w, sd, _waraq.ShiftTotals(sd)) is { } line)
+                    yield return line;
         }
-        return list.OrderBy(l => l.DateKey).ThenBy(l => l.Kind).ToList();
     }
 
     /// <summary>جدولِ کارمندان — بدهکارترین‌ها اول.</summary>
     public List<StaffShortRow> Rows(IEnumerable<WaraqEntry> entries,
-                                    IEnumerable<StaffShortSettle> settles)
+                                    IEnumerable<StaffShortSettle> settles) =>
+        RowsFromLines(InEntryOrder(entries), settles);
+
+    public List<StaffShortRow> RowsFromLines(IEnumerable<StaffShortLine> lines,
+                                             IEnumerable<StaffShortSettle> settles)
     {
         // ترتیبِ ورود نگه داشته می‌شود: ‎Object.values‎ در جاوااسکریپت هم برای
         // کلیدهای غیرعددی همان ترتیبِ اولین دیده شدن را می‌دهد.
         var order = new List<string>();
         var agg = new Dictionary<string, (string Name, int Shifts, decimal Short, decimal Excess)>();
 
-        foreach (var w in entries)
+        foreach (var line in lines)
         {
-            if (w is null) continue;
-            foreach (var sd in w.Shifts)
-            {
-                if (sd is null) continue;
-                var r = _waraq.Shortage(_waraq.ShiftTotals(sd));
-                if (r.Shortage == 0m && r.Excess == 0m && r.Declared == 0m) continue;
-
-                var name = (sd.WorkerName ?? "").Trim();
-                if (name.Length == 0) name = NoName;
-                var key = PostingService.NormFa(name);
-
-                if (!agg.TryGetValue(key, out var cur))
-                { order.Add(key); cur = (name, 0, 0m, 0m); }
-
-                agg[key] = (cur.Name, cur.Shifts + 1,
-                            cur.Short + r.Shortage, cur.Excess + r.Excess);
-            }
+            var key = line.Key;
+            if (!agg.TryGetValue(key, out var cur))
+            { order.Add(key); cur = (line.Name, 0, 0m, 0m); }
+            agg[key] = (cur.Name, cur.Shifts + 1, cur.Short + line.Shortage, cur.Excess + line.Excess);
         }
 
         var paid = settles.Where(s => s is not null).ToList();

@@ -58,6 +58,41 @@ public class DenseLedgerTests
     }
 
     [Fact]
+    public async Task AnnualTotalsAndListsSeekOnlyTheSelectedYear()
+    {
+        var host = new AppHost(Path.Combine(Directory.CreateTempSubdirectory("annual-read-").FullName, "pump.db"));
+        if (host.Auth.NeedsFirstRun()) host.Auth.CreateFirstAdmin("1234");
+        host.Auth.SignIn("admin", "1234");
+        var ledger = host.ExpenseLedger;
+        await ledger.AddAsync(new Expense { DateShamsi = "1403/12/29", Amount = 702m });
+        var b = await ledger.AddAsync(new Expense { DateShamsi = "1404/12/29", Amount = 22.003m });
+        var a = await ledger.AddAsync(new Expense { DateShamsi = "1404/01/01", Amount = .015m });
+        var deleted = await ledger.AddAsync(new Expense { DateShamsi = "1404/01/01", Amount = 500m });
+        await ledger.DeleteAsync(deleted.Id);
+        await ledger.AddAsync(new Expense { DateShamsi = "1405/01/01", Amount = 63m });
+        Assert.Equal(22.018m, await ledger.SumAsync(x => x.Amount, "1404/"));
+        Assert.Equal(new[] { a.Id, b.Id }, (await ledger.ListAsync("1404/")).Select(x => x.Id));
+        Assert.Equal(new[] { a.Id, b.Id }, await ledger.SelectAsync(x => x.Id, "1404/"));
+        Assert.Equal(787.018m, await ledger.SumAsync(x => x.Amount));
+        using var db = host.Db.Create();
+        db.Database.OpenConnection();
+        var method = typeof(LedgerService<Expense>).GetMethod("FilteredRows",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        var rows = (IQueryable<Expense>)method.Invoke(null, new object[] {db, "1404/"})!;
+        foreach (var query in new IQueryable[] { rows.Select(x => x.Amount),
+            rows.OrderBy(x => x.DateKey).ThenBy(x => x.Id) })
+        {
+            using var cmd = query.CreateDbCommand();
+            cmd.CommandText = "EXPLAIN QUERY PLAN " + cmd.CommandText;
+            using var reader = cmd.ExecuteReader();
+            var plan = new List<string>();
+            while (reader.Read()) plan.Add(reader.GetString(3));
+            Assert.Contains(plan, line => line.Contains("SEARCH") && line.Contains("IX_Expenses_ActiveYearDate"));
+            Assert.DoesNotContain(plan, line => line.Contains("TEMP B-TREE"));
+        }
+    }
+
+    [Fact]
     public async Task NavigationKeepsWholeMonthTotalsAndPendingEdits()
     {
         var host = new AppHost(Path.Combine(Directory.CreateTempSubdirectory("dense-test-").FullName, "pump.db"));

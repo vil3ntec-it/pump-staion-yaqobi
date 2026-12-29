@@ -47,6 +47,29 @@ public class ParchaFuelSwitchTests
         await Task.Delay(300);   //  بارِ پس‌زمینهٔ ‎OnIsDieselChanged‎ هم تمام شود
     }
 
+    [Fact]
+    public async Task ReportPanelBindsOnlyOnDemandAndReopensTheSameReport()
+    {
+        var host = Host();
+        await SaveDay(host, Shamsi.Today());
+        var vm = new ParchaSectionViewModel(host);
+        Assert.Null(vm.ReportsPage);
+        long? id = null;
+        for (int i = 0; i < 2; i++)
+        {
+            vm.ReportsOpen = true;
+            await vm.LogTask;
+            Assert.Same(vm, vm.ReportsPage);
+            Assert.True(vm.ShowReportList);
+            Assert.NotEmpty(vm.Reports);
+            id ??= vm.Reports[0].Entity.Id;
+            Assert.Equal(id.Value, vm.Reports[0].Entity.Id);
+            vm.ReportsBackCommand.Execute(null);
+            Assert.Null(vm.ReportsPage);
+            Assert.True(vm.ShowMain);
+        }
+    }
+
     private static bool Empty(ShiftFormViewModel f) =>
         f.Name.Length == 0 && f.PumpNum.Length == 0 && f.Start.Length == 0 && f.End.Length == 0;
 

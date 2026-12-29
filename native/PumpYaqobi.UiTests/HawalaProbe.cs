@@ -107,7 +107,16 @@ internal static class HawalaProbe
         Check("برداشت ۳۶ و مانده ۱۴", it.UsedText.StartsWith("36") && it.LeftText.StartsWith("14"), it.UsedText + " / " + it.LeftText);
         Check("سه برداشت با نام و تاریخ", it.Takings.Count == 3, it.TakeCountText);
         Check("حسابِ قرض‌دار هنوز تیل دارد ⇒ حواله نسوخته", !it.IsBurned, it.StateText);
+        bool HasBoundDetails() => win.GetVisualDescendants().OfType<ItemsRepeater>()
+            .Any(list => ReferenceEquals(list.DataContext, it) && ReferenceEquals(list.ItemsSource, it.Takings)
+                         && it.Takings.Count == 3);
+        Check("Collapsed quota has no bound rows", it.VisibleTakings is null && !HasBoundDetails());
         it.IsOpen = true; Pump(win, 10);
+        Check("Expanded quota binds all three rows", HasBoundDetails());
+        it.IsOpen = false; Pump(win, 4);
+        Check("Closing releases bound rows", it.VisibleTakings is null && !HasBoundDetails());
+        it.IsOpen = true; Pump(win, 10);
+        Check("Reopening restores the same three rows", HasBoundDetails());
         if (shots is not null) { Directory.CreateDirectory(shots); Shot(win, shots, "hawala-70"); }
 
         // ── «تیلِ قرض‌دار تمام شد ⇒ حواله هم تمام، مانده سوخت» ──
@@ -166,6 +175,34 @@ internal static class HawalaProbe
         Wait(win, page2.AddCommand.ExecuteAsync(null));
         Check("حسابِ دیگر با همان شماره: برداشتِ صفر", page2.Items.Count == 1 && page2.Items[0].UsedText.StartsWith("0"), page2.Items.FirstOrDefault()?.UsedText);
         Wait(win, page2.CloseCommand.ExecuteAsync(null));
+
+        // Exercise the deferred-card path in this throwaway ledger with a sparse high ID.
+        Wait(win, debt.BackCommand.ExecuteAsync(null));
+        using (var db = AppHost.Current.Db.Create())
+        {
+            db.DebtRows.Add(new PumpYaqobi.Domain.Entities.DebtRow
+            {
+                Id = 100001, FuelAccountId = acct2.Entity.Id, Liters = 1.25m,
+                PricePerLiter = 50m, DateShamsi = "1403/01/01"
+            });
+            db.SaveChanges();
+        }
+        var first = debt.RefreshAsync();
+        Wait(win, debt.RefreshAsync());
+        Wait(win, first);
+        var card = debt.Cards.Single(c => c.Entity.Id == freshId);
+        var until = DateTime.UtcNow.AddSeconds(10);
+        while ((card.TotalsPending || !card.HawalaAlert) && DateTime.UtcNow < until)
+        {
+            Pump(win, 1);
+            Thread.Sleep(5);
+        }
+        var expectedPage = AppHost.Current.Debtors.PageAsync(false).GetAwaiter().GetResult();
+        var expected = new DebtorCardViewModel(card.Entity, expectedPage.Accounts[freshId], AppHost.Current.Debt);
+        Check("Deferred cards preserve money and fuel totals after overlapping refreshes",
+            !card.TotalsPending && card.MoneyText == expected.MoneyText && card.PetrolText == expected.PetrolText
+            && card.DieselText == expected.DieselText && card.Meter == expected.Meter);
+        Check("Deferred card restores quota alert", card.HawalaAlert);
 
         Console.WriteLine(_bad == 0 ? "✅ همه سبز" : $"❌ {_bad} ایراد");
         return _bad == 0 ? 0 : 1;

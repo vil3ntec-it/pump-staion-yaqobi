@@ -15,17 +15,28 @@ public static class DrawPriceService
 {
     public static decimal? Current(IEnumerable<DrawIn> ins, decimal consumed)
     {
-        var list = ins.Where(i => i.Liters > 0m).OrderBy(i => i.DateKey).ThenBy(i => i.PurchaseId).ToList();
-        if (list.Count == 0) return null;
+        return FromOldest(ins.OrderBy(i => i.DateKey).ThenBy(i => i.PurchaseId), consumed);
+    }
+
+    // Input must already be ordered by DateKey, then PurchaseId. Keep only
+    // the fallback price from fully consumed purchases. A zero-priced lot
+    // still consumes its liters before the next priced lot can be selected.
+    public static decimal? FromOldest(IEnumerable<DrawIn> purchases, decimal consumed)
+    {
         var left = Math.Max(0m, consumed);
-        var at = list.Count;                       // همه تمام شد
-        for (var k = 0; k < list.Count; k++)
+        decimal? fallback = null;
+        foreach (var p in purchases)
         {
-            if (left < list[k].Liters) { at = k; break; }
-            left -= list[k].Liters;
+            if (p.Liters <= 0m) continue;
+            if (left >= p.Liters)
+            {
+                left -= p.Liters;
+                if (p.PerLiter > 0m) fallback = p.PerLiter;
+                continue;
+            }
+            if (p.PerLiter > 0m) return p.PerLiter;
+            left = 0m;
         }
-        for (var k = at; k < list.Count; k++) if (list[k].PerLiter > 0m) return list[k].PerLiter;
-        for (var k = Math.Min(at, list.Count) - 1; k >= 0; k--) if (list[k].PerLiter > 0m) return list[k].PerLiter;
-        return null;
+        return fallback;
     }
 }

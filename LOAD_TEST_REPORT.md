@@ -1,5 +1,7 @@
 # Load test report · 2026-12-24
 
+**Desktop follow-up, December 29.** The [large desktop route audit](tools/scale-audit/desktop-20261229/README.md) failed the 300 ms release target. Its independent fixture sizes and screen timings should be read separately from the service benchmarks below.
+
 [Reproduce](tools/scale-audit/README.md) · [Raw sanitized metrics](tools/scale-audit/results.json) · [Host](HARDWARE_REQUIREMENTS.md)
 
 Milliseconds unless otherwise indicated. P50, P95 and P99 use the nearest rank, so P95 may be the largest observation in a small sample. Samples include the first call. CPU seconds, elapsed seconds, RSS, process peak bytes and total directory bytes are cumulative per .NET process. The separate Node script reports MiB and database pages × page size. The machines were shared with other work. These are engineering measurements, not lab-certified limits.

@@ -587,6 +587,9 @@ public sealed partial class PumpDbContext : DbContext
     public static long FinancialSummaryVersion => Interlocked.Read(ref _financialSummaryVersion);
     private static long _financialSummaryVersion = 1;
     private bool _refreshFinancialSummary;
+    private bool _purchaseChanged;
+    private static long _purchaseRevision;
+    public static long PurchaseRevision => Interlocked.Read(ref _purchaseRevision);
 
     /// <summary>
     /// هر ذخیره — موتورِ همگام‌سازی از همین‌جا بیدار می‌شود (مکثِ ۵۰۰ms
@@ -614,9 +617,17 @@ public sealed partial class PumpDbContext : DbContext
     private sealed class Quiet : IDisposable { public void Dispose() => _quiet.Value = false; }
 
     /// <summary>‎Bump‎ِ پس از ذخیره — جز در دامنهٔ <see cref="QuietSaves"/>.</summary>
-    private void BumpAfterSave() { if (!_quiet.Value) Bump(_refreshFinancialSummary); }
+    private void BumpAfterSave()
+    {
+        if (_purchaseChanged) Interlocked.Increment(ref _purchaseRevision);
+        if (!_quiet.Value) Bump(_refreshFinancialSummary);
+    }
 
-    public static void Bump() => Bump(true);
+    public static void Bump()
+    {
+        Interlocked.Increment(ref _purchaseRevision);
+        Bump(true);
+    }
 
     private static void Bump(bool refreshFinancialSummary)
     {
@@ -706,6 +717,7 @@ public sealed partial class PumpDbContext : DbContext
         var entries = ChangeTracker.Entries<EntityBase>().ToList();
         _savedRows.Clear();
         _refreshFinancialSummary = false;
+        _purchaseChanged = false;
         var ops = OpLog.Enabled && !SuppressOps ? new List<SyncOp>() : null;
 
         foreach (var entry in entries)
@@ -730,6 +742,7 @@ public sealed partial class PumpDbContext : DbContext
 
             //  ⛔ شورا ج۶: کلیدهای تاریخ از متنِ همان ردیف — پیش از دفترِ تغییرات،
             //  تا op هم همان کلیدِ درست را ببرد. حذفِ نرم دست نمی‌زند.
+            if (entry.Entity is FuelPurchase) _purchaseChanged = true;
             if (was != EntityState.Deleted) DeriveDateKeys(entry);
 
             // ══ دفترِ تغییرات ═══════════════════════════════════════════════

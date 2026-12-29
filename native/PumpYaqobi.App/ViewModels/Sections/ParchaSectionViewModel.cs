@@ -665,12 +665,16 @@ public sealed partial class ParchaSectionViewModel : SectionViewModel, ICtrlTabH
         _ = Services.CrashGuard.RunAsync("خواندنِ پارچه‌ها", LoadAsync);
     }
 
-    partial void OnDateFilterChanged(string v) => _ = ReloadLogAsync();
+    partial void OnDateFilterChanged(string v)
+    {
+        _pageAnchor = null;
+        if (ReportsOpen) LogTask = CrashGuard.RunAsync("خواندنِ گزارش‌ها", () => ReadCardsAsync(null, false));
+    }
 
     /// <summary>
     /// کارِ فعال‌سازی فقط خواندنِ همین دفتر است — با ترمزِ ‎Version‎ (۱۴۰۵/۰۷/۱۷).
     /// </summary>
-    public override bool ActivationOnlyReadsDb => true;
+    public override bool ActivationOnlyReadsDb => !_resumeLog;
 
     /// <summary>
     /// برگشتن به پارچه‌ها ⇒ پارچهٔ جاری دوباره خوانده می‌شود، تا ویرایشی که در
@@ -1000,14 +1004,29 @@ public sealed partial class ParchaSectionViewModel : SectionViewModel, ICtrlTabH
     public bool ShowReportList => ReportsOpen && OpenReport is null;
     public bool ShowReportDetail => ReportsOpen && OpenReport is not null;
     public bool ShowMain => !ReportsOpen;
-    public bool NoReports => ReportsOpen && ReportYears.Count == 0;
+    public ParchaSectionViewModel? ReportsPage => ReportsOpen ? this : null;
+    public bool NoReports => ReportsOpen && !ReadingReports && ReportYears.Count == 0;
+    public Task LogTask { get; private set; } = Task.CompletedTask;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(NoReports))] private bool _readingReports;
+    public bool HasReportPages => HasOlderReports || HasNewerReports;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasReportPages))] private bool _hasOlderReports;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasReportPages))] private bool _hasNewerReports;
 
     partial void OnReportsOpenChanged(bool v)
     {
+        OnPropertyChanged(nameof(ReportsPage));
         foreach (var n in new[] { nameof(ShowReportList), nameof(ShowReportDetail), nameof(ShowMain), nameof(NoReports) })
             OnPropertyChanged(n);
-        if (v) _ = CrashGuard.RunAsync("خواندنِ گزارش‌ها", ReloadLogAsync);
-        else { OpenReport = null; ReportYears.Clear(); Reports.Clear(); }
+        _pageAnchor = null;
+        if (v) LogTask = CrashGuard.RunAsync("خواندنِ گزارش‌ها", () => ReadCardsAsync(null, false));
+        else
+        {
+            _pageRead?.Cancel();
+            OpenReport = null;
+            ReportYears.Clear();
+            Reports.Clear();
+            HasNewerReports = HasOlderReports = false;
+        }
     }
 
     partial void OnOpenReportChanged(ReportCardViewModel? v)
@@ -1051,15 +1070,109 @@ public sealed partial class ParchaSectionViewModel : SectionViewModel, ICtrlTabH
         if (_current?.Id == reportId && !Day.IsEdited && !Night.IsEdited) await LoadCurrentAsync();
     }
 
+    private CancellationTokenSource? _countRead, _pageRead;
+    private LedgerCursor? _pageAnchor;
+    private bool _newerPage, _resumeLog;
+    private FuelType? _pageFuel;
+
+    public override void OnDeactivated()
+    {
+        _resumeLog |= _countRead != null || _pageRead != null;
+        _pageRead?.Cancel();
+        _countRead?.Cancel();
+        base.OnDeactivated();
+    }
+
+    private bool LargeLedger => new System.IO.FileInfo(_host.DbPath).Length >= 64L * 1024 * 1024;
+
     private async Task ReloadLogAsync()
     {
-        var count = await _host.ParchaData.CountAsync(Fuel);
-        ReportsCountText = count == 0 ? "هنوز گزارشی نیست" : Shamsi.Money(count) + " گزارش — " + FuelLabel;
+        _resumeLog = false;
+        _countRead?.Cancel();
+        if (LargeLedger)
+        {
+            ReportsCountText = "…";
+            _ = CrashGuard.RunAsync("خواندنِ گزارش‌ها", CountReportsAsync);
+        }
+        else await CountReportsAsync();
         if (!ReportsOpen) return;
+        if (_pageFuel != Fuel) _pageAnchor = null;
+        await (LogTask = ReadCardsAsync(_pageAnchor, _pageAnchor != null && _newerPage));
+    }
 
-        var list = await _host.ParchaData.ListAsync(Fuel, null);
+    private async Task CountReportsAsync()
+    {
+        var (data, fuel, path) = (_host.ParchaData, Fuel, _host.DbPath);
+        using var read = _countRead = new CancellationTokenSource();
+        try
+        {
+            var count = LargeLedger
+                ? await Task.Run(() => data.CountAsync(fuel, read.Token), read.Token)
+                : await data.CountAsync(fuel, read.Token);
+            if (!read.IsCancellationRequested && fuel == Fuel && path == _host.DbPath)
+                ReportsCountText = count == 0 ? "هنوز گزارشی نیست" : Shamsi.Money(count) + " گزارش — " + FuelLabel;
+        }
+        catch (Exception) when (read.IsCancellationRequested) { }
+        finally { if (_countRead == read) _countRead = null; }
+    }
+
+    [RelayCommand] private Task OlderReportsAsync() => MoveReportsAsync(false);
+    [RelayCommand] private Task NewerReportsAsync() => MoveReportsAsync(true);
+
+    private Task MoveReportsAsync(bool newer)
+    {
+        if (ReadingReports || !ShowReportList || Reports.Count == 0 ||
+            !(newer ? HasNewerReports : HasOlderReports)) return Task.CompletedTask;
+        var r = Reports[newer ? 0 : Reports.Count - 1].Entity;
+        return LogTask = CrashGuard.RunAsync("خواندنِ گزارش‌ها",
+            () => ReadCardsAsync(new LedgerCursor(r.DateKey, r.Id), newer));
+    }
+
+    private async Task ReadCardsAsync(LedgerCursor? anchor, bool newer)
+    {
+        if (!ReportsOpen) return;
+        var (data, fuel, path, f) = (_host.ParchaData, Fuel, _host.DbPath, DateFilter.Trim());
+        _pageRead?.Cancel();
+        using var read = _pageRead = new CancellationTokenSource();
+        ReadingReports = true;
+        try
+        {
+            List<ParchaReport> list;
+            bool more = false;
+            if (LargeLedger)
+            {
+                (list, more) = await Task.Run(() => data.ReadLogPage(fuel, f, anchor, newer, read.Token), read.Token);
+                // A deletion can remove the last row of the current page.
+                if (list.Count == 0 && anchor != null)
+                {
+                    anchor = null;
+                    newer = false;
+                    (list, more) = await Task.Run(() => data.ReadLogPage(fuel, f, null, false, read.Token), read.Token);
+                }
+            }
+            else
+            {
+                list = await data.ListAsync(fuel, null, read.Token);
+                anchor = null;
+            }
+            if (read.IsCancellationRequested || !ReportsOpen || fuel != Fuel || path != _host.DbPath) return;
+            _pageFuel = fuel;
+            _pageAnchor = anchor;
+            _newerPage = newer;
+            HasNewerReports = newer ? more : anchor.HasValue;
+            HasOlderReports = newer ? anchor.HasValue : more;
+            ApplyCards(list, f);
+        }
+        catch (Exception) when (read.IsCancellationRequested) { }
+        finally
+        {
+            if (_pageRead == read) { _pageRead = null; ReadingReports = false; }
+        }
+    }
+
+    private void ApplyCards(List<ParchaReport> list, string f)
+    {
         Reports.Clear();
-        var f = DateFilter.Trim();
         foreach (var r in list.OrderByDescending(r => r.DateKey).ThenByDescending(r => r.Id))
             if (f.Length == 0 || (r.DateShamsi ?? "").Contains(f))
                 Reports.Add(new ReportCardViewModel(r, Calc, SaveReportShiftAsync));

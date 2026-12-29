@@ -9,7 +9,7 @@ namespace PumpYaqobi.Reporting.Pdf;
 
 public sealed record StorageReportInput(
     FuelType Fuel,
-    IReadOnlyList<FuelPurchase> Purchases,
+    IReadOnlyCollection<FuelPurchase> Purchases,
     TankState Tank,
     string Dates);
 
@@ -50,9 +50,14 @@ public sealed class StorageReport : ISetupDocument
     private void Body(IContainer c) => c.Column(col =>
     {
         var t = _in.Tank;
-        var liters = _in.Purchases.Sum(p => _calc.Compute(p.Kg, p.Density, p.PriceTon, p.UsdRate).Liters);
-        var afn = _in.Purchases.Sum(p => _calc.Compute(p.Kg, p.Density, p.PriceTon, p.UsdRate).TotalAfn);
-        var usd = _in.Purchases.Sum(p => _calc.Compute(p.Kg, p.Density, p.PriceTon, p.UsdRate).TotalUsd);
+        decimal liters = 0, afn = 0, usd = 0;
+        foreach (var p in _in.Purchases)
+        {
+            var values = _calc.Compute(p.Kg, p.Density, p.PriceTon, p.UsdRate);
+            liters += values.Liters;
+            afn += values.TotalAfn;
+            usd += values.TotalUsd;
+        }
         var avg = liters > 0m ? afn / liters : 0m;
 
         // ── کارتِ موجودی ──────────────────────────────────────────────────

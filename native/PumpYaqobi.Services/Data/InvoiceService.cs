@@ -45,6 +45,66 @@ public sealed class InvoiceService
         return await db.Invoices.AsNoTracking().CountAsync(ct);
     }
 
+    public readonly record struct Position(int Number, long Id);
+    public sealed record InvoiceWindow(List<Invoice> Rows, bool HasPrevious, bool HasNext);
+
+    public bool IsLarge()
+    {
+        _perm.Require(Permission.ViewData);
+        using var db = _dbf.Create();
+        return db.Invoices.AsNoTracking().Select(x => x.Id).Skip(2048).Any();
+    }
+
+    public async Task<Invoice?> FindAsync(long id)
+    {
+        _perm.Require(Permission.ViewData);
+        await using var db = _dbf.Create();
+        return await db.Invoices.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
+    }
+
+    // Filter with the same .NET matchers as the editor (including dates,
+    // Persian digits and ordinal comparisons). Stop at the first lookahead.
+    public InvoiceWindow ReadWindow(InvoiceStatus? status, Func<Invoice, bool>? matches,
+        Position? anchor, bool reverse, CancellationToken ct)
+    {
+        _perm.Require(Permission.ViewData);
+        using var db = _dbf.Create();
+        var q = db.Invoices.AsNoTracking();
+        if (status.HasValue) q = q.Where(v => v.Status == status.Value);
+        if (anchor is { } a)
+            q = reverse
+                ? q.Where(v => v.InvoiceNumber >= a.Number && (v.InvoiceNumber != a.Number || v.Id > a.Id))
+                : q.Where(v => v.InvoiceNumber <= a.Number && (v.InvoiceNumber != a.Number || v.Id < a.Id));
+        q = reverse ? q.OrderBy(v => v.InvoiceNumber).ThenBy(v => v.Id)
+                    : q.OrderByDescending(v => v.InvoiceNumber).ThenByDescending(v => v.Id);
+        const int size = 128;
+        if (matches == null) q = q.Take(size + 1);
+        var rows = new List<Invoice>(size);
+        var more = false;
+        foreach (var invoice in q)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (matches != null && !matches(invoice)) continue;
+            if (rows.Count == size) { more = true; break; }
+            rows.Add(invoice);
+        }
+        if (reverse) rows.Reverse();
+        return new(rows, reverse ? more : anchor.HasValue, reverse ? anchor.HasValue : more);
+    }
+
+    public void VisitRates(Action<Invoice> add, CancellationToken ct)
+    {
+        _perm.Require(Permission.ViewData);
+        using var db = _dbf.Create();
+        foreach (var row in db.Invoices.AsNoTracking().OrderByDescending(v => v.InvoiceNumber)
+            .Select(v => new Invoice { Status = v.Status, RateOnCreate = v.RateOnCreate,
+                RateOnApprove = v.RateOnApprove, PricePerLiter = v.PricePerLiter, Liters = v.Liters }))
+        {
+            ct.ThrowIfCancellationRequested();
+            add(row);
+        }
+    }
+
     public async Task<List<Invoice>> ListAsync(InvoiceStatus? status = null, string? search = null,
                                                CancellationToken ct = default)
     {
@@ -157,10 +217,15 @@ public sealed class InvoiceService
         _perm.Require(Permission.ViewData);
         var who = (name ?? "").Trim();
         await using var db = _dbf.Create();
-        return await db.Invoices.AsNoTracking()
-            .Where(v => v.DebtAccountId == accountId
-                     || (who.Length > 0 && (v.CustomerName == who || v.DebtAlias == who)))
-            .OrderByDescending(v => v.InvoiceNumber)
+        // A single OR with ORDER BY can scan the entire invoice-number index.
+        // Keep each lookup indexable and use IN so overlapping matches occur once.
+        var invoices = db.Invoices.AsNoTracking();
+        var ids = invoices.Where(v => v.DebtAccountId == accountId).Select(v => v.Id);
+        if (who.Length > 0)
+            ids = ids.Concat(invoices.Where(v => v.CustomerName == who).Select(v => v.Id))
+                     .Concat(invoices.Where(v => v.DebtAlias == who).Select(v => v.Id));
+        return await invoices.Where(v => ids.Contains(v.Id))
+            .OrderByDescending(v => v.InvoiceNumber).ThenByDescending(v => v.Id)
             .ToListAsync(ct);
     }
 

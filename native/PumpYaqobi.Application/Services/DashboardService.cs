@@ -49,6 +49,7 @@ public readonly record struct DashTank(FuelType Fuel, string Name, decimal Curre
 /// <summary>ورودیِ خامِ داشبورد — همه‌اش «فقط خواندنی» است، مثل نسخهٔ وب.</summary>
 public sealed class DashInput
 {
+    public IReadOnlyDictionary<ParchaReport, int>? ShiftCounts { get; init; }
     public IReadOnlyList<ParchaReport> Reports { get; init; } = Array.Empty<ParchaReport>();
     public IReadOnlyList<Expense> Expenses { get; init; } = Array.Empty<Expense>();
     public IReadOnlyList<SafeEntry> SafeEntries { get; init; } = Array.Empty<SafeEntry>();
@@ -226,7 +227,8 @@ public sealed class DashboardService
             foreach (var sh in new[] { r.DayShift, r.NightShift })
             {
                 if (sh is null) continue;
-                t.Afn += sh.Money; t.Liters += sh.Sale; t.Profit += sh.Profit; t.Count++;
+                t.Afn += sh.Money; t.Liters += sh.Sale; t.Profit += sh.Profit;
+                t.Count += db.ShiftCounts != null ? db.ShiftCounts[r] : 1;
             }
         }
 

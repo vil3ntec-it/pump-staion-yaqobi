@@ -36,8 +36,8 @@
       <TextBlock Text="این حساب هنوز حواله‌ای ندارد — بالا شمارهٔ حواله و مقدارِ تیلش را بنویسید."
                  Classes="muted" HorizontalAlignment="Center" Margin="0,20" IsVisible="{Binding IsEmpty}" />
 
-      <ItemsControl ItemsSource="{Binding Items}">
-        <ItemsControl.ItemTemplate>
+      <ItemsRepeater VerticalCacheLength="0.5" ItemsSource="{Binding Items}">
+        <ItemsRepeater.ItemTemplate>
           <DataTemplate x:DataType="vm:HawalaItemViewModel">
             <!-- 🔴 (۱۴۰۵/۰۷/۲۸) نقطه سرِ گوشهٔ کادرِ حواله، مثلِ کشوی ماه و سال -->
             <Panel Margin="0,0,0,8">
@@ -86,8 +86,8 @@
 
                 <StackPanel IsVisible="{Binding IsOpen}" Spacing="2">
                   <TextBlock Text="{Binding TakeCountText}" Classes="muted" />
-                  <ItemsControl ItemsSource="{Binding Takings}" IsVisible="{Binding HasTakings}">
-                    <ItemsControl.ItemTemplate>
+                  <ItemsRepeater VerticalCacheLength="0.5" ItemsSource="{Binding VisibleTakings}" IsVisible="{Binding HasTakings}">
+                    <ItemsRepeater.ItemTemplate>
                       <DataTemplate x:DataType="vm:HawalaTakeViewModel">
                         <Grid ColumnDefinitions="110,*,120" Margin="0,2">
                           <TextBlock Grid.Column="0" Text="{Binding Date}" Classes="muted" />
@@ -95,16 +95,16 @@
                           <TextBlock Grid.Column="2" Text="{Binding LitersText}" FontWeight="Bold" />
                         </Grid>
                       </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
+                    </ItemsRepeater.ItemTemplate>
+                  </ItemsRepeater>
                 </StackPanel>
               </StackPanel>
             </Border>
             <Ellipse Classes="monthdot badge" IsVisible="{Binding Alert}" />
             </Panel>
           </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
+        </ItemsRepeater.ItemTemplate>
+      </ItemsRepeater>
     </StackPanel>
   </c:SectionPage>
 </UserControl>

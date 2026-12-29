@@ -56,7 +56,11 @@ public sealed class CompanyService
     public decimal ConvRate(TilCompany? company, IEnumerable<CompanyRow> rows)
     {
         if (company is null) return 0m;
-        var list = rows as IList<CompanyRow> ?? rows.ToList();
+        return RateFrom(company, rows as IList<CompanyRow> ?? rows.ToList());
+    }
+
+    private decimal RateFrom(TilCompany company, IEnumerable<CompanyRow> list)
+    {
         decimal sumUsd = 0, sumAfn = 0;
         foreach (var r in list) { sumUsd += TotalUsd(r); sumAfn += TotalAfn(r); }
 
@@ -74,8 +78,13 @@ public sealed class CompanyService
     /// <summary>جمع‌های یک دفترِ شرکت (پطرول یا دیزل، یا هر دو با هم).</summary>
     public CompanySummary Summarize(TilCompany company, IEnumerable<CompanyRow> rows)
     {
-        var list = rows as IList<CompanyRow> ?? rows.ToList();
-        var rate = ConvRate(company, list);
+        return SummarizeReplayable(company, rows as IList<CompanyRow> ?? rows.ToList());
+    }
+
+    // Each traversal must see the same rows in the same order (one read snapshot).
+    public CompanySummary SummarizeReplayable(TilCompany company, IEnumerable<CompanyRow> list)
+    {
+        var rate = company == null ? 0m : RateFrom(company, list);
         decimal usd = 0, afn = 0, paidAfn = 0, paidUsd = 0;
         foreach (var r in list)
         {

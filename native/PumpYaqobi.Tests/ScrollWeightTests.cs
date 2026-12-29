@@ -264,7 +264,16 @@ public class ScrollWeightTests : IDisposable
 
         var storage = Read("PumpYaqobi.App", "ViewModels", "Sections", "StorageSectionViewModel.cs");
         Assert.DoesNotContain("ReportsAsync(", storage);
-        Assert.Contains("ShiftSumsAsync(Fuel)", storage);
+        // Storage now projects only liters, sharing the price reader. The
+        // decimal equivalence and cross-connection updates are checked in
+        // CompanyArchiveTests. Reject a return to materializing all shifts.
+        Assert.Contains("storage.SoldLiters(selected)", storage);
+        var service = Read("PumpYaqobi.Services", "Data", "StorageDataService.cs");
+        var reader = service[service.IndexOf("private decimal SoldForPrice(", StringComparison.Ordinal)..];
+        reader = reader[..reader.IndexOf("public async Task<List<TankLevel>>", StringComparison.Ordinal)];
+        Assert.Contains("SELECT d.Sale, n.Sale", reader);
+        Assert.Contains("reader.GetDecimal(", reader);
+        Assert.DoesNotContain(".ToList", reader);
     }
 
     [Fact]

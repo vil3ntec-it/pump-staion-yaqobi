@@ -55,11 +55,49 @@ public static class HawalaCalc
         var r = Norm(rowHawala);
         if (r.Length == 0) return false;
         if (string.Equals(r, n, StringComparison.OrdinalIgnoreCase)) return true;
-        return r.Split(new[] { ' ', '·', ',', '،', '|' }, StringSplitOptions.RemoveEmptyEntries)
+        return r.Split(Separators, StringSplitOptions.RemoveEmptyEntries)
                 .Any(p => string.Equals(p, n, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>برداشت‌های یک حواله از ردیف‌های حساب، به ترتیبِ تاریخ.</summary>
+    private static readonly char[] Separators = { ' ', '·', ',', '،', '|' };
+
+    // A single account read. Match both the whole label and its tokens as in Matches.
+    // A repeated token contributes at most once to the same quota.
+    public sealed class TakeIndex
+    {
+        private readonly Dictionary<string, List<Take>> _takes = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _seen = new(StringComparer.OrdinalIgnoreCase);
+
+        public TakeIndex(IEnumerable<string> numbers)
+        {
+            foreach (var number in numbers)
+            {
+                var key = Norm(number);
+                if (key.Length != 0) _takes.TryAdd(key, new());
+            }
+        }
+
+        public void Add(DebtRow row)
+        {
+            if (row.DeletedAt != null || row.Liters <= 0m) return;
+            var label = Norm(row.Hawala);
+            if (label.Length == 0) return;
+            var take = new Take(row.DateShamsi ?? "", row.Name ?? "", row.Liters, row.DateKey, row.Fuel);
+            if (_takes.TryGetValue(label, out var whole)) whole.Add(take);
+            if (label.IndexOfAny(Separators) < 0) return;
+            _seen.Clear();
+            foreach (var token in label.Split(Separators, StringSplitOptions.RemoveEmptyEntries))
+                if (_takes.TryGetValue(token, out var matches) && _seen.Add(token))
+                    matches.Add(take);
+        }
+
+        public List<Take> Ordered(string number) =>
+            _takes.TryGetValue(Norm(number), out var takes)
+                ? takes.OrderBy(t => t.DateKey).ToList()
+                : new();
+    }
+
     public static List<Take> Takings(string number, IEnumerable<DebtRow> rows) =>
         rows.Where(r => r.DeletedAt is null && r.Liters > 0m && Matches(r.Hawala, number))
             .Select(r => new Take(r.DateShamsi ?? "", r.Name ?? "", r.Liters, r.DateKey, r.Fuel))
@@ -77,7 +115,11 @@ public static class HawalaCalc
 
     public static Status Of(HawalaQuota q, IEnumerable<DebtRow> rows, DebtStatusInfo? account = null)
     {
-        var takes = Takings(q.Number, rows);
+        return FromTakings(q, Takings(q.Number, rows), account);
+    }
+
+    public static Status FromTakings(HawalaQuota q, IReadOnlyCollection<Take> takes, DebtStatusInfo? account = null)
+    {
         var s = Of(q.Liters, takes.Sum(t => t.Liters));
         return account is { } a && AccountOut(a, takes) ? Burn(s) : s;
     }

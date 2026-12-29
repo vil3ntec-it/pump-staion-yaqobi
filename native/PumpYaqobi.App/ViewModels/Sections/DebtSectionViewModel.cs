@@ -26,14 +26,40 @@ public sealed partial class DebtorCardViewModel : ObservableObject
     /// </summary>
     public DebtSectionViewModel? Owner { get; set; }
 
-    public DebtorCardViewModel(Debtor d, IReadOnlyList<DebtAccount> accounts, DebtCalculationService calc)
+    public DebtorCardViewModel(Debtor d, IReadOnlyList<DebtAccount> accounts, DebtCalculationService calc,
+                               bool pending = false)
     {
         Entity = d;
         Name = d.Name ?? "";
         Phone = d.Phone ?? "";
+        Muted = d.NoAlerts;
         Accounts = accounts;
         AccountCount = accounts.Count;
+        if (pending)
+        {
+            TotalsPending = true;
+            MoneyText = "در حال محاسبه…";
+            PetrolText = DieselText = "…";
+            Status = DebtStatus.None;
+            return;
+        }
+        Calculate(accounts, calc);
+    }
 
+    public bool TotalsPending { get; private set; }
+    internal bool AlertPending { get; set; }
+
+    internal void CompleteTotals(IReadOnlyList<DebtAccount> accounts, DebtCalculationService calc)
+    {
+        Accounts = accounts;
+        AccountCount = accounts.Count;
+        Calculate(accounts, calc);
+        TotalsPending = false;
+        OnPropertyChanged(string.Empty);
+    }
+
+    private void Calculate(IReadOnlyList<DebtAccount> accounts, DebtCalculationService calc)
+    {
         var st = calc.Status(accounts, out var b, out var totals);
         MoneyText = Shamsi.Money(b.Money);
         PetrolText = Shamsi.Money(b.Petrol);
@@ -47,7 +73,6 @@ public sealed partial class DebtorCardViewModel : ObservableObject
         FuelBadge = BadgeOf(fuelSt, "تیل");
         MoneyBadge = BadgeOf(st.Money, "پول");
         //  ⛔ «بی‌هشدار» (حسابِ خودِ صاحبِ پمپ) ⇒ نه نشانِ اتمام، نه چراغ — عددها همان
-        Muted = d.NoAlerts;
         HasFuelBadge = !Muted && (fuelSt is DebtStatus.Out or DebtStatus.Low);
         HasMoneyBadge = !Muted && (st.Money is DebtStatus.Out or DebtStatus.Low);
         FuelBadgeIsOut = fuelSt == DebtStatus.Out;
@@ -72,10 +97,10 @@ public sealed partial class DebtorCardViewModel : ObservableObject
     [ObservableProperty] private bool _hawalaAlert;
 
     /// <summary>پرشدنِ نوارِ بالای کارت، ۰ تا ۱۰۰.</summary>
-    public double Meter { get; }
+    public double Meter { get; private set; }
 
     /// <summary>عددِ کنارِ نوار — «۷۲٪».</summary>
-    public string MeterText => Shamsi.Money(Math.Round((decimal)Meter)) + "٪";
+    public string MeterText => TotalsPending ? "…" : Shamsi.Money(Math.Round((decimal)Meter)) + "٪";
 
     /// <summary>
     /// رنگِ نوار — همان چهار پله‌ای که صاحب ریپو گفت.
@@ -121,13 +146,13 @@ public sealed partial class DebtorCardViewModel : ObservableObject
     public string Phone { get; }
 
     /// <summary>حسابِ اصلی و زیرحساب‌ها — کلیدِ صدای هر کدام از همین می‌آید.</summary>
-    public IReadOnlyList<DebtAccount> Accounts { get; }
+    public IReadOnlyList<DebtAccount> Accounts { get; private set; }
 
-    public int AccountCount { get; }
-    public string MoneyText { get; }
-    public string PetrolText { get; }
-    public string DieselText { get; }
-    public DebtStatus Status { get; }
+    public int AccountCount { get; private set; }
+    public string MoneyText { get; private set; } = "";
+    public string PetrolText { get; private set; } = "";
+    public string DieselText { get; private set; } = "";
+    public DebtStatus Status { get; private set; }
     public string FuelBadge { get; private set; } = "";
     public string MoneyBadge { get; private set; } = "";
     public bool HasFuelBadge { get; private set; }
@@ -242,6 +267,8 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
     {
         OnPropertyChanged(nameof(CardsLive));
         foreach (var c in _all) c.NotifyAlarmLive();
+        if (!CardsLive) _totalsRead?.Cancel();
+        else if (!ReadingCards && _all.Any(c => c.TotalsPending || c.AlertPending)) BeginCardTotals();
     }
 
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
@@ -285,15 +312,22 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
 
     public async Task OpenArchivesAsync(PersonViewModel person, AccountViewModel acct)
     {
-        var arcs = await _host.Debtors.ListArchivesAsync(acct.Entity.Id);
-        Overlay = new DebtArchivePageViewModel(_host, person, acct, arcs, this);
+        var (service, ledger) = (_host.Debtors, _host.DbPath);
+        var page = await Task.Run(() => service.ReadArchives(acct.Entity.Id));
+        if (ledger != _host.DbPath || !ReferenceEquals(Person, person) || !PersonOpen) return;
+        Overlay = new DebtArchivePageViewModel(_host, person, acct, page.Items, this,
+            page.FirstNumber, page.Newer, page.Older);
     }
 
     /// <summary>⛽ تیل چکنهٔ حواله — صفحهٔ جداگانه، همان جای آرشیو.</summary>
     public async Task OpenHawalasAsync(PersonViewModel person, AccountViewModel acct)
     {
+        var (ledger, entity, previous) = (_host.DbPath, acct.Entity, Overlay);
         var page = new HawalaPageViewModel(_host, person, acct, this);
         await page.LoadAsync();
+        if (ledger != _host.DbPath || !ReferenceEquals(Person, person) || !PersonOpen ||
+            !ReferenceEquals(acct, person.Current) || !ReferenceEquals(acct.Entity, entity) ||
+            !ReferenceEquals(Overlay, previous)) return;
         Overlay = page;
     }
 
@@ -375,6 +409,7 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
     private async Task ReadCardsAsync(bool changed)
     {
         _jump?.Cancel();
+        _totalsRead?.Cancel();
         var request = ++_refreshRequest;
         var ledger = _host.DbPath;
         if (_directoryPath != ledger)
@@ -398,13 +433,13 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
             if (changed && query.Length is 1 or 2) await Task.Delay(45, ct);
             var (cards, page) = await Task.Run(async () =>
             {
-                var slice = await _host.Debtors.PageAsync(_noInvoice, query, cursor, ct);
+                var slice = await _host.Debtors.DirectoryCardsAsync(_noInvoice, query, cursor, ct);
                 var result = new List<DebtorCardViewModel>(slice.People.Count);
                 foreach (var debtor in slice.People)
                 {
                     slice.Accounts.TryGetValue(debtor.Id, out var rows);
                     result.Add(new DebtorCardViewModel(debtor, (IReadOnlyList<DebtAccount>?)rows
-                        ?? Array.Empty<DebtAccount>(), _host.Debt));
+                        ?? Array.Empty<DebtAccount>(), _host.Debt, slice.TotalsPending));
                 }
                 return (result, slice);
             }, ct);
@@ -432,7 +467,11 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
             }
             ApplyFilter();
             ReadingCards = false;
-            await LoadHawalaDotsAsync(cards, page.Accounts);
+            if (page.TotalsPending)
+            {
+                if (CardsLive) BeginCardTotals();
+            }
+            else await LoadHawalaDotsAsync(cards, page.Accounts, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         finally
@@ -443,6 +482,44 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
                 ReadingCards = false;
             }
         }
+    }
+
+    private CancellationTokenSource? _totalsRead;
+
+    private void BeginCardTotals()
+    {
+        if (_directoryPath != _host.DbPath) return;
+        _totalsRead?.Cancel();
+        _ = CrashGuard.RunAsync("جمع حساب‌ها", ReadTotalsAsync);
+    }
+
+    private async Task ReadTotalsAsync()
+    {
+        using var read = _totalsRead = new CancellationTokenSource();
+        var token = read.Token;
+        var (request, ledger, service) = (_refreshRequest, _host.DbPath, _host.Debtors);
+        try
+        {
+            // Keep the displayed card instances and keyboard positions. Never substitute
+            // a zero balance while the exact, existing SQL rollup is still pending.
+            // A navigation can interrupt the alert query after the amount was displayed.
+            var interrupted = _all.Where(c => c.AlertPending && !c.TotalsPending).ToList();
+            if (interrupted.Count != 0)
+                await LoadHawalaDotsAsync(interrupted,
+                    interrupted.ToDictionary(c => c.Entity.Id, c => c.Accounts.ToList()), token);
+            foreach (var block in _all.Where(c => c.TotalsPending).Chunk(8))
+            {
+                token.ThrowIfCancellationRequested();
+                var ids = block.Select(c => c.Entity.Id).ToList();
+                var accounts = await Task.Run(() => service.CardTotalsAsync(ids, token), token);
+                if (token.IsCancellationRequested || request != _refreshRequest || ledger != _host.DbPath || !CardsLive) return;
+                foreach (var card in block)
+                    card.CompleteTotals(accounts[card.Entity.Id], _host.Debt);
+                await LoadHawalaDotsAsync(block.ToList(), accounts, token);
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        finally { if (ReferenceEquals(_totalsRead, read)) _totalsRead = null; }
     }
 
     private async Task PrepareAsync()
@@ -487,16 +564,23 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
     /// «وقتی ۷۰ تا ۱۰۰ تیلش رفت… بیرون، سرِ کادرِ قرض‌دار هم، مثلِ کشویی‌های ماه و سال.»
     /// پس از نشستنِ کارت‌ها و روی نخِ دیگر؛ «بی‌هشدار» هیچ نقطه‌ای نمی‌گیرد.
     /// </summary>
-    private async Task LoadHawalaDotsAsync(List<DebtorCardViewModel> cards, Dictionary<long, List<DebtAccount>> accounts)
+    private async Task LoadHawalaDotsAsync(List<DebtorCardViewModel> cards, Dictionary<long, List<DebtAccount>> accounts,
+                                           CancellationToken ct)
     {
         try
         {
+            foreach (var card in cards) card.AlertPending = true;
             var byId = new Dictionary<long, DebtAccount>();
             foreach (var a in accounts.Values.SelectMany(l => l)) byId[a.Id] = a;
             var hit = await Task.Run(() => _host.Hawalas.AlertAccountsAsync(id =>
                 byId.TryGetValue(id, out var a) ? HawalaCalc.ForMode(_host.Debt.Status(new[] { a }), a.Mode) : null,
-                visible: byId.Keys.ToArray()));
-            foreach (var c in cards) c.HawalaAlert = !c.Muted && c.Accounts.Any(a => hit.Contains(a.Id));
+                ct, visible: byId.Keys.ToArray()), ct);
+            if (ct.IsCancellationRequested) return;
+            foreach (var c in cards)
+            {
+                c.HawalaAlert = !c.Muted && c.Accounts.Any(a => hit.Contains(a.Id));
+                c.AlertPending = false;
+            }
         }
         catch { /* نقطهٔ سرخ نباید فهرست را بشکند */ }
     }
@@ -717,7 +801,8 @@ public sealed partial class DebtSectionViewModel : SectionViewModel, ICardGridHo
         try
         {
             // SQLite reads synchronously even through its async provider.
-            full = await Task.Run(() => _host.Debtors.LoadFullAsync(id, opening.Token), opening.Token);
+            var (debtors, calc) = (_host.Debtors, _host.Debt);
+            full = await Task.Run(() => debtors.LoadForOpenAsync(id, _noInvoice, calc, opening.Token), opening.Token);
         }
         catch (OperationCanceledException) when (opening.IsCancellationRequested) { return; }
         finally

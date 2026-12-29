@@ -15,7 +15,7 @@ public sealed class OldLoanRowViewModel
 {
     public OldLoanRowViewModel(AgingRow r, int index) { Row = r; Index = index; }
 
-    public AgingRow Row { get; }
+    public AgingRow Row { get; internal set; }
     public int Index { get; }
 
     public string Name => Row.Person.Name ?? "";
@@ -153,12 +153,11 @@ public sealed partial class OldLoansSectionViewModel : SectionViewModel
         var rows = await _report.ReadAsync(() => _host.DbPath, ct => tools.AgingAsync(filter, ct));
         if (rows is null) return;
 
-        using (Rows.Batch())
-        {
-            Rows.Clear();
-            var i = 0;
-            foreach (var r in rows) Rows.Add(new OldLoanRowViewModel(r, ++i));
-        }
+        LatestReportRead.Publish(Rows, rows, static (r, i) => new OldLoanRowViewModel(r, i),
+            static (v, r) => v.Row.Person.Id == r.Person.Id && v.Row.Person.Name == r.Person.Name
+                && v.Row.Person.Phone == r.Person.Phone && v.Row.DaysIdle == r.DaysIdle
+                && v.Row.Figures == r.Figures,
+            static (v, r) => v.Row = r);
 
         // ⚠️ جمعِ کل فقط وقتی معنی دارد که واحدها یکی باشند. در حالتِ «همه»
         // لیتر و افغانی قاطی می‌شوند، پس عمداً جمع نشان داده نمی‌شود — همان

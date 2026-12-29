@@ -12,11 +12,19 @@
     <c:SectionPage.Toolbar>
       <WrapPanel Orientation="Horizontal" HorizontalAlignment="Left">
         <Button Classes="accent" Content="ثبت همه در حساب‌ها" Margin="0,0,6,0"
-                Command="{Binding PostAllCommand}" />
+                IsEnabled="{Binding !ReadingPage}" Command="{Binding PostAllCommand}" />
       </WrapPanel>
     </c:SectionPage.Toolbar>
 
-    <Panel>
+    <c:SectionPage.Filters>
+      <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding IsPaged}" IsEnabled="{Binding !ReadingPage}">
+        <Button Classes="ghost" Content="اول" Command="{Binding FirstPageCommand}" IsEnabled="{Binding HasPreviousPage}"/>
+        <Button Classes="ghost" Content="قبلی" Command="{Binding PreviousPageCommand}" IsEnabled="{Binding HasPreviousPage}"/>
+        <Button Classes="ghost" Content="بعدی" Command="{Binding NextPageCommand}" IsEnabled="{Binding HasNextPage}"/>
+        <Button Classes="ghost" Content="آخر" Command="{Binding LastPageCommand}" IsEnabled="{Binding HasNextPage}"/>
+      </StackPanel>
+    </c:SectionPage.Filters>
+    <Panel IsEnabled="{Binding !ReadingPage}">
       <TextBlock Text="رسیدی ثبت نشده — «➕ ردیف» را بزنید" Classes="muted"
                  HorizontalAlignment="Center" Margin="0,40,0,0" IsVisible="{Binding IsEmpty}" />
 
@@ -81,7 +89,10 @@
           </DataGridTemplateColumn>
         </DataGrid.Columns>
       </c:ExcelGrid>
-      <c:TotalsBar Grid.Row="1" ItemsSource="{Binding TotalCells}" />
+      <Panel Grid.Row="1">
+        <TextBlock Text="{Binding TotalsStatus}" Classes="muted" VerticalAlignment="Center" />
+        <c:TotalsBar ItemsSource="{Binding TotalCells}" />
+      </Panel>
       </Grid>
     </Panel>
   </c:SectionPage>

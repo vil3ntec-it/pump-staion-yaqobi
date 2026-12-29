@@ -70,7 +70,7 @@ public sealed record HistoryKind(string Key, string Label, int Count, string Lat
 /// برنامه می‌آیند. اگر روزی یکی از آن فرمول‌ها عوض شود، تاریخچه هم با آن
 /// عوض می‌شود — نه اینکه عددِ دومی و متفاوتی نشان بدهد.
 /// </summary>
-public sealed class HistoryService
+public sealed partial class HistoryService
 {
     /// <summary>ترتیب و برچسبِ کارت‌ها — مو‌به‌مو مثلِ ‎HC_KINDS‎.</summary>
     public static readonly (string Key, string Label)[] Kinds =
@@ -368,21 +368,26 @@ public sealed class HistoryService
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
 
+        return await ProjectAsync(db, kind, null, ct);
+    }
+
+    private async Task<List<HistoryRow>> ProjectAsync(Persistence.PumpDbContext db, string kind, long[]? ids, CancellationToken ct)
+    {
         var rows = kind switch
         {
-            "safe"    => await SafeAsync(db, ct),
-            "amanat"  => await AmanatAsync(db, ct),
-            "sarrafi" => await ExchangeAsync(db, ct),
-            "storage" => await StorageAsync(db, ct),
-            "debt"    => await DebtAsync(db, ct),
-            "rasid"   => await ReceiptsAsync(db, ct),
-            "chakana" => await RetailAsync(db, ct),
-            "company" => await CompanyAsync(db, ct),
-            "expense" => await ExpenseAsync(db, ct),
+            "safe"    => await SafeAsync(db, ct, ids),
+            "amanat"  => await AmanatAsync(db, ct, ids),
+            "sarrafi" => await ExchangeAsync(db, ct, ids),
+            "storage" => await StorageAsync(db, ct, ids),
+            "debt"    => await DebtAsync(db, ct, ids),
+            "rasid"   => await ReceiptsAsync(db, ct, ids),
+            "chakana" => await RetailAsync(db, ct, ids),
+            "company" => await CompanyAsync(db, ct, ids),
+            "expense" => await ExpenseAsync(db, ct, ids),
             "waraq"   => await WaraqAsync(db, ct),
-            "invoice" => await InvoiceAsync(db, ct),
-            "shift"   => await ShiftAsync(db, ct),
-            "attend"  => await AttendanceAsync(db, ct),
+            "invoice" => await InvoiceAsync(db, ct, ids),
+            "shift"   => await ShiftAsync(db, ct, ids),
+            "attend"  => await AttendanceAsync(db, ct, ids),
             _         => new List<HistoryRow>(),
         };
 
@@ -391,10 +396,10 @@ public sealed class HistoryService
 
     // ══ هر دفتر ════════════════════════════════════════════════════════════
 
-    private static async Task<List<HistoryRow>> SafeAsync(Persistence.PumpDbContext db, CancellationToken ct)
+    private static async Task<List<HistoryRow>> SafeAsync(Persistence.PumpDbContext db, CancellationToken ct, long[]? ids)
     {
         var list = new List<HistoryRow>();
-        await foreach (var e in db.SafeEntries.AsNoTracking()
+        await foreach (var e in Slice(db.SafeEntries.AsNoTracking(), ids)
             .Select(x => new { x.Amount, x.Title, x.Kind, x.Note, x.Currency, x.DateShamsi, x.DateKey })
             .AsAsyncEnumerable().WithCancellation(ct))
         {
@@ -410,11 +415,24 @@ public sealed class HistoryService
         return list;
     }
 
-    private async Task<List<HistoryRow>> AmanatAsync(Persistence.PumpDbContext db, CancellationToken ct)
+    private async Task<List<HistoryRow>> AmanatAsync(Persistence.PumpDbContext db, CancellationToken ct, long[]? ids)
     {
         var list = new List<HistoryRow>();
         var settings = _amanatData.Settings();
-        var accounts = await db.AmanatAccounts.AsNoTracking().Include(a => a.Rows).ToListAsync(ct);
+        List<AmanatAccount> accounts;
+        if (ids is null)
+            accounts = await db.AmanatAccounts.AsNoTracking().Include(a => a.Rows).ToListAsync(ct);
+        else
+        {
+            // Start at the bounded child IDs. A filtered Include on the parent
+            // can still walk every item for a single very large account.
+            var page = await Slice(db.AmanatRows.AsNoTracking(), ids).ToListAsync(ct);
+            var owners = page.Select(r => r.AccountId).Distinct().ToArray();
+            accounts = await db.AmanatAccounts.AsNoTracking().Where(a => owners.Contains(a.Id))
+                .OrderBy(a => a.Id).ToListAsync(ct);
+            var byOwner = page.ToLookup(r => r.AccountId);
+            foreach (var account in accounts) account.Rows.AddRange(byOwner[account.Id]);
+        }
 
         foreach (var acc in accounts)
         {
@@ -450,10 +468,10 @@ public sealed class HistoryService
         return list;
     }
 
-    private async Task<List<HistoryRow>> ExchangeAsync(Persistence.PumpDbContext db, CancellationToken ct)
+    private async Task<List<HistoryRow>> ExchangeAsync(Persistence.PumpDbContext db, CancellationToken ct, long[]? ids)
     {
         var list = new List<HistoryRow>();
-        await foreach (var r in db.ExchangeRows.AsNoTracking().AsAsyncEnumerable().WithCancellation(ct))
+        await foreach (var r in Slice(db.ExchangeRows.AsNoTracking(), ids).AsAsyncEnumerable().WithCancellation(ct))
         {
             var usd = _exchange.ToUsd(r);
             if (usd == 0m && r.Bardagi == 0m && r.Amount == 0m
@@ -514,10 +532,10 @@ public sealed class HistoryService
         return list;
     }
 
-    private static async Task<List<HistoryRow>> StorageAsync(Persistence.PumpDbContext db, CancellationToken ct)
+    private static async Task<List<HistoryRow>> StorageAsync(Persistence.PumpDbContext db, CancellationToken ct, long[]? ids)
     {
         var list = new List<HistoryRow>();
-        await foreach (var e in db.FuelPurchases.AsNoTracking().AsAsyncEnumerable().WithCancellation(ct))
+        await foreach (var e in Slice(db.FuelPurchases.AsNoTracking(), ids).AsAsyncEnumerable().WithCancellation(ct))
             list.Add(new HistoryRow("storage", e.DateShamsi ?? "", e.DateKey,
                 (e.Fuel == FuelType.Diesel ? "🟤 خرید دیزل" : "⛽ خرید پطرول")
                     + (string.IsNullOrWhiteSpace(e.Seller) ? "" : " — " + e.Seller),
@@ -527,13 +545,25 @@ public sealed class HistoryService
         return list;
     }
 
-    private static async Task<List<HistoryRow>> DebtAsync(Persistence.PumpDbContext db, CancellationToken ct)
+    private static async Task<List<HistoryRow>> DebtAsync(Persistence.PumpDbContext db, CancellationToken ct, long[]? ids)
     {
         // نامِ شخص و زیرحساب از دو جدول می‌آید؛ یک‌بار خوانده و در حافظه نگاشت
         // می‌شود تا برای هزاران ردیف، هزاران کوئری نرود.
-        var debtors = await db.Debtors.AsNoTracking().Select(d => new { d.Id, d.Name }).ToDictionaryAsync(d => d.Id, d => d.Name ?? "", ct);
+        var accounts = db.DebtAccounts.AsNoTracking();
+        var owners = db.Debtors.AsNoTracking();
+        if (ids != null)
+        {
+            var visible = db.DebtRows.AsNoTracking().Where(r => ids.Contains(r.Id));
+            var accountIds = await visible.Select(r => r.ByMoney ? r.MoneyAccountId : r.FuelAccountId)
+                .Where(id => id != null).Select(id => id!.Value).Distinct().ToArrayAsync(ct);
+            accounts = accounts.Where(a => accountIds.Contains(a.Id));
+            var ownerIds = await accounts.Select(a => a.MainOfDebtorId ?? a.DebtorId)
+                .Where(id => id != null).Select(id => id!.Value).Distinct().ToArrayAsync(ct);
+            owners = owners.Where(d => ownerIds.Contains(d.Id));
+        }
+        var debtors = await owners.Select(d => new { d.Id, d.Name }).ToDictionaryAsync(d => d.Id, d => d.Name ?? "", ct);
         // Resolve the display name once per account, even if it spans years of entries.
-        var byId = await db.DebtAccounts.AsNoTracking()
+        var byId = await accounts
             .Select(a => new { a.Id, a.MainOfDebtorId, a.DebtorId, a.Name })
             .ToDictionaryAsync(a => a.Id, a =>
             {
@@ -546,7 +576,7 @@ public sealed class HistoryService
         var list = new List<HistoryRow>();
         //  ⚡ فقط همان ده ستونی که این‌جا خوانده می‌شود (۱۴۰۵/۰۷/۲۲) — نه کلِ ردیفِ دفتر.
         //  با پنج سال داده (۶۴هزار ردیف) خواندنِ کلِ ردیف‌ها ۱٫۲ ثانیه بود. همان عددها، همان ترتیب.
-        var rows = db.DebtRows.AsNoTracking()
+        var rows = Slice(db.DebtRows.AsNoTracking(), ids)
             .Select(x => new
             {
                 x.ByMoney, x.Bardagi, x.Liters, x.PricePerLiter, x.Rasid,
@@ -574,10 +604,10 @@ public sealed class HistoryService
         return list;
     }
 
-    private static async Task<List<HistoryRow>> ReceiptsAsync(Persistence.PumpDbContext db, CancellationToken ct)
+    private static async Task<List<HistoryRow>> ReceiptsAsync(Persistence.PumpDbContext db, CancellationToken ct, long[]? ids)
     {
         var list = new List<HistoryRow>();
-        await foreach (var r in db.DebtQuickReceipts.AsNoTracking().AsAsyncEnumerable().WithCancellation(ct))
+        await foreach (var r in Slice(db.DebtQuickReceipts.AsNoTracking(), ids).AsAsyncEnumerable().WithCancellation(ct))
         {
             if (r.Amount == 0m && string.IsNullOrWhiteSpace(r.Account)) continue;
             list.Add(new HistoryRow("rasid", r.DateShamsi ?? "", r.DateKey,
@@ -588,11 +618,11 @@ public sealed class HistoryService
         return list;
     }
 
-    private async Task<List<HistoryRow>> RetailAsync(Persistence.PumpDbContext db, CancellationToken ct)
+    private async Task<List<HistoryRow>> RetailAsync(Persistence.PumpDbContext db, CancellationToken ct, long[]? ids)
     {
         var list = new List<HistoryRow>();
         var today = AppClock.Now.Date;
-        var rows = db.RetailRows.AsNoTracking()
+        var rows = Slice(db.RetailRows.AsNoTracking(), ids)
             .Select(e => new RetailRow
             {
                 DateShamsi = e.DateShamsi, DateKey = e.DateKey, Name = e.Name,
@@ -635,11 +665,17 @@ public sealed class HistoryService
     /// ⚠️ تا امروز ارزِ رسید نوشته نمی‌شد و رسیدِ دالری افغانی خوانده می‌شد.
     /// ⛔ عددها همان ‎CompanyService.Ton/TotalUsd/TotalAfn‎.
     /// </summary>
-    private async Task<List<HistoryRow>> CompanyAsync(Persistence.PumpDbContext db, CancellationToken ct)
+    private async Task<List<HistoryRow>> CompanyAsync(Persistence.PumpDbContext db, CancellationToken ct, long[]? ids)
     {
-        var names = await db.TilCompanies.AsNoTracking().ToDictionaryAsync(c => c.Id, c => c.Name ?? "", ct);
+        var companies = db.TilCompanies.AsNoTracking();
+        if (ids != null)
+            companies = companies.Where(c => db.CompanyRows.Where(r => ids.Contains(r.Id)).Select(r => r.CompanyId).Contains(c.Id));
+        var names = await companies.ToDictionaryAsync(c => c.Id, c => c.Name ?? "", ct);
         var list = new List<HistoryRow>();
-        await foreach (var r in db.CompanyRows.AsNoTracking().AsAsyncEnumerable().WithCancellation(ct))
+        // The owner index can return interleaved owners in a different order.
+        // Both print and navigation use insertion order within a tied date.
+        var rows = Slice(db.CompanyRows.AsNoTracking(), ids).OrderBy(r => r.Id);
+        await foreach (var r in rows.AsAsyncEnumerable().WithCancellation(ct))
         {
             var usd = _company.TotalUsd(r);
             if (usd == 0m && r.Poul == 0m) continue;
@@ -687,11 +723,11 @@ public sealed class HistoryService
     ///
     /// ⛔ هیچ مبلغی عوض نشد و هیچ ردیفی کم و زیاد نشد.
     /// </summary>
-    private static async Task<List<HistoryRow>> ExpenseAsync(Persistence.PumpDbContext db, CancellationToken ct)
+    private static async Task<List<HistoryRow>> ExpenseAsync(Persistence.PumpDbContext db, CancellationToken ct, long[]? ids)
     {
         var staff = await db.StaffMembers.AsNoTracking().ToDictionaryAsync(x => x.Id, x => x.Name ?? "", ct);
         var list = new List<HistoryRow>();
-        await foreach (var e in db.Expenses.AsNoTracking().AsAsyncEnumerable().WithCancellation(ct))
+        await foreach (var e in Slice(db.Expenses.AsNoTracking(), ids).AsAsyncEnumerable().WithCancellation(ct))
         {
             var bits = new List<string>();
             if (e.SalaryStaffId is long sid)
@@ -770,33 +806,52 @@ public sealed class HistoryService
                 var debtN = sd.Transactions.Count(WaraqService.IsDebtRow);
                 var expN = sd.Transactions.Count(x => !WaraqService.IsDebtRow(x)
                                                  && (!string.IsNullOrWhiteSpace(x.Name) || _waraq.TxnAmount(sd, x) != 0m));
-                var workers = string.Join("، ", sd.Pumps.Select(p => p.Worker?.Trim()).Where(x => !string.IsNullOrEmpty(x)).Distinct());
-                if (workers.Length == 0) workers = string.IsNullOrWhiteSpace(sd.WorkerName) ? "—" : sd.WorkerName!.Trim();
-                var when = sd.Kind == ShiftKind.Night ? "🌙 شب" : "☀️ روز";
-                var liters = t.PetrolLiters + t.DieselLiters;
-                var sales = Math.Round(t.Net, 0, MidpointRounding.AwayFromZero);   // ⛔ منهای قرض و مصرف
-
-                list.Add(new HistoryRow("waraq", w.DateShamsi ?? "", w.DateKey,
-                    "📝 ورق " + (w.DateShamsi ?? "") + " — " + when,
-                    Shamsi.Money(debtN) + " قرض (" + Shamsi.Money(Math.Round(t.Debt)) + ") · "
-                        + Shamsi.Money(expN) + " مصرف (" + Shamsi.Money(Math.Round(t.Expenses)) + ") · فروش "
-                        + Shamsi.Money(sales),
-                    sales, " افغانی", "in",
-                    new[]
-                    {
-                        Date(w.DateShamsi), when, workers,
-                        Shamsi.Money(debtN), Shamsi.Money(Math.Round(t.Debt, 0, MidpointRounding.AwayFromZero)) + " افغانی",
-                        Shamsi.Money(expN), Shamsi.Money(Math.Round(t.Expenses, 0, MidpointRounding.AwayFromZero)) + " افغانی",
-                        Shamsi.Money(liters) + " لیتر", Shamsi.Money(sales) + " افغانی",
-                    }));
+                list.Add(WaraqLine(w, sd, t, debtN, expN));
             }
         return list;
     }
 
-    private static async Task<List<HistoryRow>> InvoiceAsync(Persistence.PumpDbContext db, CancellationToken ct)
+    private static List<HistoryRow> WaraqPage(List<WaraqSummary> summaries)
+    {
+        var result = new List<HistoryRow>();
+        foreach (var page in summaries.OrderByDescending(w => w.Entry.DateKey))
+        {
+            var before = result.Count;
+            foreach (var s in page.Shifts.OrderBy(s => s.Shift.Kind == ShiftKind.Night ? 1 : 0))
+                if (s.Named || s.Shift.Pumps.Count > 0)
+                    result.Add(WaraqLine(page.Entry, s.Shift, s.Totals, s.DebtCount, s.ExpenseCount));
+            if (result.Count == before) throw new InvalidDataException("Empty history sheet");
+        }
+        return result;
+    }
+
+    private static HistoryRow WaraqLine(WaraqEntry w, WaraqShift sd, WaraqShiftTotals t, int debtN, int expN)
+    {
+        var workers = string.Join("، ", sd.Pumps.Select(p => p.Worker?.Trim()).Where(x => !string.IsNullOrEmpty(x)).Distinct());
+        if (workers.Length == 0) workers = string.IsNullOrWhiteSpace(sd.WorkerName) ? "—" : sd.WorkerName!.Trim();
+        var when = sd.Kind == ShiftKind.Night ? "🌙 شب" : "☀️ روز";
+        var liters = t.PetrolLiters + t.DieselLiters;
+        var sales = Math.Round(t.Net, 0, MidpointRounding.AwayFromZero);   // ⛔ منهای قرض و مصرف
+
+        return new HistoryRow("waraq", w.DateShamsi ?? "", w.DateKey,
+            "📝 ورق " + (w.DateShamsi ?? "") + " — " + when,
+            Shamsi.Money(debtN) + " قرض (" + Shamsi.Money(Math.Round(t.Debt)) + ") · "
+                + Shamsi.Money(expN) + " مصرف (" + Shamsi.Money(Math.Round(t.Expenses)) + ") · فروش "
+                + Shamsi.Money(sales),
+            sales, " افغانی", "in",
+            new[]
+            {
+                Date(w.DateShamsi), when, workers,
+                Shamsi.Money(debtN), Shamsi.Money(Math.Round(t.Debt, 0, MidpointRounding.AwayFromZero)) + " افغانی",
+                Shamsi.Money(expN), Shamsi.Money(Math.Round(t.Expenses, 0, MidpointRounding.AwayFromZero)) + " افغانی",
+                Shamsi.Money(liters) + " لیتر", Shamsi.Money(sales) + " افغانی",
+            });
+    }
+
+    private static async Task<List<HistoryRow>> InvoiceAsync(Persistence.PumpDbContext db, CancellationToken ct, long[]? ids)
     {
         var list = new List<HistoryRow>();
-        await foreach (var v in db.Invoices.AsNoTracking().AsAsyncEnumerable().WithCancellation(ct))
+        await foreach (var v in Slice(db.Invoices.AsNoTracking(), ids).AsAsyncEnumerable().WithCancellation(ct))
         {
             var total = v.Liters * v.PricePerLiter + v.Amount;
 
@@ -826,9 +881,9 @@ public sealed class HistoryService
     /// آدم بفهمد چی به چیه.» — هر کدام ستونِ خودش. ⛔ هیچ منطقی دست نخورد: همان
     /// دو ردیف برای هر پارچه (روز و شب) و همان پول و لیترِ خودِ پارچه.
     /// </summary>
-    private static async Task<List<HistoryRow>> ShiftAsync(Persistence.PumpDbContext db, CancellationToken ct)
+    private static async Task<List<HistoryRow>> ShiftAsync(Persistence.PumpDbContext db, CancellationToken ct, long[]? ids)
     {
-        var reports = await db.Reports.AsNoTracking()
+        var reports = await Slice(db.Reports.AsNoTracking(), ids)
             .Include(r => r.DayShift).Include(r => r.NightShift).ToListAsync(ct);
 
         var list = new List<HistoryRow>();
@@ -868,11 +923,11 @@ public sealed class HistoryService
         return list;
     }
 
-    private static async Task<List<HistoryRow>> AttendanceAsync(Persistence.PumpDbContext db, CancellationToken ct)
+    private static async Task<List<HistoryRow>> AttendanceAsync(Persistence.PumpDbContext db, CancellationToken ct, long[]? ids)
     {
         var staff = await db.StaffMembers.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name ?? "", ct);
         var list = new List<HistoryRow>();
-        await foreach (var a in db.Attendance.AsNoTracking().AsAsyncEnumerable().WithCancellation(ct))
+        await foreach (var a in Slice(db.Attendance.AsNoTracking(), ids).AsAsyncEnumerable().WithCancellation(ct))
         {
             var bits = new List<string>();
             if (!string.IsNullOrWhiteSpace(a.In)) bits.Add("🟢 آمدن " + a.In);

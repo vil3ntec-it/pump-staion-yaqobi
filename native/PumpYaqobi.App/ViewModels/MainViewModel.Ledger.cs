@@ -236,6 +236,13 @@ public sealed partial class MainViewModel
         if (version == _bannerVersion && ledger == _bannerLedger) return;
         _bannerVersion = version;
         _bannerLedger = ledger;
+        var large = new System.IO.FileInfo(host.DbPath).Length >= 256L * 1024 * 1024;
+        if (large)
+        {
+            // Never display an old amount as the result of an in-flight read.
+            _bannerProfit = "…";
+            foreach (var item in Banner) item.Value = "…";
+        }
 
         // ۱) الباقیِ شرکت‌های تیل
         // SQLite executes its async reads synchronously. Keep the rollups off the
@@ -245,8 +252,14 @@ public sealed partial class MainViewModel
         {
             totals = await Task.Run(async () =>
             {
-                var companies = await host.Companies.ListAsync();
-                var compAlbaqi = companies.Sum(c => host.Company.Summarize(c, c.Rows).AlbaqiAfn);
+                decimal compAlbaqi;
+                if (large)
+                    compAlbaqi = host.Companies.DashboardBalances(host.Company, default).Balance;
+                else
+                {
+                    var companies = await host.Companies.ListAsync();
+                    compAlbaqi = companies.Sum(c => host.Company.Summarize(c, c.Rows).AlbaqiAfn);
+                }
 
                 // ۲) قرضِ کلِ قرض‌داران
                 //
@@ -279,6 +292,12 @@ public sealed partial class MainViewModel
 
         if (ledger != Services.LedgerGen.Current || version != _bannerVersion
             || _bannerLedger != ledger || !Services.BannerPref.Show) return;
+
+        if (large && version != PumpYaqobi.Services.Data.DataVersion.FinancialSummary * 100000L + AppClock.Now.DayOfYear)
+        {
+            QueueBannerRefresh();
+            return;
+        }
 
         string M(decimal v) => Shamsi.Money(Math.Round(v, 0, MidpointRounding.AwayFromZero)) + " افغانی";
         Banner[0].Value = M(totals.compAlbaqi);

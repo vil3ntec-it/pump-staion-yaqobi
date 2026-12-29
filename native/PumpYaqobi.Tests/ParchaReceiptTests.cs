@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using PumpYaqobi.Application.Security;
 using PumpYaqobi.Application.Services;
 using PumpYaqobi.Domain.Entities;
@@ -20,6 +21,132 @@ public class ParchaReceiptTests : IDisposable
     private readonly PumpDbFactory _dbf;
     private readonly DebtorService _debtors;
     private readonly ParchaReceiptService _svc;
+
+    [Fact]
+    public async Task A_failed_receipt_save_keeps_the_editor_and_retry_persists_the_exact_amount()
+    {
+        var host = new PumpYaqobi.App.Services.AppHost(_file);
+        if (host.Auth.NeedsFirstRun()) host.Auth.CreateFirstAdmin("1234");
+        host.Auth.SignIn("admin", "1234");
+        await host.ParchaReceipts.AddRangeAsync(270);
+        var queue = new PumpYaqobi.App.ViewModels.Sections.ParchaReceiptSectionViewModel(host);
+        await queue.RefreshAsync();
+        var first = queue.Rows[0];
+        var id = first.Entity.Id;
+        await using var db = host.Db.Create();
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE TRIGGER FailReceipt BEFORE UPDATE ON ParchaReceipts
+            BEGIN SELECT RAISE(ABORT, 'synthetic write failure'); END;
+            """);
+        first.Rasid = 19.375m;
+        await queue.NextPageCommand.ExecuteAsync(null);
+        Assert.True(first.IsDirty);
+        Assert.Same(first, queue.Rows[0]);
+        Assert.Equal(19.375m, first.Rasid);
+        Assert.Equal(0m, (await db.ParchaReceipts.AsNoTracking().SingleAsync(r => r.Id == id)).Rasid);
+        await db.Database.ExecuteSqlRawAsync("DROP TRIGGER FailReceipt");
+        await queue.NextPageCommand.ExecuteAsync(null);
+        Assert.False(first.IsDirty);
+        Assert.NotEqual(id, queue.Rows[0].Entity.Id);
+        await queue.PreviousPageCommand.ExecuteAsync(null);
+        Assert.Equal(id, queue.Rows[0].Entity.Id);
+        Assert.Equal(19.375m, queue.Rows[0].Rasid);
+        Assert.Equal(270, await db.ParchaReceipts.CountAsync());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Posting_does_not_use_old_amount_when_saving_the_editor_fails(bool all)
+    {
+        var host = new PumpYaqobi.App.Services.AppHost(_file);
+        if (host.Auth.NeedsFirstRun()) host.Auth.CreateFirstAdmin("1234");
+        host.Auth.SignIn("admin", "1234");
+        await _debtors.AddDebtorAsync("نور محمد", null, false);
+        var saved = await Queue("نور محمد", "دیزل", 40m, 62m, 500m);
+        var queue = new PumpYaqobi.App.ViewModels.Sections.ParchaReceiptSectionViewModel(host);
+        await queue.RefreshAsync();
+        var edit = Assert.Single(queue.Rows);
+        await using var db = host.Db.Create();
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE TRIGGER NoUpdate BEFORE UPDATE OF Rasid ON ParchaReceipts
+            BEGIN SELECT RAISE(ABORT, 'synthetic write failure'); END;
+            """);
+        edit.Rasid = 875.625m;
+        Task Post() => all ? queue.PostAllCommand.ExecuteAsync(null) : queue.PostRowCommand.ExecuteAsync(edit);
+        await Post();
+        Assert.True(edit.IsDirty);
+        Assert.Equal(saved.Id, Assert.Single(await _svc.ListAsync()).Id);
+        var person = Assert.Single(await _debtors.ListAsync());
+        Assert.Empty((await _debtors.LoadFullAsync(person.Id))!.MainAccount.FuelRows);
+        await db.Database.ExecuteSqlRawAsync("DROP TRIGGER NoUpdate");
+        await Post();
+        Assert.Empty(await _svc.ListAsync());
+        var result = Assert.Single((await _debtors.LoadFullAsync(person.Id))!.MainAccount.FuelRows);
+        Assert.Equal(875.625m, result.Rasid);
+        Assert.Equal(40m, result.Liters);
+    }
+
+    [Fact]
+    public async Task A_thousand_blank_receipts_are_read_in_windows_without_missing_any()
+    {
+        await _svc.AddRangeAsync(1000);
+        var expected = await _svc.ListAsync();
+        var page = _svc.ReadPage();
+        Assert.Equal(256, page.Items.Count);
+        Assert.False(page.HasPrevious);
+        var ids = new List<long>();
+        while (true)
+        {
+            ids.AddRange(page.Items.Select(x => x.Id));
+            Assert.True(ids.Count <= expected.Count);
+            if (!page.HasNext) break;
+            var cursor = page.Items[^1];
+            page = _svc.ReadPage(new(cursor.DateKey, cursor.Id));
+        }
+        Assert.Equal(expected.Select(x => x.Id), ids);
+        Assert.Equal(expected.TakeLast(256).Select(x => x.Id),
+            _svc.ReadPage(null, true).Items.Select(x => x.Id));
+    }
+
+    [Fact]
+    public async Task Receipt_pages_seek_equal_dates_in_both_directions_and_total_unrounded_inputs()
+    {
+        var e = await _svc.AddAsync();
+        e.DateShamsi = "1401/01/01";
+        e.Liters = 1.125m;
+        e.PricePerLiter = 12m;
+        e.Rasid = 2.75m;
+        await _svc.SaveAsync(e);
+        Assert.Equal(e.Id, Assert.Single(_svc.ReadPage().Items).Id);
+        using (var db = _dbf.Create())
+            db.Database.ExecuteSqlRaw("""
+                WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<20200)
+                INSERT INTO ParchaReceipts(DateShamsi,DateKey,Liters,PricePerLiter,Rasid,Posted,CreatedAt,UpdatedAt,SyncUid)
+                SELECT '1402/01/01',14020101,'1.125','12','2.75',0,CreatedAt,UpdatedAt,'page-'||i
+                FROM ParchaReceipts CROSS JOIN seq WHERE Id=1
+                """);
+        var first = _svc.ReadPage();
+        Assert.False(first.HasPrevious);
+        Assert.True(first.HasNext);
+        Assert.Equal(256, first.Items.Count);
+        var next = _svc.ReadPage(new(first.Items[^1].DateKey, first.Items[^1].Id));
+        Assert.Equal(257L, next.Items[0].Id);
+        var back = _svc.ReadPage(new(next.Items[0].DateKey, next.Items[0].Id), true);
+        Assert.Equal(first.Items.Select(r => r.Id), back.Items.Select(r => r.Id));
+        var last = _svc.ReadPage(null, true);
+        Assert.False(last.HasNext);
+        Assert.True(last.HasPrevious);
+        Assert.Equal(20201L, last.Items[^1].Id);
+        await _svc.DeleteAsync(last.Items[^1].Id);
+        Assert.Equal(20200L, _svc.ReadPage(null, true).Items[^1].Id);
+        var outside = _svc.SumExcept(first.Items.Select(r => r.Id).ToHashSet(), default);
+        const int n = 20200 - 256;
+        Assert.Equal((1.125m*n, 14m*n, 2.75m*n), outside);
+        using var cancel = new CancellationTokenSource();
+        cancel.Cancel();
+        Assert.Throws<OperationCanceledException>(() => _svc.ReadPage(ct: cancel.Token));
+    }
 
     [Fact]
     public async Task Adding_a_batch_preserves_dates_individual_sync_ids_and_previous_values()

@@ -173,9 +173,13 @@ public sealed partial class StaffShortSectionViewModel : SectionViewModel
     public override Task OnActivatedAsync() => RefreshAsync();
     public override bool ActivationRepeatsLoad => true;
 
+    private long _refreshVersion;
     private async Task RefreshAsync()
     {
+        var request = ++_refreshVersion;
+        var ledger = _host.DbPath;
         var months = await _host.Tools.StaffShortMonthsAsync();
+        if (ledger != _host.DbPath || request != _refreshVersion) return;
         _loadingPicker = true;
         try { Picker.Load(months, Picker.SelectedKey); }
         finally { _loadingPicker = false; }
@@ -183,7 +187,7 @@ public sealed partial class StaffShortSectionViewModel : SectionViewModel
         var period = _period;
 
         var (rows, lines, settles) = await _host.Tools.StaffShortPeriodAsync(period);
-        if (period != _period) return;
+        if (period != _period || ledger != _host.DbPath || request != _refreshVersion) return;
         _lines = lines;
         PeriodText = period.IsAll ? "همهٔ ماه‌ها"
                    : period.Month.Length == 0 ? "سالِ " + period.Year
@@ -326,7 +330,9 @@ public sealed partial class StaffShortSectionViewModel : SectionViewModel
         var s = row.Entity;
         var period = ProfitPeriod.FromKey(string.IsNullOrWhiteSpace(s.ForMonth) ? ""
             : s.ForMonth!.Length == 4 ? s.ForMonth + "/*" : s.ForMonth);
+        var ledger = _host.DbPath;
         var (_, lines, _) = await _host.Tools.StaffShortPeriodAsync(period);
+        if (ledger != _host.DbPath) return;
         await PrintReceiptAsync(s, lines, row.ForText);
     }
 

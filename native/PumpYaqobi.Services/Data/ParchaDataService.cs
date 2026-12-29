@@ -230,14 +230,19 @@ public sealed class ParchaDataService
         // ⚠️ دو پرس‌وجوی ساده، نه یک ‎SelectMany‎ روی آرایهٔ دو ناوبری: آن یکی
         // را EF ترجمه نمی‌کند و همان لحظه به حافظه می‌افتد.
         var reps = db.Reports.AsNoTracking().Where(r => r.Fuel == fuel);
-        var day = await reps.Where(r => r.DayShift != null
-                                        && (pumpNum <= 0 || r.DayShift!.PumpNum == pumpNum))
-                            .Select(r => r.DayShift!.End).ToListAsync(ct);
-        var night = await reps.Where(r => r.NightShift != null
-                                          && (pumpNum <= 0 || r.NightShift!.PumpNum == pumpNum))
-                              .Select(r => r.NightShift!.End).ToListAsync(ct);
-        var all = day.Concat(night).ToList();
-        return all.Count == 0 ? 0m : all.Max();
+        var day = reps.Where(r => r.DayShift != null
+                            && (pumpNum <= 0 || r.DayShift!.PumpNum == pumpNum))
+                      .Select(r => r.DayShift!.End);
+        var night = reps.Where(r => r.NightShift != null
+                            && (pumpNum <= 0 || r.NightShift!.PumpNum == pumpNum))
+                        .Select(r => r.NightShift!.End);
+        decimal? max = null;
+        foreach (var ends in new[] { day, night })
+        {
+            await foreach (var value in ends.AsAsyncEnumerable().WithCancellation(ct))
+                if (max == null || value > max) max = value;
+        }
+        return max ?? 0m;
     }
 
     /// <summary>
@@ -268,6 +273,11 @@ public sealed class ParchaDataService
         var reps = db.Reports.AsNoTracking().Where(r => r.Fuel == fuel && r.DateKey <= dateKey);
         if (await ReportCountAsync(db, fuel, firstOnly: true, ct) == 0) return null;
         var num = Math.Max(0, pumpNum);
+        // An unknown (including blank) pump would otherwise probe both
+        // shifts of every earlier report. Match Eligible's zero bucket.
+        var shifts = db.ShiftDataSet.AsNoTracking();
+        if (!(num > 0 ? await shifts.AnyAsync(s => s.PumpNum == num, ct)
+                      : await shifts.AnyAsync(s => s.PumpNum <= 0, ct))) return null;
         // Walk the existing (Fuel, DateKey, rowid) index backwards. The first
         // eligible shift in (date, report, night-before-day) order is the same
         // predecessor as the former maximum over both complete shift lists.
@@ -388,6 +398,23 @@ public sealed class ParchaDataService
                        .FirstOrDefaultAsync(r => r.Id == id, ct);
     }
 
+    public const int LogPageSize = 32;
+
+    // Only for the interactive report cards. Export, posting and shift
+    // reconciliation still operate on the complete book.
+    public (List<ParchaReport> Rows, bool More) ReadLogPage(FuelType fuel, string filter,
+        LedgerCursor? anchor, bool newer, CancellationToken ct = default)
+    {
+        _perm.Require(Permission.ViewData);
+        using var db = _dbf.Create();
+        var q = db.Reports.AsNoTracking().Include(r => r.DayShift).Include(r => r.NightShift)
+            .Where(r => r.Fuel == fuel);
+        if (filter.Length != 0)
+            q = q.Where(r => r.DateShamsi.Contains(filter));
+        return DatedPage.Read(db, q, anchor is { } a ? (a.DateKey, a.Id) : null,
+            LogPageSize, !newer, newer, ct);
+    }
+
     public async Task<List<ParchaReport>> ListAsync(FuelType fuel, string? monthKey,
                                                     CancellationToken ct = default)
     {
@@ -427,6 +454,9 @@ public sealed class ParchaDataService
         try
         {
             await using var command = db.Database.GetDbConnection().CreateCommand();
+            var connection = (Microsoft.Data.Sqlite.SqliteConnection)command.Connection!;
+            using var interrupt = ct.Register(() => SQLitePCL.raw.sqlite3_interrupt(connection.Handle));
+            ct.ThrowIfCancellationRequested();
             command.CommandText = firstOnly
                 ? "SELECT EXISTS(SELECT 1 FROM Reports WHERE Fuel = $fuel AND DeletedAt IS NULL)"
                 : "SELECT COUNT(*) FROM Reports WHERE Fuel = $fuel AND DeletedAt IS NULL";
@@ -443,10 +473,8 @@ public sealed class ParchaDataService
     {
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
-        var keys = await db.Reports.AsNoTracking().Where(r => r.Fuel == fuel && r.DateKey > 0)
-                           .Select(r => r.DateKey).Distinct().ToListAsync(ct);
-        return keys.Select(k => $"{k / 10000:0000}/{k / 100 % 100:00}")
-                   .Distinct().OrderByDescending(x => x).ToList();
+        var months = await ReportDates.MonthsAsync(db, fuel, ct);
+        return months.OrderByDescending(m => m).ToList();
     }
 
     /// <summary>شمارهٔ پارچهٔ بعدی برای همین سوخت — مثلِ ‎fuelReports.length + 1‎.</summary>

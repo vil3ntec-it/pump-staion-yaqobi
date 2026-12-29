@@ -542,19 +542,29 @@ public sealed partial class CompanyPageViewModel : ObservableObject, IRowBatchHo
 public sealed class CompanyCardViewModel
 {
     public CompanyCardViewModel(TilCompany c, CompanyService calc, int index)
+        : this(c, calc.Summarize(c, c.Rows), c.Rows.Count, index) { }
+
+    internal CompanyCardViewModel(TilCompany c, int index)
     {
         Entity = c;
         Name = c.Name is { Length: > 0 } ? c.Name : "—";
         Index = index;
-        var all = c.Rows;
-        var s = calc.Summarize(c, all);
+        IsPending = true;
+        TotalAfnText = UsdText = AlbaqiAfnText = AlbaqiText = "…";
+    }
+
+    public bool IsPending { get; }
+
+    internal CompanyCardViewModel(TilCompany c, CompanySummary s, int count, int index) : this(c, index)
+    {
+        IsPending = false;
         TotalAfnText = Shamsi.Money(Math.Round(s.TotalAfn, 0));
         // ‎sumUsd.toFixed(1)‎ در نسخهٔ وب — همیشه یک رقمِ اعشار، حتی وقتی صفر است
         UsdText = Shamsi.Money(Math.Round(s.TotalUsd, 1), 1) + " $";
         AlbaqiAfnText = Shamsi.Money(Math.Round(s.AlbaqiAfn, 0));
-        RowCount = all.Count;
+        RowCount = count;
         // ‎settled = albaqi <= 0 && rows.length > 0‎
-        IsSettled = s.AlbaqiAfn <= 0 && all.Count > 0;
+        IsSettled = s.AlbaqiAfn <= 0 && count > 0;
         // عددِ ساده، بی «الباقی:» و بی «AFN» — برچسب زیرش می‌آید (خواستهٔ صاحب ریپو با عکس)
         AlbaqiText = IsSettled ? "✅ تسویه" : AlbaqiAfnText;
     }
@@ -570,7 +580,7 @@ public sealed class CompanyCardViewModel
     public int RowCount { get; }
 
     /// <summary>‎.pdebt‎ سرخ است و ‎.pdebt.clear‎ سبز.</summary>
-    public string AlbaqiBrushKey => IsSettled ? "Pump.Ok" : "Pump.Danger";
+    public string AlbaqiBrushKey => IsPending ? "Pump.Muted" : IsSettled ? "Pump.Ok" : "Pump.Danger";
 }
 
 /// ══ بخشِ «شرکت‌ها تیل» ══════════════════════════════════════════════════════
@@ -620,6 +630,7 @@ public sealed partial class CompanySectionViewModel : SectionViewModel, ICardGri
 
     partial void OnPageOpenChanged(bool v)
     {
+        if (v) _reading?.Cancel();
         OnPropertyChanged(nameof(IsListVisible));
         OnPropertyChanged(nameof(IsPageVisible));
         // صفحهٔ حساب تمام‌عرض است، مثلِ مودالِ تمام‌صفحهٔ نسخهٔ وب
@@ -756,15 +767,73 @@ public sealed partial class CompanySectionViewModel : SectionViewModel, ICardGri
         await AfterUndoAsync();
     }
 
+    private long _directoryRead;
+    private CancellationTokenSource? _reading;
+    private bool _hidden;
+    protected override void OnVisibilityChanged(bool shown)
+    {
+        _hidden = !shown;
+        if (!shown) _reading?.Cancel();
+        else if (IsListVisible && _cardsVersion < 0 && ActivationCanBeSkipped)
+            _ = CrashGuard.RunAsync("جمع حساب شرکت‌ها", RefreshAsync);
+    }
+
     public async Task RefreshAsync()
     {
-        var version = PumpYaqobi.Services.Data.DataVersion.Current;
+        _reading?.Cancel();
+        var request = ++_directoryRead;
+        var version = DataVersion.Current;
         var ledger = _host.DbPath;
-        var list = await _host.Companies.ListAsync();
-        _cardsVersion = version;
-        _cardsLedger = ledger;
-        _all = list.Select((c, i) => new CompanyCardViewModel(c, _host.Company, i + 1)).ToList();
-        ApplyFilter();
+        var service = _host.Companies;
+        var calc = _host.Company;
+        bool Current() => request == _directoryRead && _host.DbPath == ledger;
+        void Publish(List<CompanyCardViewModel> cards, bool complete)
+        {
+            if (!Current()) return;
+            _cardsVersion = complete ? version : -1;
+            _cardsLedger = ledger;
+            _all = cards;
+            ApplyFilter();
+        }
+
+        if (new System.IO.FileInfo(ledger).Length < 256L * 1024 * 1024)
+        {
+            Publish((await service.ListAsync()).Select((c, i) => new CompanyCardViewModel(c, calc, i + 1)).ToList(), true);
+            return;
+        }
+
+        _cardsVersion = -1;
+        var read = _reading = new CancellationTokenSource();
+        var headers = new TaskCompletionSource<List<CompanyCardViewModel>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var work = Task.Run(() => service.DirectoryBalances(calc, read.Token, list =>
+                headers.TrySetResult(list.Select((c, i) => new CompanyCardViewModel(c, i + 1)).ToList()))
+            .Select((x, i) => new CompanyCardViewModel(x.Company, x.Summary, x.Count, i + 1)).ToList(), read.Token);
+
+        async Task FinishAsync()
+        {
+            try
+            {
+                var cards = await work;
+                if (!read.IsCancellationRequested) Publish(cards, true);
+            }
+            catch (OperationCanceledException) when (read.IsCancellationRequested) { }
+            finally
+            {
+                if (ReferenceEquals(_reading, read)) _reading = null;
+                read.Dispose();
+            }
+        }
+
+        if (await Task.WhenAny(work, headers.Task) == work)
+        {
+            await FinishAsync();
+            return;
+        }
+        // No financial value is published from a partial scan. Opening an
+        // account, QR and print still resolve the original entity by ID.
+        if (!read.IsCancellationRequested) Publish(await headers.Task, false);
+        if (_hidden || PageOpen) read.Cancel();
+        _ = CrashGuard.RunAsync("جمع حساب شرکت‌ها", FinishAsync);
     }
 
     private void ApplyFilter()

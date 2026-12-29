@@ -1,0 +1,93 @@
+﻿نام,route,open1_ms,open2_ms,scroll_max1_ms,scroll_max2_ms,both_open_le300,source
+داشبورد,dashboard,1732.82,36.47,45.96,33.69,FAIL,All41-U41-RasidEntries-100000000-1.log
+پارچه‌ها,shifts,718.81,47.07,27.65,39.29,FAIL,All41-U41-RasidEntries-100000000-2.log
+ورق‌ها,waraq,327.83,120.56,,,FAIL,All41-U41-RasidEntries-100000000-2.log
+قرض‌داران,debt,743.94,239.07,118.41,52.17,FAIL,All41-U41-RasidEntries-100000000-3.log
+فاکتورها,invoices,554.42,189.00,41.36,54.03,FAIL,All41-U41-RasidEntries-100000000-4.log
+رسید قرض‌داران,debtrasid,332.89,199.58,49.87,47.94,FAIL,All41-U41-RasidEntries-100000000-4.log
+صرافی,sarrafi,999.43,68.12,30.08,23.51,FAIL,All41-U41-RasidEntries-100000000-5.log
+مصارف,expenses,766.88,4.33,74.33,49.48,FAIL,All41-U41-RasidEntries-100000000-6.log
+رسید پارچه,rasid,822.88,6.43,122.44,54.50,FAIL,All41-U41-RasidEntries-100000000-6.log
+گاوصندوق,safe,466.24,5.09,58.13,89.83,FAIL,All41-U41-RasidEntries-100000000-6.log
+تیل امانت,amanat,907.28,57.27,40.66,31.23,FAIL,All41-U41-RasidEntries-100000000-7.log
+شرکت‌های تیل,noinv,229.03,5.10,,,PASS,All41-U41-RasidEntries-100000000-7.log
+مخزن,storage,555.16,20.29,34.96,41.15,FAIL,All41-U41-RasidEntries-100000000-7.log
+دوربین‌ها,cameras,118.94,12.18,,,PASS,All41-U41-RasidEntries-100000000-8.log
+حاضری و معاش,attendance,977.95,23.11,39.96,47.33,FAIL,All41-U41-RasidEntries-100000000-8.log
+مفاد و ضرر,profit,1271.74,855.28,149.62,25.97,FAIL,All41-U41-RasidEntries-100000000-9.log
+تنظیمات,settings,0.21,6.36,,,PASS,All41-U41-RasidEntries-100000000-10.log
+پیام‌رسان,chat,90.14,55.82,,,PASS,All41-U41-RasidEntries-100000000-10.log
+پروفایل,account,84.03,22.93,,,PASS,All41-U41-RasidEntries-100000000-10.log
+تاریخچه,history,321.69,98.10,,60.47,FAIL,All41-U41-RasidEntries-100000000-11.log
+ورق‌ها / بازخوانی,waraq/reload,79.04,69.69,,,PASS,All41-U41-RasidEntries-100000000-2.log
+ورق‌ها / ورق / جدید,waraq/sheet/recent,800.37,51.47,,,FAIL,All41-U41-RasidEntries-100000000-2.log
+ورق‌ها / ورق / قدیمی,waraq/sheet/old,36.02,57.20,,,PASS,All41-U41-RasidEntries-100000000-2.log
+قرض‌داران / قرض‌های کهنه,debt/oldloans,2098.51,510.18,49.63,120.33,FAIL,All41-U41-RasidEntries-100000000-3.log
+قرض‌داران / عضویت,debt/membership,935.19,299.72,59.38,81.90,FAIL,All41-U41-RasidEntries-100000000-3.log
+قرض‌داران / کاهش قیمت,debt/priceloss,62.71,201.56,,,PASS,All41-U41-RasidEntries-100000000-3.log
+قرض‌داران / حساب شخص,debt/person,4785.36,5133.87,153.85,99.14,FAIL,All41-U41-RasidEntries-100000000-3.log
+قرض‌داران / حساب شخص / آرشیو,debt/person/archive,301.74,206.38,,,FAIL,All41-U41-RasidEntries-100000000-3.log
+قرض‌داران / حساب شخص / آرشیو / جدول,debt/person/archive/table,1557.45,1348.66,186.68,154.30,FAIL,All41-U41-RasidEntries-100000000-3.log
+قرض‌داران / حساب شخص / حواله,debt/person/hawala,1095.28,125.03,,,FAIL,All41-U41-RasidEntries-100000000-3.log
+فاکتورها / نرخ,invoices/invrate,1754.05,1412.15,113.41,132.98,FAIL,All41-U41-RasidEntries-100000000-4.log
+فاکتورها / صف,invoices/pending,198.83,119.19,92.75,168.44,PASS,All41-U41-RasidEntries-100000000-4.log
+فاکتورها / تأییدشده,invoices/approved,150.65,163.72,105.73,112.03,PASS,All41-U41-RasidEntries-100000000-4.log
+فاکتورها / همه,invoices/all,159.78,137.26,99.29,120.11,PASS,All41-U41-RasidEntries-100000000-4.log
+رسید قرض‌داران / چکنه,debtrasid/chakana,904.31,706.15,62.37,282.65,FAIL,All41-U41-RasidEntries-100000000-4.log
+رسید قرض‌داران / جمع تیل,debtrasid/debtsum,2858.83,972.07,122.92,118.82,FAIL,All41-U41-RasidEntries-100000000-4.log
+رسید قرض‌داران / جمع پول,debtrasid/debtsummoney,3166.15,913.90,77.75,105.16,FAIL,All41-U41-RasidEntries-100000000-4.log
+رسید پارچه / بعدی,rasid/next,161.06,115.63,56.74,67.75,PASS,All41-U41-RasidEntries-100000000-6.log
+رسید پارچه / قبلی,rasid/previous,126.21,193.28,78.72,97.86,PASS,All41-U41-RasidEntries-100000000-6.log
+رسید پارچه / آخرین,rasid/last,108.74,130.58,73.78,72.47,PASS,All41-U41-RasidEntries-100000000-6.log
+رسید پارچه / اولین,rasid/first,148.15,125.93,96.95,79.04,PASS,All41-U41-RasidEntries-100000000-6.log
+مخزن / تخلیهٔ تانکر,storage/tanker,753.84,426.77,61.59,70.30,FAIL,All41-U41-RasidEntries-100000000-7.log
+مخزن / تخلیهٔ تانکر / قدیمی‌تر,storage/tanker/older,81.87,61.20,55.86,45.56,PASS,All41-U41-RasidEntries-100000000-7.log
+مخزن / تخلیهٔ تانکر / جدیدتر,storage/tanker/newer,74.01,75.33,56.57,114.70,PASS,All41-U41-RasidEntries-100000000-7.log
+حاضری و معاش / کمبودی کارمندان,attendance/staffshort,463.43,55.69,,,FAIL,All41-U41-RasidEntries-100000000-8.log
+مفاد و ضرر / گزارش ماه,profit/monthreport,303.74,1.70,,,FAIL,All41-U41-RasidEntries-100000000-9.log
+مفاد و ضرر / تاریخچهٔ نرخ,profit/ratehist,364.92,2.38,52.30,48.36,FAIL,All41-U41-RasidEntries-100000000-9.log
+تنظیمات / کلیدها,settings/keys,171.35,25.89,29.53,31.10,PASS,All41-U41-RasidEntries-100000000-10.log
+تنظیمات / پشتیبان,settings/backups,314.06,48.51,24.66,32.39,FAIL,All41-U41-RasidEntries-100000000-10.log
+تنظیمات / سطل زباله,settings/trash,60.49,7.59,,,PASS,All41-U41-RasidEntries-100000000-10.log
+تنظیمات / برنامه‌ها,settings/apps,89.25,6.61,27.20,24.54,PASS,All41-U41-RasidEntries-100000000-10.log
+تنظیمات / همگام‌سازی,settings/sync,94.44,2.94,56.15,25.24,PASS,All41-U41-RasidEntries-100000000-10.log
+پروفایل / اشتراک,account/vip,145.79,54.91,25.70,22.22,PASS,All41-U41-RasidEntries-100000000-10.log
+تاریخچه / گاوصندوق,history/safe,763.99,241.34,44.30,50.73,FAIL,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / گاوصندوق / ماه,history/safe/month,78.57,78.16,49.51,64.25,PASS,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / گاوصندوق / سال,history/safe/year,57.80,93.44,45.26,51.59,PASS,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / تیل امانت,history/amanat,242.50,246.37,53.17,54.75,PASS,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / تیل امانت / ماه,history/amanat/month,140.34,168.64,44.49,52.70,PASS,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / تیل امانت / سال,history/amanat/year,102.70,156.02,47.73,55.41,PASS,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / صرافی,history/sarrafi,640.89,766.88,63.11,66.35,FAIL,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / صرافی / ماه,history/sarrafi/month,90.53,96.48,47.48,80.48,PASS,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / صرافی / سال,history/sarrafi/year,87.60,97.47,69.80,57.23,PASS,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / مخزن,history/storage,501.59,620.47,43.51,64.33,FAIL,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / مخزن / ماه,history/storage/month,24.87,12.27,,,PASS,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / مخزن / سال,history/storage/year,35.65,67.17,43.13,68.63,PASS,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / قرض‌داران,history/debt,167.72,154.93,78.57,66.17,PASS,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / قرض‌داران / ماه,history/debt/month,105.09,111.45,66.98,54.66,PASS,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / قرض‌داران / سال,history/debt/year,97.74,163.41,68.28,60.93,PASS,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / رسید قرض‌داران,history/rasid,182.13,193.99,38.52,51.29,PASS,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / رسید قرض‌داران / ماه,history/rasid/month,45.88,46.84,62.16,49.85,PASS,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / رسید قرض‌داران / سال,history/rasid/year,69.96,49.80,68.20,47.67,PASS,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / چکنه,history/chakana,305.76,228.49,89.63,76.79,FAIL,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / چکنه / ماه,history/chakana/month,107.96,77.34,89.59,67.57,PASS,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / چکنه / سال,history/chakana/year,201.05,73.18,81.39,62.58,PASS,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / شرکت‌ها,history/company,1130.41,1091.50,220.51,86.38,FAIL,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / شرکت‌ها / ماه,history/company/month,107.86,122.34,54.88,59.85,PASS,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / شرکت‌ها / سال,history/company/year,135.73,111.26,58.04,70.56,PASS,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / مصارف,history/expense,543.20,536.71,60.91,65.27,FAIL,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / مصارف / ماه,history/expense/month,74.60,108.93,53.92,48.07,PASS,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / مصارف / سال,history/expense/year,74.26,70.42,71.49,52.36,PASS,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / ورق‌ها,history/waraq,793.20,786.91,47.32,54.88,FAIL,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / ورق‌ها / ماه,history/waraq/month,93.51,103.70,36.83,46.85,PASS,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / ورق‌ها / سال,history/waraq/year,85.37,116.70,39.62,39.35,PASS,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / فاکتورها,history/invoice,626.74,671.74,68.74,51.84,FAIL,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / فاکتورها / ماه,history/invoice/month,55.46,60.63,47.08,60.36,PASS,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / فاکتورها / سال,history/invoice/year,62.89,58.93,49.93,52.14,PASS,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / پارچه,history/shift,1296.84,1034.48,110.96,147.26,FAIL,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / پارچه / ماه,history/shift/month,92.30,107.17,78.92,86.72,PASS,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / پارچه / سال,history/shift/year,77.46,74.80,85.05,84.21,PASS,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / حاضری,history/attend,599.73,581.88,57.66,130.97,FAIL,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / حاضری / ماه,history/attend/month,47.35,64.23,50.40,56.47,PASS,All41-U41-RasidEntries-100000000-11.log
+تاریخچه / حاضری / سال,history/attend/year,62.17,59.48,62.30,52.02,PASS,All41-U41-RasidEntries-100000000-11.log

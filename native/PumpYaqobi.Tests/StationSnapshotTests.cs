@@ -21,6 +21,28 @@ namespace PumpYaqobi.Tests;
 public class StationSnapshotTests
 {
     [Fact]
+    public async Task Background_tank_alerts_equal_the_complete_station_snapshot_beyond_the_purchase_window()
+    {
+        var host = Host();
+        await using (var db = host.Db.Create())
+        {
+            for (int i = 1; i <= 1100; i++)
+                db.FuelPurchases.Add(new FuelPurchase
+                {
+                    Fuel = i % 2 == 0 ? FuelType.Petrol : FuelType.Diesel,
+                    DateShamsi = i % 3 == 0 ? "1404/02/15" : "1403/08/01",
+                    Liters = i * .017m, TotalAfn = i * 11.125m, TotalUsd = i / 32m,
+                    DeletedAt = i == 1 ? DateTime.UtcNow : null
+                });
+            await db.SaveChangesAsync();
+        }
+        var snapshot = await StationSnapshot.BuildAsync(host);
+        var watch = new AlertWatch();
+        Assert.True(await watch.CheckAsync(host, force: true));
+        Assert.Equal(JsonSerializer.Serialize(snapshot["tank"]), JsonSerializer.Serialize(watch.Tank));
+    }
+
+    [Fact]
     public async Task CloudRetailWindowMatchesFullSnapshotTrimmingWithoutChangingTotals()
     {
         var host = Host();

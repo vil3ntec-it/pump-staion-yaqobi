@@ -992,6 +992,17 @@ public sealed partial class AccountViewModel : ObservableObject, IRowBatchHost
     partial void OnHawalaCountChanged(int v) => OnPropertyChanged(nameof(HawalaTipText));
     partial void OnHawalaAlertChanged(bool v) => OnPropertyChanged(nameof(HawalaTipText));
 
+    private long _hawalaRequest;
+
+    internal long HawalaRequest => _hawalaRequest;
+
+    internal void ApplyHawalaSummary(int count, bool alert)
+    {
+        _hawalaRequest++;
+        HawalaCount = count;
+        HawalaAlert = alert;
+    }
+
     public async Task LoadHawalaAsync()
     {
         //  ⚡ پرسشِ دیسک روی نخِ دیگر (‎SQLite‎ِ ‎async‎ در واقع هم‌زمان است) و حالِ حساب فقط اگر
@@ -1002,14 +1013,17 @@ public sealed partial class AccountViewModel : ObservableObject, IRowBatchHost
             //  حسابِ قبلی نباید شمار و نقطه‌اش را روی حسابِ تازه بنشاند (۱۴۰۵/۰۷/۲۸).
             var acct = Entity;
             var id = acct.Id;
-            var qs = await Task.Run(() => _host.Hawalas.ListAsync(id));
-            if (!ReferenceEquals(acct, Entity)) return;
-            if (qs.Count == 0) { HawalaCount = 0; HawalaAlert = false; return; }
-            var rows = await Task.Run(() => _host.Hawalas.AccountRowsAsync(id));
-            if (!ReferenceEquals(acct, Entity)) return;
+            var request = ++_hawalaRequest;
+            var (ledger, service) = (_host.DbPath, _host.Hawalas);
+            bool Obsolete() => request != _hawalaRequest || !ReferenceEquals(acct, Entity) || ledger != _host.DbPath;
+            var qs = await Task.Run(() => service.ListAsync(id));
+            if (Obsolete()) return;
+            if (qs.Count == 0) { ApplyHawalaSummary(0, false); return; }
+            var takes = await Task.Run(() => service.ReadTakesAsync(id, qs));
+            if (Obsolete()) return;
             var st = HawalaCalc.ForMode(_host.Debt.Status(new[] { acct }), acct.Mode);
-            HawalaCount = qs.Count;
-            HawalaAlert = qs.Any(q => HawalaCalc.Of(q, rows, st).Alert);
+            var alert = await Task.Run(() => qs.Any(q => HawalaCalc.FromTakings(q, takes.Ordered(q.Number), st).Alert));
+            if (!Obsolete()) ApplyHawalaSummary(qs.Count, alert);
         }
         catch { /* نقطهٔ سرخ نباید صفحه را بشکند */ }
     }

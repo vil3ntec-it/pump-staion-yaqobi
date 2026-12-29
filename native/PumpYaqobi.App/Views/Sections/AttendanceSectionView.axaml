@@ -56,7 +56,7 @@
                   <Grid ColumnDefinitions="*,*,*">
                     <StackPanel Grid.Column="0" Spacing="1">
                       <TextBlock Text="روز" Classes="label" FontSize="11" />
-                      <TextBlock Text="{Binding Days}" FontWeight="Bold" />
+                      <TextBlock Text="{Binding DaysText}" FontWeight="Bold" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Spacing="1">
                       <TextBlock Text="ساعت" Classes="label" FontSize="11" />
@@ -110,7 +110,13 @@
       </c:ExcelGrid>
 
       <!-- ردیفِ «جمله» — روزها و جمعِ ساعت‌ها -->
-      <c:TotalsBar Grid.Row="3" ItemsSource="{Binding TotalCells}" />
+      <DockPanel Grid.Row="3">
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="6" Margin="6,0">
+          <Button Content="قبلی" IsVisible="{Binding PreviousVisible}" Command="{Binding PreviousCommand}" />
+          <Button Content="بعدی" IsVisible="{Binding NextVisible}" Command="{Binding NextCommand}" />
+        </StackPanel>
+        <c:TotalsBar ItemsSource="{Binding TotalCells}" />
+      </DockPanel>
     </Grid>
   </c:SectionPage>
 </UserControl>

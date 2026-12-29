@@ -7,6 +7,7 @@ using PumpYaqobi.Application.Localization;
 using PumpYaqobi.Application.Services;
 using PumpYaqobi.Domain.Entities;
 using PumpYaqobi.Domain.Enums;
+using PumpYaqobi.Services.Data;
 
 namespace PumpYaqobi.App.ViewModels.Sections;
 
@@ -77,22 +78,7 @@ public sealed partial class TankerSectionViewModel : SectionViewModel
     /// ردیفِ «جمله»ی ته جدول — بارنامه، تحویل، و جمعِ کم‌آمد (همان عددی که
     /// «گزارش پایان ماه» هم می‌خواند).
     /// </summary>
-    public IReadOnlyList<TotalCell> TotalCells
-    {
-        get
-        {
-            var manifest = Rows.Sum(r => r.Entity.Manifest);
-            var actual = Rows.Sum(r => r.Entity.Actual);
-            var short_ = Rows.Sum(r => r.Diff < 0m ? -r.Diff : 0m);
-            return new[]
-            {
-                new TotalCell("تخلیه‌ها", Shamsi.Money(Rows.Count)),
-                new TotalCell("بارنامه", Shamsi.Money(manifest)),
-                new TotalCell("تحویل", Shamsi.Money(actual)),
-                new TotalCell("کم‌آمد", Shamsi.Money(short_), short_ > 0m ? "Pump.Danger" : "Pump.Ok", "نتیجه"),
-            };
-        }
-    }
+    public IReadOnlyList<TotalCell> TotalCells { get; private set; } = Array.Empty<TotalCell>();
 
     [ObservableProperty] private bool _isDiesel;
     [ObservableProperty] private string _manifest = "";
@@ -135,18 +121,10 @@ public sealed partial class TankerSectionViewModel : SectionViewModel
     /// کم‌آمدِ هر راننده و هر شرکت — از بیشترین به کمترین (۳.۱.۲۶۸). فقط کسانی که
     /// دست‌کم یک لیتر کم آورده‌اند. ⚠️ فقط نمایش؛ موجودیِ مخزن را عوض نمی‌کند.
     /// </summary>
-    public IReadOnlyList<string> ShortByDriver => Group(r => r.Entity.Driver, "🚚");
-    public IReadOnlyList<string> ShortByCompany => Group(r => r.Entity.Company, "🏭");
+    public IReadOnlyList<string> ShortByDriver { get; private set; } = Array.Empty<string>();
+    public IReadOnlyList<string> ShortByCompany { get; private set; } = Array.Empty<string>();
     public bool HasShortList => ShortByDriver.Count + ShortByCompany.Count > 0;
 
-    private IReadOnlyList<string> Group(Func<TankerRowViewModel, string?> key, string icon) =>
-        Rows.Where(r => !string.IsNullOrWhiteSpace(key(r)))
-            .GroupBy(r => key(r)!.Trim())
-            .Select(g => (Name: g.Key, N: g.Count(), Short: g.Sum(r => r.Diff < 0m ? -r.Diff : 0m)))
-            .Where(x => x.Short > 0m)
-            .OrderByDescending(x => x.Short)
-            .Select(x => $"{icon} {x.Name} — {Shamsi.Money(x.N)} تخلیه — کم‌آمد {Shamsi.Money(x.Short)} لیتر")
-            .ToList();
     [ObservableProperty] private string _note = "";
 
     public bool IsEmpty => Rows.Count == 0;
@@ -187,21 +165,110 @@ public sealed partial class TankerSectionViewModel : SectionViewModel
     public override Task OnActivatedAsync() => RefreshAsync();
     public override bool ActivationRepeatsLoad => true;
 
-    private async Task RefreshAsync()
+    private CancellationTokenSource? _summary;
+    private int _request, _offset;
+    private bool _moving;
+    private bool _prev, _next;
+    public bool PreviousVisible => _prev;
+    public bool NextVisible => _next;
+
+    public override void OnDeactivated()
     {
+        _request++;
+        _summary?.Cancel();
+    }
+
+    private void Bind(UnloadSlice page, int offset)
+    {
+        _offset = offset;
+        _prev = page.Previous;
+        _next = page.Next;
         using (Rows.Batch())
         {
             Rows.Clear();
-            var i = 0;
-            foreach (var u in await _host.Tools.UnloadsAsync()) Rows.Add(new TankerRowViewModel(u, ++i));
+            foreach (var u in page.Rows) Rows.Add(new TankerRowViewModel(u, offset + Rows.Count + 1));
         }
+        OnPropertyChanged(nameof(PreviousVisible));
+        OnPropertyChanged(nameof(NextVisible));
         OnPropertyChanged(nameof(IsEmpty));
+    }
+
+    [RelayCommand] private Task OlderAsync() => MoveAsync(false);
+    [RelayCommand] private Task NewerAsync() => MoveAsync(true);
+
+    private async Task MoveAsync(bool reverse)
+    {
+        if (_moving || Rows.Count == 0 || !(reverse ? _prev : _next)) return;
+        var key = (reverse ? Rows[0] : Rows[^1]).Entity;
+        var request = _request;
+        var ledger = _host.DbPath;
+        var tools = _host.Tools;
+        _moving = true;
+        try
+        {
+            var page = await Task.Factory.StartNew(() => tools.UnloadPageAsync(new LedgerCursor(key.DateKey, key.Id), reverse),
+                CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
+            if (request != _request || ledger != _host.DbPath) return;
+            if (page.Rows.Count == 0) { await RefreshAsync(); return; }
+            Bind(page, reverse ? Math.Max(0, _offset - page.Rows.Count) : _offset + Rows.Count);
+        }
+        finally { _moving = false; }
+    }
+
+    private void ApplySummary(UnloadSummary? all, string status = "در حال محاسبه…")
+    {
+        static List<string> Labels(IEnumerable<UnloadGroup> groups, string icon) =>
+            groups.Select(x => $"{icon} {x.Name} — {Shamsi.Money(x.Count)} تخلیه — کم‌آمد {Shamsi.Money(x.Short)} لیتر").ToList();
+        TotalCells = all is null ? new[] { new TotalCell("جمله", status) } : new[]
+        {
+            new TotalCell("تخلیه‌ها", Shamsi.Money(all.Count)),
+            new TotalCell("بارنامه", Shamsi.Money(all.Manifest)),
+            new TotalCell("تحویل", Shamsi.Money(all.Actual)),
+            new TotalCell("کم‌آمد", Shamsi.Money(all.Short), all.Short > 0m ? "Pump.Danger" : "Pump.Ok", "نتیجه"),
+        };
+        ShortByDriver = all is null ? Array.Empty<string>() : Labels(all.Drivers, "🚚");
+        ShortByCompany = all is null ? Array.Empty<string>() : Labels(all.Companies, "🏭");
         OnPropertyChanged(nameof(TotalCells));
         OnPropertyChanged(nameof(ShortByDriver));
         OnPropertyChanged(nameof(ShortByCompany));
         OnPropertyChanged(nameof(HasShortList));
+    }
+
+    private async Task RefreshAsync()
+    {
+        var request = ++_request;
+        _summary?.Cancel();
+        var ledger = _host.DbPath;
+        var tools = _host.Tools;
+        bool Current() => request == _request && ledger == _host.DbPath;
+        var page = await Task.Factory.StartNew(() => tools.UnloadPageAsync(),
+            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
+        if (!Current()) return;
+        Bind(page, 0);
+        ApplySummary(null);
+        async Task Summarize()
+        {
+            using var read = _summary = new CancellationTokenSource();
+            try
+            {
+                var all = await Task.Run(() => tools.UnloadSummaryAsync(read.Token), read.Token);
+                if (Current()) ApplySummary(all);
+            }
+            catch (OperationCanceledException) when (read.IsCancellationRequested) { }
+            catch
+            {
+                if (Current()) ApplySummary(null, "خطا در محاسبه");
+                throw;
+            }
+            finally { if (ReferenceEquals(_summary, read)) _summary = null; }
+        }
+        if (page.Next) _ = CrashGuard.RunAsync("جمع تخلیه‌ها", Summarize);
+        else await Summarize();
+        if (!Current()) return;
+        var calibrations = await tools.CalibrationsAsync();
+        if (!Current()) return;
         Calibs.Clear();
-        foreach (var c in await _host.Tools.CalibrationsAsync()) Calibs.Add(new CalibRowViewModel(c));
+        foreach (var c in calibrations) Calibs.Add(new CalibRowViewModel(c));
         OnPropertyChanged(nameof(HasCalibs));
     }
 

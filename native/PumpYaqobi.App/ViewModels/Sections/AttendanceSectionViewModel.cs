@@ -6,6 +6,7 @@ using PumpYaqobi.App.Services;
 using PumpYaqobi.Application.Localization;
 using PumpYaqobi.Application.Services;
 using PumpYaqobi.Domain.Entities;
+using PumpYaqobi.Services.Data;
 using PumpYaqobi.Domain;
 
 namespace PumpYaqobi.App.ViewModels.Sections;
@@ -20,17 +21,37 @@ public sealed partial class StaffViewModel : ObservableObject
         _owner = owner; Entity = s;
         Name = s.Name ?? "";
         SalaryText = Shamsi.Money(s.Salary);
-        Days = m.Days;
-        HoursText = Shamsi.Money(Math.Round(m.Hours, 2));
+        SetHours(m.Days, m.Hours);
         Paid = m.Paid;
         ShortageText = Shamsi.Money(m.Shortage);
     }
 
-    public StaffMember Entity { get; }
+    public StaffMember Entity { get; private set; }
+    internal bool TryRefresh(StaffMember person, StaffMonth summary, bool pending)
+    {
+        if (Entity.Id != person.Id || Entity.Name != person.Name || Entity.Salary != person.Salary ||
+            Paid != summary.Paid || ShortageText != Shamsi.Money(summary.Shortage)) return false;
+        Entity = person;
+        SetHours(pending ? 0 : summary.Days, pending ? 0 : summary.Hours, pending);
+        return true;
+    }
     public string Name { get; }
     public string SalaryText { get; }
-    public int Days { get; }
-    public string HoursText { get; }
+    public int Days { get; private set; }
+    public string DaysText { get; private set; } = "";
+    public string HoursText { get; private set; } = "";
+    internal void SetHours(int days, decimal hours, bool pending = false)
+    {
+        var daysText = pending ? "…" : days.ToString();
+        var hoursText = pending ? "…" : Shamsi.Money(Math.Round(hours, 2));
+        if (DaysText == daysText && HoursText == hoursText && Days == days) return;
+        Days = days;
+        DaysText = daysText;
+        HoursText = hoursText;
+        OnPropertyChanged(nameof(Days));
+        OnPropertyChanged(nameof(DaysText));
+        OnPropertyChanged(nameof(HoursText));
+    }
     public bool Paid { get; }
     public bool NotPaid => !Paid;
     public string ShortageText { get; }
@@ -129,10 +150,12 @@ public sealed partial class AttendanceSectionViewModel : SectionViewModel
     {
         get
         {
-            var hours = Rows.Sum(r => Calc.Hours(r.Entity));
+            if (Paged && _summary == null)
+                return new[] { new TotalCell("جمعِ ساعت", "…", column: "ساعت") };
+            var hours = _summary?.Hours ?? Rows.Sum(r => Calc.Hours(r.Entity));
             return new[]
             {
-                new TotalCell("روزها", Shamsi.Money(Rows.Count), column: TotalCell.NoColumn),
+                new TotalCell("روزها", Shamsi.Money(_summary?.Count ?? Rows.Count), column: TotalCell.NoColumn),
                 new TotalCell("جمعِ ساعت", Shamsi.Money(Math.Round(hours, 2)), column: "ساعت"),
             };
         }
@@ -144,7 +167,8 @@ public sealed partial class AttendanceSectionViewModel : SectionViewModel
     [ObservableProperty] private string _newName = "";
     [ObservableProperty] private string _newSalary = "";
 
-    partial void OnMonthChanged(string v) => _ = Services.CrashGuard.RunAsync("خواندنِ حاضری", LoadAsync);
+    public Task MonthLoad { get; private set; } = Task.CompletedTask;
+    partial void OnMonthChanged(string v) => MonthLoad = Services.CrashGuard.RunAsync("خواندنِ حاضری", LoadAsync);
 
     /// <summary>
     /// ⛔ پیش از هر کارِ دیتابیسیِ این صفحه: ذخیرهٔ تأخیریِ ردیفی که همین حالا
@@ -157,11 +181,81 @@ public sealed partial class AttendanceSectionViewModel : SectionViewModel
             try { await r.FlushAsync(); } catch { /* نگهبانِ ذخیره می‌گوید */ }
     }
 
+    [ObservableProperty] private bool _previousVisible;
+    [ObservableProperty] private bool _nextVisible;
+    private bool Paged => PreviousVisible || NextVisible;
+    private bool _hidden;
+    private long _request;
+    private string _loadedMonth = "", _ledger = "";
+    private AttendanceDataService.HoursSummary? _summary;
+    private CancellationTokenSource? _reading;
+    private Dictionary<long, string> _names = new();
+
+    protected override void OnVisibilityChanged(bool shown)
+    {
+        _hidden = !shown;
+        if (!shown) { _reading?.Cancel(); _reading = null; }
+        else ResumeSummary();
+    }
+
+    private void ResumeSummary()
+    {
+        if (!Paged || _hidden || _summary != null || _reading != null ||
+            _ledger != _host.DbPath || Month != _loadedMonth) return;
+        var (data, calc, month, ledger) = (_host.Attendance, Calc, Month, _ledger);
+        _ = CrashGuard.RunAsync("جمع حاضری", async () =>
+        {
+            using var read = _reading = new CancellationTokenSource();
+            try
+            {
+                var summary = await Task.Run(() => data.ReadHours(month, calc, read.Token), read.Token);
+                if (read.IsCancellationRequested || ledger != _host.DbPath || month != Month) return;
+                _summary = summary;
+                foreach (var s in Staff)
+                {
+                    var record = summary.Staff.GetValueOrDefault(s.Entity.Id);
+                    s.SetHours(record.Days, record.Hours);
+                }
+                RefreshTotals();
+            }
+            catch (OperationCanceledException) when (read.IsCancellationRequested) { }
+            finally { if (_reading == read) _reading = null; }
+        });
+    }
+
+    private void SetRows(List<AttendanceRow> rows)
+    {
+        Rows.ResetTo(rows.Select(r => new AttendanceRowViewModel(r, _names.GetValueOrDefault(r.StaffId, ""), this)));
+        RefreshTotals();
+    }
+
+    [RelayCommand] private Task PreviousAsync() => MoveAsync(true);
+    [RelayCommand] private Task NextAsync() => MoveAsync(false);
+
+    private async Task MoveAsync(bool previous)
+    {
+        if (Rows.Count == 0 || !(previous ? PreviousVisible : NextVisible) ||
+            Month != _loadedMonth || _ledger != _host.DbPath) return;
+        var request = ++_request;
+        await FlushRowsAsync();
+        if (request != _request || Rows.Count == 0 || Rows.Any(r => r.IsDirty) ||
+            Month != _loadedMonth || _ledger != _host.DbPath) return;
+        var anchor = (previous ? Rows[0] : Rows[^1]).Entity;
+        var result = _host.Attendance.ReadPage(Month, (anchor.DateKey, anchor.Id), previous);
+        if (result.Rows.Count == 0) return;
+        PreviousVisible = !previous || result.More;
+        NextVisible = previous || result.More;
+        SetRows(result.Rows);
+    }
+
     protected override async Task LoadAsync()
     {
+        var request = ++_request;
+        var (month, ledger) = (Month, _host.DbPath);
         await FlushRowsAsync();
+        if (request != _request || ledger != _host.DbPath || Rows.Any(r => r.IsDirty)) return;
         var staff = await _host.Attendance.StaffAsync();
-        var rows = await _host.Attendance.RowsAsync(Month);
+        var (rows, more) = _host.Attendance.ReadPage(month);
         var pays = await _host.Attendance.PaymentsAsync();
         await RefreshMonthsAsync();
 
@@ -171,28 +265,45 @@ public sealed partial class AttendanceSectionViewModel : SectionViewModel
         var (shortRows, _, _) = await _host.Tools.StaffShortPeriodAsync(ProfitPeriod.FromKey(Month));
         var shortBy = shortRows.ToDictionary(r => r.Key, r => r.RemainShort);
 
-        Staff.Clear();
-        foreach (var s in staff)
+        if (request != _request || ledger != _host.DbPath || month != Month || Rows.Any(r => r.IsDirty)) return;
+        _reading?.Cancel();
+        _reading = null;
+        _summary = null;
+        if (_ledger != ledger) Staff.Clear();
+        _ledger = ledger;
+        _loadedMonth = month;
+        NextVisible = more;
+        PreviousVisible = false;
+        while (Staff.Count > staff.Count) Staff.RemoveAt(Staff.Count - 1);
+        for (int i = 0; i < staff.Count; i++)
         {
+            var s = staff[i];
             var m = Calc.Month(s, rows, pays, Array.Empty<StaffShortage>(), Month);
             m = m with { Shortage = shortBy.TryGetValue(PostingService.NormFa(s.Name ?? ""), out var sh) ? sh : 0m };
-            Staff.Add(new StaffViewModel(s, m, this));
+            if (i < Staff.Count && Staff[i].TryRefresh(s, m, more)) continue;
+            var card = new StaffViewModel(s, m, this);
+            if (more) card.SetHours(0, 0, pending: true);
+            if (i < Staff.Count) Staff[i] = card;
+            else Staff.Add(card);
         }
 
-        var byId = staff.ToDictionary(s => s.Id, s => s.Name ?? "");
-        using (Rows.Batch())
-        {
-            Rows.Clear();
-            foreach (var r in rows)
-            Rows.Add(new AttendanceRowViewModel(r, byId.TryGetValue(r.StaffId, out var n) ? n : "", this));
-        }
-        RefreshTotals();
+        _names = staff.ToDictionary(s => s.Id, s => s.Name ?? "");
+        SetRows(rows);
+        ResumeSummary();
     }
 
-    public Task SaveRowAsync(AttendanceRow r)
+    public async Task SaveRowAsync(AttendanceRow r)
     {
-        RefreshTotals();                      // ساعتِ ردیف عوض شد ⇒ «جمله» هم
-        return _host.Attendance.SaveRowAsync(r);
+        await _host.Attendance.SaveRowAsync(r);
+        if (Paged)
+        {
+            _reading?.Cancel();
+            _reading = null;
+            _summary = null;
+            foreach (var card in Staff) card.SetHours(0, 0, pending: true);
+            ResumeSummary();
+        }
+        RefreshTotals();
     }
 
     [RelayCommand]

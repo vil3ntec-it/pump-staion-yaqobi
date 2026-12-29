@@ -325,7 +325,11 @@
     </Grid>
 
     <!-- ══ صفحهٔ گزارش‌ها — ماه‌به‌ماه و سال‌به‌سال، فقط‌خواندنی ═════════════ -->
-    <StackPanel Spacing="12" IsVisible="{Binding ReportsOpen}">
+    <ContentControl IsVisible="{Binding ReportsOpen}" Content="{Binding ReportsPage}"
+                    HorizontalContentAlignment="Stretch">
+      <ContentControl.DataTemplates>
+        <DataTemplate DataType="vm:ParchaSectionViewModel" x:DataType="vm:ParchaSectionViewModel">
+    <StackPanel Spacing="12" Name="ReportsPanel">
       <Border Classes="panel" Padding="14,10">
         <Grid ColumnDefinitions="Auto,*,Auto">
           <Button Grid.Column="0" Content="‹ برگشت" FontWeight="Bold"
@@ -338,6 +342,16 @@
                    IsVisible="{Binding ShowReportList}" c:LiveFormat.Kind="date" />
         </Grid>
       </Border>
+
+      <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding ShowReportList}">
+        <Button Classes="ghost" Content="جدیدتر" Command="{Binding NewerReportsCommand}"
+                IsVisible="{Binding HasNewerReports}" IsEnabled="{Binding !ReadingReports}" />
+        <Button Classes="ghost" Content="قدیمی‌تر" Command="{Binding OlderReportsCommand}"
+                IsVisible="{Binding HasOlderReports}" IsEnabled="{Binding !ReadingReports}" />
+        <TextBlock Classes="muted" VerticalAlignment="Center" IsVisible="{Binding HasReportPages}"
+                   Text="شمار هر ماه و سال در همین صفحه" />
+        <TextBlock Text="…" IsVisible="{Binding ReadingReports}" />
+      </StackPanel>
 
       <TextBlock Text="هنوز گزارشی ثبت نشده است." Classes="muted" HorizontalAlignment="Center"
                  Margin="0,30" IsVisible="{Binding NoReports}" />
@@ -489,6 +503,9 @@
         </ItemsControl>
       </StackPanel>
     </StackPanel>
+        </DataTemplate>
+      </ContentControl.DataTemplates>
+    </ContentControl>
     </Panel>
   </c:SectionPage>
 </UserControl>

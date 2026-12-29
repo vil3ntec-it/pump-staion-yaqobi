@@ -109,9 +109,24 @@ public class OwnerRound13Tests
         var vm = Read("PumpYaqobi.App", "ViewModels", "Sections", "ParchaSectionViewModel.cs");
         //  ⛔ زیرِ پارچه‌ها فقط یک شمارش، نه همهٔ پارچه‌ها
         var i = vm.IndexOf("private async Task ReloadLogAsync()", StringComparison.Ordinal);
-        var body = vm.Substring(i, 600);
-        Assert.True(body.IndexOf("CountAsync", StringComparison.Ordinal) < body.IndexOf("if (!ReportsOpen) return;", StringComparison.Ordinal));
-        Assert.True(body.IndexOf("if (!ReportsOpen) return;", StringComparison.Ordinal) < body.IndexOf("ListAsync", StringComparison.Ordinal));
+        var count = vm.IndexOf("private async Task CountReportsAsync()", i, StringComparison.Ordinal);
+        var cards = vm.IndexOf("private async Task ReadCardsAsync(", count, StringComparison.Ordinal);
+        var apply = vm.IndexOf("private void ApplyCards(", cards, StringComparison.Ordinal);
+        var reload = vm[i..count];
+        var read = vm[cards..apply];
+        const string guard = "if (!ReportsOpen) return;";
+        Assert.Contains(guard, reload);
+        Assert.Contains("CountReportsAsync", reload[..reload.IndexOf(guard, StringComparison.Ordinal)]);
+        Assert.Contains("data.CountAsync(", vm[count..cards]);
+        Assert.Contains("ReadCardsAsync(", reload);
+        Assert.DoesNotContain("ReadCardsAsync(", reload[..reload.IndexOf(guard, StringComparison.Ordinal)]);
+        Assert.Contains(guard, read);
+        foreach (var entry in new[] { "data.ReadLogPage(", "data.ListAsync(" })
+        {
+            Assert.DoesNotContain(entry, vm[i..cards]);
+            Assert.Contains(entry, read);
+            Assert.True(read.IndexOf(guard, StringComparison.Ordinal) < read.IndexOf(entry, StringComparison.Ordinal));
+        }
         //  ⛔ حذفِ گزارش می‌پرسد
         Assert.Contains("Dialogs.ConfirmAsync(\"حذف گزارش\"", vm);
         //  ⛔ صفحهٔ گزارشِ یک پارچه جز کادرهای «✏️ ویرایشِ این شیفت» هیچ کادرِ تایپی ندارد

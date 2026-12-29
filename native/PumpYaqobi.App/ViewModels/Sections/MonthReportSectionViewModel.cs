@@ -25,6 +25,7 @@ public sealed partial class MonthReportSectionViewModel : SectionViewModel
 {
     private readonly AppHost _host;
     private MonthReportSource? _src;
+    private CancellationTokenSource? _reading;
 
     public MonthReportSectionViewModel(AppHost host)
         : base("monthreport", "profit", "گزارش ماهانه")
@@ -94,7 +95,15 @@ public sealed partial class MonthReportSectionViewModel : SectionViewModel
 
     private async Task ReloadSourceAsync()
     {
-        _src = await _host.Tools.MonthSourceAsync();
+        var ledger = _host.DbPath;
+        _reading?.Cancel();
+        using var read = _reading = new CancellationTokenSource();
+        MonthReportSource source;
+        try { source = await _host.Tools.MonthlyStatementAsync(read.Token); }
+        catch (OperationCanceledException) when (read.IsCancellationRequested) { return; }
+        finally { if (_reading == read) _reading = null; }
+        if (read.IsCancellationRequested || ledger != _host.DbPath) return;
+        _src = source;
         var keys = _host.Tools.MonthKeys(_src);
 
         var keep = Month;

@@ -60,6 +60,10 @@
                   Command="{Binding PdfCommand}" />
           <TextBlock Text="📅 ماه:" Classes="label" VerticalAlignment="Center" Margin="0,0,6,0" />
           <!-- کشوی سال + ماه (۱۴۰۵/۰۷/۱۴): «برای بخش‌هایی که ماه کشویی دارن سال کشویی هم اضافه کن» -->
+          <StackPanel Orientation="Horizontal" IsVisible="{Binding IsPaged}" IsEnabled="{Binding !ReadingSlice}" Spacing="4" Margin="0,0,6,0">
+            <Button Classes="ghost" Content="قبلی" Command="{Binding PreviousCommand}" IsEnabled="{Binding HasPrevious}" />
+            <Button Classes="ghost" Content="بعدی" Command="{Binding NextCommand}" IsEnabled="{Binding HasNext}" />
+          </StackPanel>
           <ComboBox ItemsSource="{Binding Picker.Years}" SelectedItem="{Binding Picker.Year}"
                     IsVisible="{Binding Picker.HasYears}"
                     c:PickerWidth.Stable="True" ItemTemplate="{StaticResource Pump.MonthDotItem}" MinWidth="110" Margin="0,0,6,0" />

@@ -34,7 +34,7 @@ namespace PumpYaqobi.UiTests;
 ///     PUMP_YEARS_SETTLED=1            اول کارِ پس‌زمینهٔ «فروشِ ورق‌های قدیم» تمام شود
 ///     PUMP_YEARS_IDLE=40              و چند ثانیه بی‌کاری (کارهای روزانهٔ پس از ورود)
 /// </summary>
-internal static class YearsAudit
+internal static partial class YearsAudit
 {
     /// <summary>
     /// چند سال داده — پیش‌فرض پنج (همانی که CI می‌دواند). ‎PUMP_YEARS=10‎ همان
@@ -86,6 +86,30 @@ internal static class YearsAudit
 
         var sw = Stopwatch.StartNew();
         var stats = Seed(file);
+        // Only the opt-in stress driver uses this barrier. It can populate
+        // the freshly seeded fixture, never supply a path to an existing book.
+        bool dense = Environment.GetEnvironmentVariable("PUMP_DENSE_FIXTURE") == "1";
+        if (dense)
+        {
+            if (!Console.IsInputRedirected || Sales != 100000 ||
+                string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PUMP_ROUTE_AUDIT")))
+                throw new InvalidOperationException("Use dense_routes.py with a private temp directory.");
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            Console.WriteLine("DENSE-SEED " + Path.GetFileName(dir));
+            Console.Out.Flush();
+            if (Console.ReadLine() != "READY") return 2;
+        }
+        if (Environment.GetEnvironmentVariable("PUMP_ROUTE_AUDIT") != null || Environment.GetEnvironmentVariable("PUMP_QUERY_AUDIT") == "1")
+        {
+            // The original seed contains exclusively approved invoices. Exercise
+            // both filters in the route fixture without changing the years audit.
+            using var fixture = new Microsoft.Data.Sqlite.SqliteConnection(
+                new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = file }.ToString());
+            fixture.Open();
+            using var seed = fixture.CreateCommand();
+            seed.CommandText = "UPDATE Invoices SET Status=1, ApprovedAtUtc=NULL WHERE Id<=1744 AND Id%4=0";
+            seed.ExecuteNonQuery();
+        }
         sw.Stop();
         // A multi-million-row fixture can take longer to create than the
         // entire UI budget. Keep setup time visible, but time the product
@@ -104,24 +128,38 @@ internal static class YearsAudit
         var host = AppHost.Current;
         if (host.Auth.NeedsFirstRun()) host.Auth.CreateFirstAdmin("1234");
         host.Auth.SignIn("admin", "1234");
+        if (Environment.GetEnvironmentVariable("PUMP_QUERY_AUDIT") == "1")
+        {
+            int? exit = null;
+            ProbeQueries(host, ref exit);
+            return exit ?? throw new NotSupportedException("This build has no query probe.");
+        }
 
         Console.WriteLine();
         Console.WriteLine("کار                                              زمان");
         Console.WriteLine(new string('-', 58));
 
-        Mark("خواندنِ فهرستِ قرض‌داران (بی صفحه)", () => host.Debtors.ListAsync(false).GetAwaiter().GetResult());
-        Mark("جمع‌های همهٔ حساب‌ها (بی صفحه)", () => host.Debtors.CardAccountsAsync(false).GetAwaiter().GetResult());
-        if (Sales < 1000000)
-            Mark("عکسِ زندهٔ ایستگاه (StationSnapshot)", () => StationSnapshot.BuildAsync(host).GetAwaiter().GetResult());
-        else Console.WriteLine("NOT TESTED StationSnapshot: unbounded retail ledger");
-        //  ⛔ شورا، الف۳: سنجهٔ برابری روی همین دادهٔ چندساله باید صفر ناجور بدهد
-        var parity = new List<PumpYaqobi.Services.Data.ParityMismatch>();
-        Mark("سنجهٔ برابری (همهٔ حساب‌ها، فقط خواندن)", () => parity = host.Parity.CheckAsync(fix: false).GetAwaiter().GetResult());
-        Console.WriteLine($"   ناجورِ عددهای مشتق: {parity.Count}");
-        foreach (var m in parity.Take(5)) Console.WriteLine($"     · حساب {m.AccountId} ردیف {m.RowId} {m.Field}: {m.Stored} ≠ {m.Truth}");
-        if (parity.Count > 0) ParityBad = parity.Count;
-        Mark("قرض‌های کهنه (همهٔ ردیف‌ها)", () =>
-            host.Tools.AgingAsync(PumpYaqobi.Application.Services.AgingFilter.All).GetAwaiter().GetResult());
+        if (dense)
+            Console.WriteLine("NOT TESTED: separate whole-book checks are outside the dense navigation probe.");
+        else RunBookChecks();
+
+        void RunBookChecks()
+        {
+            Mark("خواندنِ فهرستِ قرض‌داران (بی صفحه)", () => host.Debtors.ListAsync(false).GetAwaiter().GetResult());
+            Mark("جمع‌های همهٔ حساب‌ها (بی صفحه)", () => host.Debtors.CardAccountsAsync(false).GetAwaiter().GetResult());
+            if (Sales < 1000000)
+                Mark("عکسِ زندهٔ ایستگاه (StationSnapshot)", () => StationSnapshot.BuildAsync(host).GetAwaiter().GetResult());
+            else Console.WriteLine("NOT TESTED StationSnapshot: unbounded retail ledger");
+            //  ⛔ شورا، الف۳: سنجهٔ برابری روی همین دادهٔ چندساله باید صفر ناجور بدهد
+            var parity = new List<PumpYaqobi.Services.Data.ParityMismatch>();
+            Mark("سنجهٔ برابری (همهٔ حساب‌ها، فقط خواندن)", () => parity = host.Parity.CheckAsync(fix: false).GetAwaiter().GetResult());
+            Console.WriteLine($"   ناجورِ عددهای مشتق: {parity.Count}");
+            foreach (var m in parity.Take(5)) Console.WriteLine($"     · حساب {m.AccountId} ردیف {m.RowId} {m.Field}: {m.Stored} ≠ {m.Truth}");
+            if (parity.Count > 0) ParityBad = parity.Count;
+            Mark("قرض‌های کهنه (همهٔ ردیف‌ها)", () =>
+                host.Tools.AgingAsync(PumpYaqobi.Application.Services.AgingFilter.All).GetAwaiter().GetResult());
+
+        }
 
         AppBuilder.Configure<PumpYaqobi.App.App>()
             .UseSkia()
@@ -166,6 +204,12 @@ internal static class YearsAudit
 
         // ══ هر بخش و هر زیربخش ═════════════════════════════════════════════
         //  ‎PUMP_YEARS_ONLY=debt,invoices‎ — فقط همین بخش‌ها (برای ریشه‌یابیِ یک کندی، بی دوازده دقیقه انتظار)
+        if (Environment.GetEnvironmentVariable("PUMP_ROUTE_AUDIT") is { Length: > 0 } routes)
+        {
+            int? exit = null;
+            ProbeRoutes(win, vm, routes, ref exit);
+            return exit ?? throw new NotSupportedException("This build has no route probe.");
+        }
         if (Environment.GetEnvironmentVariable("PUMP_NAV_AUDIT") == "1")
         {
             // Measure first visits AND returns, including the final layout pass.
@@ -871,6 +915,12 @@ internal static class YearsAudit
             }
         return list;
     }
+
+    // CI also compiles this fixture against older application binaries.
+    // Optional probes live beside the new application API. An absent probe
+    // must never count as a successful measurement.
+    static partial void ProbeQueries(AppHost host, ref int? result);
+    static partial void ProbeRoutes(MainWindow win, MainViewModel vm, string filter, ref int? result);
 
     private static void Pump(Window w)
     {

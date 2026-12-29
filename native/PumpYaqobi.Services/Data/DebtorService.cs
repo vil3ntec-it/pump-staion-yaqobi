@@ -170,6 +170,11 @@ public sealed partial class DebtorService
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
 
+        return await ReadPersonAsync(db, id, ct);
+    }
+
+    private static async Task<Debtor?> ReadPersonAsync(PumpDbContext db, long id, CancellationToken ct)
+    {
         var person = await db.Debtors.AsNoTracking().FirstOrDefaultAsync(d => d.Id == id, ct);
         if (person is null) return null;
 
@@ -186,9 +191,10 @@ public sealed partial class DebtorService
             if (a.Id == 0) { a.FuelRows = new(); a.MoneyRows = new(); a.RasidLog = new(); continue; }
             var aid = a.Id;
             a.FuelRows = await db.DebtRows.AsNoTracking()
-                .Where(r => r.FuelAccountId == aid).ToListAsync(ct);
+                .Where(r => r.FuelAccountId >= aid && r.FuelAccountId <= aid).ToListAsync(ct);
             a.MoneyRows = await db.DebtRows.AsNoTracking()
-                .Where(r => r.MoneyAccountId == aid).ToListAsync(ct);
+                // An all-NULL money column can make SQLite plan equality as a full scan.
+                .Where(r => r.MoneyAccountId >= aid && r.MoneyAccountId <= aid).ToListAsync(ct);
             // دفترِ رسیدهای سربرگ — بی این، سربرگ و جدول دو حقیقتِ جدا می‌شدند
             a.RasidLog = await db.RasidEntries.AsNoTracking()
                 .Where(r => r.AccountId == aid).ToListAsync(ct);
@@ -231,11 +237,13 @@ public sealed partial class DebtorService
         var ids = await db.Debtors.AsNoTracking()
             .Where(d => d.IsNoInvoice == noInvoice).Select(d => d.Id).ToListAsync(ct);
 
-        return await SummariesAsync(db, ids, false, ct);
+        // The profit page needs just the no-invoice accounts. Reuse the
+        // directory's indexed reader instead of aggregating unrelated rows.
+        return await SummariesAsync(db, ids, noInvoice, ct);
     }
 
     private static async Task<Dictionary<long, List<DebtAccount>>> SummariesAsync(
-        PumpDbContext db, List<long> ids, bool window, CancellationToken ct)
+        PumpDbContext db, List<long> ids, bool window, CancellationToken ct, bool metadataOnly = false)
     {
         if (ids.Count == 0) return new();
 
@@ -252,6 +260,7 @@ public sealed partial class DebtorService
         foreach (var a in mains) { map[a.MainOfDebtorId!.Value].Add(a); byId[a.Id] = a; }
         foreach (var a in subs) { map[a.DebtorId!.Value].Add(a); byId[a.Id] = a; }
 
+        if (metadataOnly) return map;
         await foreach (var g in RollupsAsync(db, ct, window ? byId.Keys : null))
         {
             if (!byId.TryGetValue(g.AccountId, out var acc)) continue;
@@ -362,12 +371,20 @@ public sealed partial class DebtorService
     {
         if (accounts?.Count == 0) yield break;
         var filter = accounts is null ? "" :
-            " AND (r.FuelAccountId IN (SELECT value FROM json_each($ids)) OR r.MoneyAccountId IN (SELECT value FROM json_each($ids)))";
+            // The account columns can be almost entirely NULL. Seek each ID using a
+            // closed range even when ANALYZE predicts equality matches the whole table.
+            // Outer IN preserves the original OR semantics if both IDs match.
+            @" AND r.Id IN (
+                SELECT f.Id FROM json_each($ids) j CROSS JOIN DebtRows f
+                WHERE f.FuelAccountId BETWEEN j.value AND j.value
+                UNION ALL
+                SELECT m.Id FROM json_each($ids) k CROSS JOIN DebtRows m
+                WHERE m.MoneyAccountId BETWEEN k.value AND k.value)";
         if (activeOnly)
-            filter = @" AND EXISTS (SELECT 1 FROM DebtAccounts a
+            filter = @" AND COALESCE(r.FuelAccountId,r.MoneyAccountId) IN (
+                SELECT a.Id FROM DebtAccounts a
                 JOIN Debtors d ON d.Id = COALESCE(a.MainOfDebtorId,a.DebtorId)
-                WHERE a.Id = COALESCE(r.FuelAccountId,r.MoneyAccountId)
-                AND a.DeletedAt IS NULL AND d.DeletedAt IS NULL AND d.IsNoInvoice = 0)";
+                WHERE a.DeletedAt IS NULL AND d.DeletedAt IS NULL AND d.IsNoInvoice = 0)";
         var sql = @"
             SELECT AccountId, Money, Fuel,
                    SUM(Liters)          AS SumLiters,
@@ -862,6 +879,28 @@ public sealed partial class DebtorService
     }
 
     /// <summary>فهرستِ جدول‌های آرشیوِ یک حساب — تازه‌ترین اول، مثل سایت.</summary>
+    public sealed record ArchiveWindow(List<DebtTableArchive> Items, int FirstNumber, bool Newer, bool Older);
+
+    public ArchiveWindow ReadArchives(long accountId, long? edge = null, bool newer = false)
+    {
+        _perm.Require(Permission.ViewData);
+        using var db = _dbf.Create();
+        db.Database.OpenConnection();
+        var cn = (Microsoft.Data.Sqlite.SqliteConnection)db.Database.GetDbConnection();
+        using var snapshot = cn.BeginTransaction(deferred: true);
+        using var enlist = db.Database.UseTransaction(snapshot);
+        var all = db.DebtTableArchives.AsNoTracking().Where(x => x.AccountId == accountId);
+        var query = all;
+        if (edge.HasValue)
+            query = newer ? all.Where(x => x.Id > edge.Value) : all.Where(x => x.Id < edge.Value);
+        var batch = (newer ? query.OrderBy(x => x.Id) : query.OrderByDescending(x => x.Id)).Take(8).ToList();
+        if (newer) batch.Reverse();
+        if (batch.Count == 0) return new(batch, 0, false, false);
+        var first = batch[0].Id;
+        int number = all.Count(x => x.Id <= first);
+        return new(batch, number, all.Any(x => x.Id > first), number > batch.Count);
+    }
+
     public async Task<List<DebtTableArchive>> ListArchivesAsync(long accountId,
                                                                 CancellationToken ct = default)
     {

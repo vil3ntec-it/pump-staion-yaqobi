@@ -166,7 +166,7 @@ public sealed partial class MainViewModel
             // «قرض‌های کهنه» جلویش می‌ماند.
             s.OpenSub = null;
             await s.OnActivatedAsync();
-            await QueueBannerRefreshAsync();
+            await RefreshAfterNavigationAsync();
             return;
         }
         if (Current is not null)
@@ -179,17 +179,6 @@ public sealed partial class MainViewModel
         Current = s;                       // نمونه‌ها زنده می‌مانند: هیچ ساختِ دوباره‌ای نیست
         s.PropertyChanged += OnSectionPropertyChanged;
         SyncContent();
-        //  ⛔ صفحهٔ تمام‌صفحه (پیام‌رسان، پروفایل) «آخرین بخش» نمی‌شود: «‹ برگشت»ِ
-        //  آن‌ها همان «آخرین بخش» را باز می‌کند و برنامهٔ فردا هم از همان‌جا بالا
-        //  می‌آید — پس هر دو دوباره روی همان صفحه می‌ماندند.
-        if (s.Id is not ("chat" or "account")) _settings.LastSection = s.Id;
-        //  ⛔ **نوشتنِ «آخرین بخش» روی نخِ رابط نمی‌ماند.** گزارشِ صاحب ریپو
-        //  (۱۴۰۵/۰۷/۰۵): «هر بخش رو باز می‌کنم جدول‌ها یک ثانیه بعد میان.»
-        //  ریشه دقیقاً همین خط بود: `Save()` یک نوشتنِ بادوام است
-        //  (`Flush(true)` + `File.Replace`)، و این‌جا **بینِ** نشان دادنِ صفحه
-        //  و خواندنِ داده‌اش می‌نشست — یعنی ردیف‌ها پشتِ یک `fsync` معطل
-        //  می‌ماندند. شرحِ کامل بالای `AppSettings.SaveSoon`.
-        _settings.SaveSoon();
         // ⚠️ اگر همین حالا خوانده شد و فعال‌سازی همان خواندن است، دوباره نه
         var fresh = await s.EnsureLoadedAsync();
         //  ⛔ و اگر فعال‌سازی فقط دفتر را می‌خواند و از آخرین بار **هیچ
@@ -198,7 +187,24 @@ public sealed partial class MainViewModel
         if (!(fresh && s.ActivationRepeatsLoad) && !s.ActivationCanBeSkipped)
             await s.OnActivatedAsync();
         s.MarkActivationSeen();
-        await QueueBannerRefreshAsync();
+        // Persist only a completed landing. A stalled/failed page must not
+        // become the next startup destination, nor may a late load win a race.
+        if (ReferenceEquals(Current, s) && s.IsLoaded && s.Id is not ("chat" or "account"))
+        {
+            _settings.LastSection = s.Id;
+            _settings.SaveSoon();
+        }
+        await RefreshAfterNavigationAsync();
+    }
+
+    // A section's own data must be ready before GoAsync completes. The shared
+    // company/debt rollup can finish independently on a large ledger.
+    private Task RefreshAfterNavigationAsync()
+    {
+        var work = QueueBannerRefreshAsync();
+        if (work.IsCompleted) return work;
+        var file = new System.IO.FileInfo(AppHost.Current.DbPath);
+        return file.Exists && file.Length >= 256L * 1024 * 1024 ? Task.CompletedTask : work;
     }
 
     /// <summary>

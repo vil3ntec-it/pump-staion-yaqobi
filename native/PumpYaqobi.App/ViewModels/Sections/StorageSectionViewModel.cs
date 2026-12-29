@@ -217,8 +217,8 @@ public sealed partial class StorageSectionViewModel : SectionViewModel
     //  سایه، همه در درختِ دیداری، همه با هر فریمِ اسکرول. همان چاله‌ای که
     //  ‎ExcelGrid.StickyRowLimit‎ برای جدول‌ها بست، این‌جا برای کارت‌ها باز بود.
     //
-    //  ⛔ ‎Purchases‎ همان فهرستِ کامل می‌ماند — موجودی، پول‌ها، PDF و «فی
-    //     لیتر» همه از آن حساب می‌شوند و یک ردیف هم کم نمی‌شود. فقط
+    //  موجودی از جمع دقیق خریدهای قدیمی و ردیف‌های خوانده‌شده به دست می‌آید.
+    //  چاپ همهٔ خریدها را از همان دفتر می‌خواند. فقط
     //     **کارت‌ها** پنجره دارند: تازه‌ترین ‎PurchasePage‎ تا، و دکمهٔ
     //     «خریدهای قدیمی‌تر» هر بار همان‌قدر دیگر می‌آورد (همان الگوی
     //     ‎ShowOlder‎ِ بک‌اپ و سطلِ زباله).
@@ -231,9 +231,14 @@ public sealed partial class StorageSectionViewModel : SectionViewModel
     public ObservableCollection<PurchaseRowViewModel> PurchaseCards { get; } = new();
 
     private int _purchaseLimit = PurchasePage;
+    private PumpYaqobi.Services.Data.PurchaseTail _tail;
+    private CancellationTokenSource? _purchaseRead;
+    [ObservableProperty] private bool _readingBook;
+    private (int Date, long Id) _purchaseAnchor;
+    private long _bookRevision;
 
     /// <summary>چند خرید پشتِ دکمهٔ «قدیمی‌تر» مانده.</summary>
-    public int HiddenPurchaseCount => Math.Max(0, Purchases.Count - PurchaseCards.Count);
+    public int HiddenPurchaseCount => Math.Max(0, Purchases.Count + _tail.Count - PurchaseCards.Count);
     public bool HasHiddenPurchases => HiddenPurchaseCount > 0;
     public string MorePurchasesText =>
         "⬇️ " + Shamsi.Money(Math.Min(PurchasePage, HiddenPurchaseCount)) + " خریدِ قدیمی‌تر (" +
@@ -262,6 +267,30 @@ public sealed partial class StorageSectionViewModel : SectionViewModel
     [RelayCommand]
     private void ShowMorePurchases()
     {
+        if (_tail.Count != 0 && _purchaseLimit + PurchasePage > Purchases.Count)
+        {
+            if (_bookRevision != PumpYaqobi.Services.Data.DataVersion.Purchases)
+            {
+                _ = CrashGuard.RunAsync("خواندن دوبارهٔ خریدها", LoadAsync);
+                return;
+            }
+            var rows = _host.StorageData.OlderPurchases(Fuel, _purchaseAnchor.Date, _purchaseAnchor.Id,
+                Math.Min(_tail.Count, PurchasePage));
+            if (rows.Count != Math.Min(_tail.Count, PurchasePage) ||
+                _bookRevision != PumpYaqobi.Services.Data.DataVersion.Purchases)
+            {
+                _ = CrashGuard.RunAsync("خواندن دوبارهٔ خریدها", LoadAsync);
+                return;
+            }
+            foreach (var p in rows)
+            {
+                var card = Track(new PurchaseRowViewModel(p, this));
+                card.Index = _tail.Count;
+                _tail = _tail.Remove(p);
+                _purchaseAnchor = (p.DateKey, p.Id);
+                Purchases.Add(card);
+            }
+        }
         _purchaseLimit += PurchasePage;
         SyncPurchaseCards();
     }
@@ -282,7 +311,94 @@ public sealed partial class StorageSectionViewModel : SectionViewModel
     /// </summary>
     [ObservableProperty] private bool _isDipOpen;
 
-    partial void OnIsDipOpenChanged(bool v) => OnPropertyChanged(nameof(IsBuyListVisible));
+    partial void OnIsDipOpenChanged(bool v)
+    {
+        OnPropertyChanged(nameof(IsBuyListVisible));
+        ResumeDipTotals();
+    }
+
+    [ObservableProperty] private bool _olderDipsVisible;
+    [ObservableProperty] private bool _newerDipsVisible;
+    private bool PagedDips => OlderDipsVisible || NewerDipsVisible;
+    private decimal _bookAdjustment;
+    private (long Count, decimal Difference, decimal Applied)? _dipTotals;
+    private List<double> _latestTrend = new();
+    private CancellationTokenSource? _countingDips;
+    private bool _away;
+    private long _dipRevision;
+
+    protected override void OnVisibilityChanged(bool shown)
+    {
+        _away = !shown;
+        ResumeDipTotals();
+    }
+
+    private void ResumeDipTotals()
+    {
+        if (_away || !IsDipOpen || !PagedDips)
+        {
+            _countingDips?.Cancel();
+            _countingDips = null;
+            return;
+        }
+        if (_dipTotals.HasValue || _countingDips != null) return;
+        var (data, fuel, ledger) = (_host.StorageData, Fuel, _host.DbPath);
+        _ = CrashGuard.RunAsync("جمع میله‌زنی", async () =>
+        {
+            using var read = _countingDips = new CancellationTokenSource();
+            try
+            {
+                var totals = await Task.Run(() => data.ReadDipTotals(fuel, read.Token), read.Token);
+                if (read.IsCancellationRequested || fuel != Fuel || ledger != _host.DbPath) return;
+                _dipTotals = totals;
+                OnPropertyChanged(nameof(DipTotalCells));
+            }
+            catch (OperationCanceledException) when (read.IsCancellationRequested) { }
+            finally { if (_countingDips == read) _countingDips = null; }
+        });
+    }
+
+    private void ResetDipSummary()
+    {
+        _countingDips?.Cancel();
+        _countingDips = null;
+        _dipTotals = null;
+        if (!NewerDipsVisible)
+            _latestTrend = Dips.Take(30).Reverse().Select(d => (double)(d.Measured - d.Expected)).ToList();
+        else
+            _latestTrend = _host.StorageData.ReadDipPage(Fuel).Rows.Take(30).Reverse()
+                .Select(d => (double)(d.Measured - d.Expected)).ToList();
+        ResumeDipTotals();
+        RefreshDipTotals();
+    }
+
+    private void SetDips(List<TankDip> rows, bool older, bool newer)
+    {
+        OlderDipsVisible = older;
+        NewerDipsVisible = newer;
+        Dips.Clear();
+        foreach (var d in rows) Dips.Add(new DipRowViewModel(d, this));
+    }
+
+    [RelayCommand] private Task OlderDipsAsync() => MoveDipsAsync(false);
+    [RelayCommand] private Task NewerDipsAsync() => MoveDipsAsync(true);
+    private async Task MoveDipsAsync(bool newer)
+    {
+        if (Dips.Count == 0 || (newer ? !NewerDipsVisible : !OlderDipsVisible)) return;
+        var (data, fuel, ledger) = (_host.StorageData, Fuel, _host.DbPath);
+        var revision = ++_dipRevision;
+        foreach (var row in Dips.ToArray()) await row.FlushAsync();
+        if (revision != _dipRevision || fuel != Fuel || ledger != _host.DbPath || Dips.Count == 0) return;
+        var anchor = (newer ? Dips[0] : Dips[^1]).Entity;
+        var key = (anchor.DateKey, anchor.Id);
+        // Do not queue a bounded interactive seek behind a full ledger scan.
+        var page = await Task.Factory.StartNew(() => data.ReadDipPage(fuel, key, newer),
+            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        if (revision != _dipRevision || fuel != Fuel || ledger != _host.DbPath || Dips.Any(d => d.IsDirty)) return;
+        if (page.Rows.Count == 0) return;
+        SetDips(page.Rows, newer || page.More, !newer || page.More);
+        RefreshDipTotals();
+    }
 
     /// <summary>فهرستِ خریدها فقط وقتی که میله‌زنی باز نباشد.</summary>
     public bool IsBuyListVisible => !IsDipOpen;
@@ -298,11 +414,13 @@ public sealed partial class StorageSectionViewModel : SectionViewModel
     {
         get
         {
-            var diff = Dips.Sum(d => d.Measured - d.Expected);
-            var applied = Dips.Where(d => d.ApplyToBook).Sum(d => d.Measured - d.Expected);
+            if (PagedDips && !_dipTotals.HasValue)
+                return new[] { new TotalCell("اندازه‌گیری‌ها", "…", column: TotalCell.NoColumn) };
+            var diff = _dipTotals?.Difference ?? Dips.Sum(d => d.Measured - d.Expected);
+            var applied = _dipTotals?.Applied ?? Dips.Where(d => d.ApplyToBook).Sum(d => d.Measured - d.Expected);
             return new[]
             {
-                new TotalCell("اندازه‌گیری‌ها", Shamsi.Money(Dips.Count), column: TotalCell.NoColumn),
+                new TotalCell("اندازه‌گیری‌ها", Shamsi.Money(_dipTotals?.Count ?? Dips.Count), column: TotalCell.NoColumn),
                 new TotalCell("جمعِ اختلاف", Shamsi.Money(diff), diff < 0m ? "Pump.Danger" : "Pump.Ok", "اختلاف"),
                 new TotalCell("رفته به دفتر", Shamsi.Money(applied), "Pump.Info"),
             };
@@ -321,9 +439,9 @@ public sealed partial class StorageSectionViewModel : SectionViewModel
     /// کمبودِ کم‌کمِ هر روز (نشت، دزدی، تبخیر) فقط در همین روند دیده می‌شود. ⚠️ فقط نمایش.
     /// </summary>
     public IReadOnlyList<double> DipTrend =>
-        Dips.Take(30).Reverse().Select(d => (double)(d.Measured - d.Expected)).ToList();
+        NewerDipsVisible ? _latestTrend : Dips.Take(30).Reverse().Select(d => (double)(d.Measured - d.Expected)).ToList();
 
-    public bool HasDipTrend => Dips.Count >= 2;
+    public bool HasDipTrend => NewerDipsVisible ? _latestTrend.Count >= 2 : Dips.Count >= 2;
 
     /// <summary>آبِ تهِ مخزن (لیتر) — کادرِ کنارِ لیترِ میله‌زنی؛ خالی یعنی آب نبود.</summary>
     [ObservableProperty] private string _dipWater = "";
@@ -686,30 +804,62 @@ public sealed partial class StorageSectionViewModel : SectionViewModel
 
     /// <summary>‎pdfStorage(fuelType)‎ — ورقِ همان مخزنی که باز است.</summary>
     [RelayCommand]
-    private Task PdfAsync()
+    private async Task PdfAsync()
     {
-        var buys = Purchases.Select(p => p.Entity).ToList();
+        if (_purchaseRead != null) return;
+        if (_tail.Count != 0 && _bookRevision != PumpYaqobi.Services.Data.DataVersion.Purchases)
+        {
+            var ledger = _host.DbPath;
+            var fuel = Fuel;
+            await LoadAsync();
+            if (ledger != _host.DbPath || fuel != Fuel || _purchaseRead != null ||
+                _bookRevision != PumpYaqobi.Services.Data.DataVersion.Purchases) return;
+        }
+        IReadOnlyCollection<FuelPurchase> buys = _tail.Count == 0
+            ? Purchases.Select(p => p.Entity).ToList()
+            : _host.StorageData.ReportPurchases(Fuel, Purchases.Count + _tail.Count, _bookRevision);
         var input = new StorageReportInput(Fuel, buys, _tank, DocDates.Line());
-        return Documents.ShowAsync(() => new StorageReport(input, Calc), "مخزن " + FuelLabel);
+        await Documents.ShowAsync(() => new StorageReport(input, Calc), "مخزن " + FuelLabel);
     }
 
     protected override async Task LoadAsync()
     {
         _soldCache = null;   // تیلِ دیگر ⇒ فروشِ دیگر؛ تا حسابِ کاملِ بعدی از دیتابیس
-        var buys = await _host.StorageData.PurchasesAsync(Fuel);
+        ++_dipRevision;
+        _countingDips?.Cancel();
+        _purchaseRead?.Cancel();
+        using var read = _purchaseRead = new CancellationTokenSource();
+        ReadingBook = true;
+        var (service, fuel, ledger) = (_host.StorageData, Fuel, _host.DbPath);
+        var revision = PumpYaqobi.Services.Data.DataVersion.Purchases;
+        PumpYaqobi.Services.Data.PurchaseBook book;
+        try
+        {
+            book = new System.IO.FileInfo(ledger).Length >= 32L * 1024 * 1024
+                ? await Task.Run(() => service.ReadPurchaseBook(fuel, read.Token), read.Token)
+                : service.ReadPurchaseBook(fuel, read.Token);
+        }
+        catch (OperationCanceledException) when (read.IsCancellationRequested) { return; }
+        finally
+        {
+            if (_purchaseRead == read) { _purchaseRead = null; ReadingBook = false; }
+        }
+        if (read.IsCancellationRequested || ledger != _host.DbPath || fuel != Fuel) return;
+        var buys = book.Head;
+        _bookRevision = revision;
+        _tail = book.Tail;
+        _purchaseAnchor = buys.Count == 0 ? default : (buys[^1].DateKey, buys[^1].Id);
         Purchases.Clear();
         foreach (var p in buys) Purchases.Add(Track(new PurchaseRowViewModel(p, this)));
 
-        for (var i = 0; i < Purchases.Count; i++) Purchases[i].Index = Purchases.Count - i;
+        for (var i = 0; i < Purchases.Count; i++) Purchases[i].Index = Purchases.Count + _tail.Count - i;
         //  تیلِ دیگر یا خواندنِ دوباره ⇒ پنجره از سر: تازه‌ترین‌ها
         _purchaseLimit = PurchasePage;
         SyncPurchaseCards();
 
-        var dips = await _host.StorageData.DipsAsync(Fuel);
-        Dips.Clear();
-        foreach (var d in dips) Dips.Add(new DipRowViewModel(d, this));
-        RefreshDipTotals();
-        RefreshDipTotals();
+        var dips = service.ReadDipPage(fuel);
+        SetDips(dips.Rows, dips.More, false);
+        ResetDipSummary();
 
         //  ⛔ پر کردنِ کادرها چیزی روی تنظیمات نمی‌نویسد (۱۴۰۵/۰۷/۱۶) — پیش از این
         //  نخستین باز شدنِ «مخزن» ظرفیتِ پیش‌فرضِ ۱۰٬۰۰۰ را ذخیره می‌کرد (و اجازهٔ
@@ -757,19 +907,35 @@ public sealed partial class StorageSectionViewModel : SectionViewModel
         ShowTank(sold, _avgCache);
     }
 
+    private int _tankRequest;
+
     private async Task RecalcAsync()
     {
+        var request = ++_tankRequest;
+        var storage = _host.StorageData;
+        var selected = Fuel;
+        var path = _host.DbPath;
+        bool Stale() => request != _tankRequest || selected != Fuel || path != _host.DbPath ||
+                        !ReferenceEquals(storage, _host.StorageData);
         // ⛔ فقط ستونِ ‎Sale‎ — نه کلِ پارچه‌های پنج سال با هر دو شیفت (۱۴۰۵/۰۷/۱۳).
         //  این تابع با هر باز شدنِ بخش **و هر ویرایشِ هر خرید** می‌دود.
-        var sold = (await _host.StorageData.ShiftSumsAsync(Fuel)).Sale;
-        var avg = await _host.StorageData.AvgDailySaleAsync(Fuel);
+        if (PagedDips)
+        {
+            var adjustment = await Task.Run(() => storage.DipAdjustment(selected));
+            if (Stale()) return;
+            _bookAdjustment = adjustment;
+        }
+        var (sold, avg) = await Task.Run(async () =>
+            (storage.SoldLiters(selected), await storage.AvgDailySaleAsync(selected)));
+        if (Stale()) return;
         _soldCache = sold;
         _avgCache = avg;
         ShowTank(sold, avg);
 
         // فیِ لیترِ خرید و تاریخِ آخرین خرید — همان دو عددِ «خلاصه پول‌ها». فی = همان خریدی
         // که الان از مخزن کشیده می‌شود (‎RefreshBuyPerLiterAsync‎، ۱۴۰۵/۰۷/۲۲)
-        await _host.StorageData.RefreshBuyPerLiterAsync(Fuel);
+        await storage.RefreshBuyPerLiterAsync(selected);
+        if (Stale()) return;
         PerLiter = Shamsi.Money(Math.Round(
             _host.Settings.GetDecimal(Fuel == FuelType.Diesel
                 ? PumpYaqobi.Services.Data.SettingsService.BuyPerLiterDiesel
@@ -785,8 +951,12 @@ public sealed partial class StorageSectionViewModel : SectionViewModel
         var threshold = _host.Settings.GetDecimal(
             PumpYaqobi.Services.Data.SettingsService.LowStockThreshold, 1000m);
         // میله‌زنی‌ها هم به موجودی می‌رسند: «برابر کردنِ دفتر با عددِ واقعی»
-        var t = Calc.Tank(Purchases.Select(p => p.Entity), sold, threshold,
-                          Dips.Select(d => d.Entity));
+        IEnumerable<TankDip> adjustments = PagedDips
+            ? new[] { new TankDip { BookAdjust = _bookAdjustment } }
+            : Dips.Select(d => d.Entity);
+        var t = _tail.Count == 0
+            ? Calc.Tank(Purchases.Select(p => p.Entity), sold, threshold, adjustments)
+            : Calc.Tank(_tail.WithHead(Purchases.Select(p => p.Entity)), sold, threshold, adjustments);
 
         Current = Shamsi.Money(Math.Round(t.Display, 0, MidpointRounding.AwayFromZero));
         TotalIn = Shamsi.Money(Math.Round(t.In, 0, MidpointRounding.AwayFromZero));
@@ -827,6 +997,7 @@ public sealed partial class StorageSectionViewModel : SectionViewModel
     public async Task SaveDipAsync(TankDip d)
     {
         await _host.StorageData.SaveDipAsync(d);
+        ResetDipSummary();
         await RecalcAsync();
     }
 
@@ -880,7 +1051,14 @@ public sealed partial class StorageSectionViewModel : SectionViewModel
             Temperature = DipTemp.Trim().Length > 0 && Shamsi.IsReadable(DipTemp) ? Shamsi.Num(DipTemp) : null,
         };
         await _host.StorageData.SaveDipAsync(d);
-        Dips.Insert(0, new DipRowViewModel(d, this));
+        ++_dipRevision;
+        if (PagedDips || Dips.Count >= PumpYaqobi.Services.Data.StorageDataService.DipPageSize)
+        {
+            foreach (var row in Dips.ToArray()) await row.FlushAsync();
+            var page = _host.StorageData.ReadDipPage(Fuel);
+            SetDips(page.Rows, page.More, false);
+        }
+        else Dips.Insert(0, new DipRowViewModel(d, this));
 
         _host.Toast(diff < 0m
             ? "⚠️ " + Shamsi.Money(-diff) + " لیتر کم‌آمد نسبت به دفتر"
@@ -894,7 +1072,7 @@ public sealed partial class StorageSectionViewModel : SectionViewModel
         DipMeasured = "";
         DipWater = "";
         DipTemp = "";
-        RefreshDipTotals();
+        ResetDipSummary();
         await RecalcAsync();
     }
 
@@ -904,8 +1082,14 @@ public sealed partial class StorageSectionViewModel : SectionViewModel
     {
         if (row is null) return;
         await row.RetireWhileAsync(() => _host.Tools.DeleteDipAsync(row.Entity.Id));
+        ++_dipRevision;
         Dips.Remove(row);
-        RefreshDipTotals();
+        if (PagedDips && Dips.Count == 0)
+        {
+            var page = _host.StorageData.ReadDipPage(Fuel);
+            SetDips(page.Rows, page.More, false);
+        }
+        ResetDipSummary();
         await RecalcAsync();
     }
 }

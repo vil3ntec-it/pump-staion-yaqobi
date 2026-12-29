@@ -44,6 +44,83 @@ public class ToolsServiceTests : IDisposable
 
     // ── تخلیهٔ تانکر ───────────────────────────────────────────────────────
     [Fact]
+    public async Task Debt_rolls_do_not_reuse_mutable_people_or_survive_raw_commits_and_deletion()
+    {
+        var (tools, _, factory) = Host();
+        await using (var db = factory.Create())
+        {
+            var person = new Debtor { Name = "sample", LegacyId = "summary-1" };
+            person.MainAccount.FuelRows.Add(new DebtRow { Liters = 1.123456789m, DateKey = 14050101 });
+            person.MainAccount.FuelRows.Add(new DebtRow { Liters = 0.000000001m, DateKey = 14050102 });
+            db.Debtors.Add(person);
+            await db.SaveChangesAsync();
+        }
+        var first = Assert.Single(await tools.DebtSummaryAsync(false));
+        Assert.Equal(1.123456790m, first.Figures.Bardagi);
+        first.Person.MainAccount.FuelRows.Clear();
+        Assert.Equal(first.Figures, Assert.Single(await tools.AgingAsync(AgingFilter.All)).Figures);
+        Assert.Empty(await tools.DebtSummaryAsync(true));
+        // Change only a value. Counts, IDs and the in-process EF save counter stay unchanged.
+        await using (var samePool = factory.Create())
+            await samePool.Database.ExecuteSqlRawAsync("UPDATE DebtRows SET Liters='9.25' WHERE DateKey=14050101");
+        Assert.Equal(9.250000001m, Assert.Single(await tools.DebtSummaryAsync(false)).Figures.Bardagi);
+        await using var other = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_file};Pooling=False");
+        await other.OpenAsync();
+        using var cmd = other.CreateCommand();
+        cmd.CommandText = "UPDATE DebtRows SET DeletedAt='2025-01-01' WHERE DateKey=14050102";
+        Assert.Equal(1, cmd.ExecuteNonQuery());
+        Assert.Equal(9.25m, Assert.Single(await tools.DebtSummaryAsync(false)).Figures.Bardagi);
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => tools.DebtSummaryAsync(false, cancelled.Token));
+    }
+
+    [Fact]
+    public async Task Unload_pages_cover_tied_dates_and_keep_whole_book_totals()
+    {
+        var (tools, _, factory) = Host();
+        using (var db = factory.Create())
+        {
+            for (int i = 0; i < 410; i++)
+                db.TankerUnloads.Add(new TankerUnload
+                {
+                    DateKey = i < 65 ? 14040501 : 14040502,
+                    Manifest = 100.375m, Actual = i % 4 == 0 ? 101m : 90m + i % 10,
+                    Driver = i % 3 == 0 ? "  A " : i % 3 == 2 ? " " : "B", Company = "X",
+                    DeletedAt = i % 12 == 0 ? DateTime.UtcNow : null
+                });
+            await db.SaveChangesAsync();
+        }
+        var all = await tools.UnloadsAsync();
+        var page = await tools.UnloadPageAsync();
+        Assert.False(page.Previous);
+        var ids = new List<long>();
+        while (true)
+        {
+            ids.AddRange(page.Rows.Select(r => r.Id));
+            Assert.True(ids.Count <= all.Count);
+            if (!page.Next) break;
+            var last = page.Rows.Last();
+            var forward = await tools.UnloadPageAsync(new(last.DateKey, last.Id));
+            var first = forward.Rows.First();
+            var back = await tools.UnloadPageAsync(new(first.DateKey, first.Id), reverse: true);
+            Assert.Equal(page.Rows.Select(r => r.Id), back.Rows.Select(r => r.Id));
+            page = forward;
+        }
+        Assert.Equal(all.Select(r => r.Id), ids);
+        var summary = await tools.UnloadSummaryAsync(default);
+        Assert.Equal(all.Count, summary.Count);
+        Assert.Equal(all.Sum(x => x.Manifest), summary.Manifest);
+        Assert.Equal(all.Sum(x => x.Actual), summary.Actual);
+        decimal Loss(TankerUnload u) => Math.Max(u.Manifest - u.Actual, 0m);
+        Assert.Equal(all.Sum(Loss), summary.Short);
+        Assert.Equal(new UnloadGroup("X", all.Count, all.Sum(Loss)), Assert.Single(summary.Companies));
+        Assert.Equal(all.Where(x => !string.IsNullOrWhiteSpace(x.Driver)).GroupBy(x => x.Driver!.Trim())
+            .Select(g => new UnloadGroup(g.Key, g.Count(), g.Sum(Loss))).OrderByDescending(g => g.Short), summary.Drivers);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => tools.UnloadSummaryAsync(new CancellationToken(true)));
+    }
+
+    [Fact]
     public async Task Unload_NeedsBothManifestAndActual()
     {
         var (tools, _, _) = Host();
@@ -102,6 +179,43 @@ public class ToolsServiceTests : IDisposable
 
     // ── تاریخچهٔ نرخ ───────────────────────────────────────────────────────
     [Fact]
+    public async Task RateHistory_PreservesOlderRowsAfterRecordingANewPrice()
+    {
+        var (tools, _, factory) = Host();
+        using (var db = factory.Create())
+        {
+            for (int i = 0; i < 612; i++)
+                db.RateHistory.Add(new RateHistoryEntry { DateKey = 14050301, Fuel = FuelType.Diesel,
+                    Rate = i + 1.25m, DeletedAt = i == 3 ? DateTime.UtcNow : null });
+            await db.SaveChangesAsync();
+        }
+        var original = await tools.RateHistoryAsync();
+        Assert.Equal(611, original.Count);
+        Assert.True(await tools.RecordRateAsync(FuelType.Petrol, 99.375m));
+        Assert.False(await tools.RecordRateAsync(FuelType.Diesel, 612.25m));
+        var expected = await tools.RateHistoryAsync();
+        Assert.Equal(612, expected.Count);
+        Assert.Equal(original.Select(x => x.Id), expected.Skip(1).Select(x => x.Id));
+        var ids = new List<long>();
+        var page = await tools.RatePageAsync(null, false);
+        while (true)
+        {
+            ids.AddRange(page.Rows.Select(x => x.Id));
+            Assert.True(ids.Count <= expected.Count);
+            if (!page.More) break;
+            var next = await tools.RatePageAsync(page.Rows.Last().Id, false);
+            var back = await tools.RatePageAsync(next.Rows.First().Id, true);
+            Assert.Equal(page.Rows.Select(x => x.Id), back.Rows.Select(x => x.Id));
+            page = next;
+        }
+        Assert.Equal(expected.Select(x => x.Id), ids);
+        var printed = new List<long>();
+        tools.ForEachRate(factory.DbPath, e => printed.Add(e.Id));
+        Assert.Equal(ids, printed);
+        Assert.Throws<InvalidOperationException>(() => tools.ForEachRate("another.db", _ => { }));
+    }
+
+    [Fact]
     public async Task RateHistory_OnlyRecordsRealChanges()
     {
         var (tools, _, _) = Host();
@@ -134,6 +248,46 @@ public class ToolsServiceTests : IDisposable
         Assert.Single(list);
         Assert.Equal(StaffSettleKind.Short, list[0].Kind);
         Assert.Equal("کریم", list[0].NameKey);
+    }
+
+    [Fact]
+    public async Task Streamed_shortages_match_split_graph_for_ties_nights_and_legacy_amounts()
+    {
+        var (tools, _, factory) = Host();
+        await using var db = factory.Create();
+        for (int i = 0; i < 267; i++)
+        {
+            var entry = new WaraqEntry { DateKey = i < 237 ? 14050610 : 14050702,
+                DateShamsi = i < 237 ? "1405/06/10" : "1405/07/02" };
+            foreach (var kind in new[] { ShiftKind.Night, ShiftKind.Day })
+            {
+                var shift = new WaraqShift { Kind = kind, WorkerName = i % 4 == 0 ? " " : i % 2 == 0 ? " کريم " : "کریم",
+                    PricePerLiter = 60.25m, FabricDebt = 1.25m };
+                shift.Pumps.Add(new WaraqPump { Num = 1, Debt = i % 5 == 0 ? 300m : 4m, Fuel = FuelType.Petrol });
+                shift.Transactions.Add(new WaraqTransaction { Type = WaraqTxnType.Debt, Name = "A",
+                    AmountAuto = i % 3 == 0 ? null : i % 2 == 0, Liters = .75m, Amount = 13.126m });
+                shift.Transactions.Add(new WaraqTransaction { Type = WaraqTxnType.Expense, Amount = 1.001m,
+                    Name = "B", DeletedAt = i % 6 == 0 ? DateTime.UtcNow : null });
+                entry.Shifts.Add(shift);
+            }
+            db.WaraqEntries.Add(entry);
+        }
+        await db.SaveChangesAsync();
+        var staff = new StaffShortService(new WaraqService());
+        foreach (var period in new[] { ProfitPeriod.All, ProfitPeriod.FromKey("1405/06"), ProfitPeriod.FromKey("1405/07") })
+        {
+            var q = db.WaraqEntries.AsNoTracking().AsSplitQuery()
+                .Include(w => w.Shifts).ThenInclude(s => s.Pumps)
+                .Include(w => w.Shifts).ThenInclude(s => s.Transactions).AsQueryable();
+            if (period.Keys is { } k) q = q.Where(w => w.DateKey >= k.Lo && w.DateKey <= k.Hi);
+            var full = await q.OrderByDescending(w => w.DateKey).ToListAsync();
+            var result = await tools.StaffShortPeriodAsync(period);
+            Assert.NotEmpty(result.Lines);
+            Assert.Equal(staff.RowsFor(full, result.Settles, period), result.Rows);
+            Assert.Equal(staff.Lines(full), result.Lines);
+        }
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            tools.StaffShortPeriodAsync(ProfitPeriod.All, new CancellationToken(true)));
     }
 
     [Fact]

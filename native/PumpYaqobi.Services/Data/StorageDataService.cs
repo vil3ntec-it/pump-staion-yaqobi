@@ -16,7 +16,7 @@ namespace PumpYaqobi.Services.Data;
 ///   ۱) «فی لیترِ خرید» همان سوخت به‌روز می‌شود.
 ///   ۲) همان خرید در حسابِ شرکتِ هم‌نامِ فروشنده هم ثبت می‌شود.
 /// </summary>
-public sealed class StorageDataService
+public sealed partial class StorageDataService
 {
     private readonly PumpDbFactory _dbf;
     private readonly PermissionService _perm;
@@ -319,7 +319,7 @@ public sealed class StorageDataService
         await using var db = _dbf.Create();
         var q = db.Reports.AsNoTracking().Where(r => r.Fuel == fuel);
         if (keys is { } k) q = q.Where(r => r.DateKey >= k.Lo && r.DateKey <= k.Hi);
-        var rows = await q
+        var rows = q
                            .Select(r => new
                            {
                                DaySale = (decimal?)r.DayShift!.Sale,
@@ -327,10 +327,14 @@ public sealed class StorageDataService
                                NightSale = (decimal?)r.NightShift!.Sale,
                                NightProfit = (decimal?)r.NightShift!.Profit,
                            })
-                           .ToListAsync(ct);
+                           .AsEnumerable();
+        // The SQLite provider reads synchronously. Avoid the asynchronous
+        // iterator state machine per row while retaining bounded memory.
         decimal sale = 0, profit = 0;
+        ct.ThrowIfCancellationRequested();
         foreach (var r in rows)
         {
+            ct.ThrowIfCancellationRequested();
             sale += (r.DaySale ?? 0m) + (r.NightSale ?? 0m);
             profit += (r.DayProfit ?? 0m) + (r.NightProfit ?? 0m);
         }
@@ -346,15 +350,41 @@ public sealed class StorageDataService
     {
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
-        var keys = await db.Reports.AsNoTracking().Where(r => r.Fuel == fuel && r.DateKey > 0)
-            .Select(r => r.DateKey).Distinct().OrderByDescending(k => k).Take(days).ToListAsync(ct);
-        if (keys.Count == 0) return 0m;
-        var lo = keys.Min();
-        var rows = await db.Reports.AsNoTracking().Where(r => r.Fuel == fuel && r.DateKey >= lo)
-            .Select(r => new { D = (decimal?)r.DayShift!.Sale, N = (decimal?)r.NightShift!.Sale })
-            .ToListAsync(ct);
-        var sum = rows.Sum(r => (r.D ?? 0m) + (r.N ?? 0m));
-        return sum <= 0m ? 0m : sum / keys.Count;
+        // DISTINCT with ORDER BY can select a fuel-only index, sort all
+        // matching reports and only then apply LIMIT. Seek once per day,
+        // skipping all the other reports with the same date.
+        await db.Database.OpenConnectionAsync(ct);
+        var connection = (Microsoft.Data.Sqlite.SqliteConnection)db.Database.GetDbConnection();
+        using var snapshot = connection.BeginTransaction(deferred: true);
+        using var enlist = db.Database.UseTransaction(snapshot);
+        using var cmd = connection.CreateCommand();
+        cmd.Transaction = snapshot;
+        cmd.CommandText = """
+            SELECT DateKey FROM Reports INDEXED BY IX_Reports_Fuel_DateKey
+            WHERE Fuel=$fuel AND DeletedAt IS NULL AND DateKey>0 AND DateKey<$before
+            ORDER BY DateKey DESC LIMIT 1
+            """;
+        cmd.Parameters.AddWithValue("$fuel", (int)fuel);
+        var before = cmd.Parameters.AddWithValue("$before", (long)int.MaxValue + 1);
+        int lo = 0, count = 0;
+        while (days < 0 || count < days)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (cmd.ExecuteScalar() is not long day) break;
+            lo = checked((int)day);
+            before.Value = day;
+            count++;
+        }
+        if (count == 0) return 0m;
+        var rows = db.Reports.AsNoTracking().Where(r => r.Fuel == fuel && r.DateKey >= lo)
+            .Select(r => new { D = (decimal?)r.DayShift!.Sale, N = (decimal?)r.NightShift!.Sale });
+        decimal sum = 0;
+        foreach (var r in rows)
+        {
+            ct.ThrowIfCancellationRequested();
+            sum += (r.D ?? 0m) + (r.N ?? 0m);
+        }
+        return sum <= 0m ? 0m : sum / count;
     }
 
     /// <summary>ماه‌هایی که پارچه دارند («1405/07») — فقط برای کشوی دورهٔ مفاد/ضرر.</summary>
@@ -362,12 +392,62 @@ public sealed class StorageDataService
     {
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
-        var keys = await db.Reports.AsNoTracking().Where(r => r.DateKey > 0)
-                           .Select(r => r.DateKey / 100).Distinct().ToListAsync(ct);
-        return keys.Select(k => $"{k / 100:0000}/{k % 100:00}").ToList();
+        return await ReportDates.MonthsAsync(db, null, ct);
     }
 
     // ── میله‌زنی ───────────────────────────────────────────────────────────
+    // BookAdjust is decimal TEXT. Exclude only exact zero representations
+    // shared by old imports and EF. Never cast real adjustments to SQLite REAL.
+    private static IQueryable<TankDip> Adjustments(DbSet<TankDip> dips, FuelType fuel) =>
+        dips.FromSqlRaw("SELECT * FROM TankDips WHERE DeletedAt IS NULL AND BookAdjust NOT IN ('0','0.0')")
+            .AsNoTracking().Where(d => d.Fuel == fuel);
+
+    public decimal DipAdjustment(FuelType fuel, CancellationToken ct = default)
+    {
+        _perm.Require(Permission.ViewData);
+        using var db = _dbf.Create();
+        decimal sum = 0m;
+        foreach (var value in Adjustments(db.TankDips, fuel).OrderByDescending(d => d.DateKey)
+                     .ThenByDescending(d => d.Id).Select(d => d.BookAdjust))
+        {
+            ct.ThrowIfCancellationRequested();
+            sum += value;
+        }
+        return sum;
+    }
+
+    public const int DipPageSize = 128;
+
+    public (List<TankDip> Rows, bool More) ReadDipPage(FuelType fuel, (int Date, long Id)? anchor = null,
+        bool newer = false, CancellationToken ct = default)
+    {
+        _perm.Require(Permission.ViewData);
+        ct.ThrowIfCancellationRequested();
+        using var db = _dbf.Create();
+        return DatedPage.Read(db, db.TankDips.Where(d => d.Fuel == fuel), anchor, DipPageSize,
+            descending: !newer, previous: newer, ct);
+    }
+
+    public (long Count, decimal Difference, decimal Applied) ReadDipTotals(FuelType fuel, CancellationToken ct)
+    {
+        _perm.Require(Permission.ViewData);
+        ct.ThrowIfCancellationRequested();
+        using var db = _dbf.Create();
+        decimal difference = 0m, applied = 0m;
+        long count = 0;
+        foreach (var row in db.TankDips.AsNoTracking().Where(d => d.Fuel == fuel)
+                     .OrderByDescending(d => d.DateKey).ThenByDescending(d => d.Id)
+                     .Select(d => new { d.Measured, d.Expected, d.BookAdjust }))
+        {
+            ct.ThrowIfCancellationRequested();
+            var diff = row.Measured - row.Expected;
+            difference += diff;
+            if (row.BookAdjust != 0m) applied += diff;
+            count++;
+        }
+        return (count, difference, applied);
+    }
+
     public async Task<List<TankDip>> DipsAsync(FuelType fuel, CancellationToken ct = default)
     {
         _perm.Require(Permission.ViewData);
@@ -497,23 +577,73 @@ public sealed class StorageDataService
     public async Task<decimal?> RefreshBuyPerLiterAsync(FuelType fuel, CancellationToken ct = default)
     {
         await using var db = _dbf.Create();
-        var purchases = await db.FuelPurchases.AsNoTracking().Where(p => p.Fuel == fuel)
-                                .Select(p => new { p.Id, p.DateKey, p.Liters, p.PerLiter }).ToListAsync(ct);
-        if (purchases.Count == 0) return null;
-        var sales = db.Reports.AsNoTracking().Where(r => r.Fuel == fuel)
-            .Select(r => new { Day = (decimal?)r.DayShift!.Sale, Night = (decimal?)r.NightShift!.Sale });
-        var adjust = db.TankDips.AsNoTracking().Where(d => d.Fuel == fuel && d.BookAdjust != 0m)
-                             .Select(d => d.BookAdjust);
-        decimal sold = 0m, adjustment = 0m;
-        await foreach (var r in sales.AsAsyncEnumerable().WithCancellation(ct))
-            sold += (r.Day ?? 0m) + (r.Night ?? 0m);
-        await foreach (var change in adjust.AsAsyncEnumerable().WithCancellation(ct))
-            adjustment += change;
+        // Both fuel types are checked before the first shift form opens.
+        // Avoid compiling the purchase query for a new empty station.
+        // Match the integer enum mapping and the soft-delete filter.
+        await db.Database.OpenConnectionAsync(ct);
+        await using (var probe = db.Database.GetDbConnection().CreateCommand())
+        {
+            probe.CommandText = "SELECT EXISTS(SELECT 1 FROM FuelPurchases WHERE Fuel=$fuel AND DeletedAt IS NULL)";
+            var arg = probe.CreateParameter();
+            arg.ParameterName = "$fuel";
+            arg.Value = (int)fuel;
+            probe.Parameters.Add(arg);
+            ct.ThrowIfCancellationRequested();
+            if (await probe.ExecuteScalarAsync(ct) is 0L) return null;
+        }
+        // Only the immutable read runs off the dispatcher. Keep the price
+        // selection, settings update and their order on the calling context.
+        var path = _dbf.DbPath;
+        var revision = DataVersion.Current;
+        decimal sold;
+        if (new FileInfo(path).Length >= 64L * 1024 * 1024)
+        {
+            sold = await Task.Run(() => SoldForPrice(db, fuel, ct), ct);
+            if (path != _dbf.DbPath || db.Database.GetDbConnection().DataSource != path)
+                throw new InvalidOperationException("The station changed during the read.");
+            if (revision != DataVersion.Current) sold = SoldForPrice(db, fuel, ct);
+        }
+        else sold = SoldForPrice(db, fuel, ct);
+        // The price reader needs four columns from the ordered purchase
+        // stream. Avoid compiling three EF queries on the first shift card.
+        var connection = (Microsoft.Data.Sqlite.SqliteConnection)db.Database.GetDbConnection();
+        using var command = connection.CreateCommand();
+        command.Parameters.AddWithValue("$fuel", (int)fuel);
+        command.CommandText = """
+            SELECT BookAdjust FROM TankDips
+            WHERE DeletedAt IS NULL AND Fuel=$fuel AND BookAdjust NOT IN ('0','0.0')
+            """;
+        decimal adjustment = 0m;
+        using (var reader = command.ExecuteReader())
+            while (reader.Read())
+            {
+                ct.ThrowIfCancellationRequested();
+                adjustment += reader.GetDecimal(0);
+            }
         var consumed = sold - adjustment;
-        var ins = purchases.Select(p => new DrawIn(p.DateKey, p.Id, p.Liters, p.PerLiter)).ToList();
+        IEnumerable<DrawIn> OrderedLots()
+        {
+            command.CommandText = """
+                SELECT DateKey, Id, Liters, PerLiter FROM FuelPurchases
+                WHERE DeletedAt IS NULL AND Fuel=$fuel ORDER BY DateKey, Id
+                """;
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                ct.ThrowIfCancellationRequested();
+                yield return new DrawIn(reader.GetInt32(0), reader.GetInt64(1), reader.GetDecimal(2), reader.GetDecimal(3));
+            }
+        }
+        IEnumerable<DrawIn> ins = OrderedLots();
 
-        var tanks = await db.FuelTanks.AsNoTracking().Where(t => t.Fuel == fuel)
-                            .Select(t => new { t.Id, t.Num }).ToListAsync(ct);
+        var tanks = new List<(long Id, int Num)>();
+        command.CommandText = "SELECT Id, Num FROM FuelTanks WHERE DeletedAt IS NULL AND Fuel=$fuel";
+        using (var reader = command.ExecuteReader())
+            while (reader.Read())
+            {
+                ct.ThrowIfCancellationRequested();
+                tanks.Add((reader.GetInt64(0), reader.GetInt32(1)));
+            }
         if (tanks.Count > 0)
         {
             var levels = await TankLevelsAsync(fuel, ct);
@@ -525,22 +655,74 @@ public sealed class StorageDataService
                     .Select(f => new { f.PurchaseId, f.TankId, f.Liters }).ToListAsync(ct);
                 var byPurchase = fills.ToLookup(f => f.PurchaseId);
                 var mine = new List<DrawIn>();
-                foreach (var p in purchases)
+                foreach (var p in OrderedLots())
                 {
-                    var fs = byPurchase[p.Id];
+                    var fs = byPurchase[p.PurchaseId];
                     var l = fs.Where(f => f.TankId == act.Id).Sum(f => f.Liters);
                     if (act.Id == first) l += p.Liters - fs.Sum(f => f.Liters);
-                    if (l > 0m) mine.Add(new DrawIn(p.DateKey, p.Id, l, p.PerLiter));
+                    if (l > 0m) mine.Add(new DrawIn(p.DateKey, p.PurchaseId, l, p.PerLiter));
                 }
                 if (mine.Count > 0) { ins = mine; consumed = mine.Sum(i => i.Liters) - act.Current; }
             }
         }
 
-        var price = DrawPriceService.Current(ins, consumed);
+        var price = DrawPriceService.FromOldest(ins, consumed);
+        ct.ThrowIfCancellationRequested();
         if (price is not { } v) return null;
         var key = fuel == FuelType.Diesel ? SettingsService.BuyPerLiterDiesel : SettingsService.BuyPerLiterPetrol;
         if (_settings.GetDecimal(key) != v) _settings.Set(key, v);
         return v;
+    }
+
+    // The tank card needs liters only. The subsequent price refresh can
+    // reuse this total only if it still sees the exact same database snapshot.
+    public decimal SoldLiters(FuelType fuel, CancellationToken ct = default)
+    {
+        _perm.Require(Permission.ViewData);
+        using var db = _dbf.Create();
+        db.Database.OpenConnection();
+        return SoldForPrice(db, fuel, ct);
+    }
+
+    private sealed record FuelSales(ReadSnapshot Read, FuelType Fuel, decimal Liters);
+    private volatile FuelSales? _petrolSales, _dieselSales;
+
+    private decimal SoldForPrice(Persistence.PumpDbContext db, FuelType fuel, CancellationToken ct)
+    {
+        var connection = (Microsoft.Data.Sqlite.SqliteConnection)db.Database.GetDbConnection();
+        using var snapshot = connection.BeginTransaction(deferred: true);
+        var read = new ReadSnapshot(snapshot);
+        var prior = fuel == FuelType.Diesel ? _dieselSales : _petrolSales;
+        ct.ThrowIfCancellationRequested();
+        if (prior != null && prior.Fuel == fuel && prior.Read.Matches(read)) return prior.Liters;
+        var cache = new DailyIndex();
+        if (cache.Read(snapshot, true, ct) is { } totals)
+        {
+            var liters = totals.Where(t => t.Fuel == fuel).Sum(t => t.Sale);
+            cache.Publish(snapshot, ct);
+            return liters;
+        }
+        using var cmd = connection.CreateCommand();
+        cmd.Transaction = snapshot;
+        cmd.CommandText = """
+            SELECT d.Sale, n.Sale FROM Reports r
+            LEFT JOIN ShiftDataSet d ON r.DayShiftId=d.Id AND d.DeletedAt IS NULL
+            LEFT JOIN ShiftDataSet n ON r.NightShiftId=n.Id AND n.DeletedAt IS NULL
+            WHERE r.Fuel=$fuel AND r.DeletedAt IS NULL
+            """;
+        cmd.Parameters.AddWithValue("$fuel", (int)fuel);
+        decimal sold = 0m;
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            ct.ThrowIfCancellationRequested();
+            sold += (reader.IsDBNull(0) ? 0m : reader.GetDecimal(0))
+                  + (reader.IsDBNull(1) ? 0m : reader.GetDecimal(1));
+        }
+        var next = new FuelSales(read, fuel, sold);
+        if (fuel == FuelType.Diesel) _dieselSales = next;
+        else _petrolSales = next;
+        return sold;
     }
 
     public async Task<List<TankLevel>> TankLevelsAsync(FuelType fuel, CancellationToken ct = default)
@@ -571,7 +753,7 @@ public sealed class StorageDataService
             .Select(r => new { r.DateKey, Day = (decimal?)r.DayShift!.Sale, Night = (decimal?)r.NightShift!.Sale })
             .ToListAsync(ct);
         var outs = sales.Select(r => new TankOut(r.DateKey, (r.Day ?? 0m) + (r.Night ?? 0m))).ToList();
-        var dips = await db.TankDips.AsNoTracking().Where(d => d.Fuel == fuel && d.BookAdjust != 0m)
+        var dips = await Adjustments(db.TankDips, fuel).Where(d => d.BookAdjust != 0m)
                            .Select(d => new { d.DateKey, d.BookAdjust }).ToListAsync(ct);
         outs.AddRange(dips.Select(d => new TankOut(d.DateKey, -d.BookAdjust)));
 

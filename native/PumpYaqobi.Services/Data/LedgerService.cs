@@ -18,6 +18,36 @@ public sealed partial class LedgerService<T> where T : EntityBase, ILedgerRow, n
     private readonly TrashService _trash;
     private readonly string _kind;
     private readonly Func<T, string> _label;
+    private static decimal? TryAmountGroups(Microsoft.Data.Sqlite.SqliteCommand command, CancellationToken ct)
+    {
+        // Fall back to the original row-order decimal addition if grouping
+        // could change intermediate precision or the values are mostly unique.
+        // <=1e9 rows * <=1e9 per row * <=1e9 scale fits the 96-bit mantissa.
+        command.CommandText = """
+            SELECT Amount, COUNT(*) FROM Expenses
+            WHERE DeletedAt IS NULL GROUP BY Amount LIMIT 4097
+            """;
+        using var reader = command.ExecuteReader();
+        int groups = 0;
+        long rows = 0;
+        decimal total = 0;
+        while (reader.Read())
+        {
+            ct.ThrowIfCancellationRequested();
+            var amount = reader.GetDecimal(0);
+            var count = reader.GetInt64(1);
+            if (++groups > 4096 || count > 1_000_000_000 - rows ||
+                amount is < -1_000_000_000m or > 1_000_000_000m || amount.Scale > 9)
+                return null;
+            rows += count;
+            total += amount * count;
+        }
+        return total;
+    }
+
+    private sealed record ExpenseTotal(ReadSnapshot Read, decimal Amount);
+    private volatile ExpenseTotal? _expenses;
+
     private readonly Permission _write;
     private readonly Permission _delete;
 
@@ -37,20 +67,25 @@ public sealed partial class LedgerService<T> where T : EntityBase, ILedgerRow, n
             ? Permission.ManagerOnly : Permission.DeleteData;
     }
 
+    // Share the pager's indexed year predicate. Keep unfiltered reads in
+    // their original order and retain prefix matching for non-calendar keys.
+    private static IQueryable<T> FilteredRows(PumpYaqobi.Persistence.PumpDbContext db, string? monthKey)
+    {
+        var rows = db.Set<T>().AsNoTracking();
+        if (string.IsNullOrWhiteSpace(monthKey)) return rows;
+        if (!monthKey.EndsWith('/')) return rows.Where(x => x.MonthKey == monthKey);
+        if (monthKey.Length == 5 && monthKey.AsSpan(0, 4).IndexOfAnyExceptInRange('0', '9') < 0)
+            return Window(db, monthKey);
+        return rows.Where(x => x.MonthKey != null && x.MonthKey.StartsWith(monthKey));
+    }
+
     public async Task<List<T>> ListAsync(string? monthKey, CancellationToken ct = default)
     {
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
-        var q = db.Set<T>().AsNoTracking().AsQueryable();
         // ⚠️ سه حالت، همان سه گزینهٔ کشویِ سایت:
         //   «1405/07» یک ماه · «1405/» همهٔ ماه‌های آن سال · خالی همهٔ سال‌ها
-        if (!string.IsNullOrWhiteSpace(monthKey))
-        {
-            if (monthKey.EndsWith('/'))
-                q = q.Where(x => x.MonthKey != null && x.MonthKey.StartsWith(monthKey));
-            else
-                q = q.Where(x => x.MonthKey == monthKey);
-        }
+        var q = FilteredRows(db, monthKey);
         return await q.OrderBy(x => x.DateKey).ThenBy(x => x.Id).ToListAsync(ct);
     }
 
@@ -74,14 +109,45 @@ public sealed partial class LedgerService<T> where T : EntityBase, ILedgerRow, n
     {
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
-        var q = db.Set<T>().AsNoTracking().AsQueryable();
-        if (!string.IsNullOrWhiteSpace(monthKey))
+        if (typeof(T) == typeof(Expense) && string.IsNullOrWhiteSpace(monthKey)
+            && column.Body is System.Linq.Expressions.MemberExpression member
+            && member.Expression == column.Parameters[0] && member.Member.Name == nameof(Expense.Amount))
         {
-            if (monthKey.EndsWith('/'))
-                q = q.Where(x => x.MonthKey != null && x.MonthKey.StartsWith(monthKey));
-            else
-                q = q.Where(x => x.MonthKey == monthKey);
+            await db.Database.OpenConnectionAsync(ct);
+            var connection = (Microsoft.Data.Sqlite.SqliteConnection)db.Database.GetDbConnection();
+            using var snapshot = connection.BeginTransaction(deferred: true);
+            var read = new ReadSnapshot(snapshot);
+            var previous = _expenses;
+            ct.ThrowIfCancellationRequested();
+            if (previous != null && previous.Read.Matches(read)) return previous.Amount;
+            var cache = new DailyIndex();
+            if (cache.Read(snapshot, false, ct) is { } totals)
+            {
+                var amount = totals.Sum(t => t.Money);
+                cache.Publish(snapshot, ct);
+                return amount;
+            }
+            using var command = connection.CreateCommand();
+            command.Transaction = snapshot;
+            // Repeated amounts are common. Count identical TEXT values on
+            // the covering index, never cast financial amounts to SQLite REAL.
+            if (TryAmountGroups(command, ct) is decimal grouped)
+            {
+                _expenses = new ExpenseTotal(read, grouped);
+                return grouped;
+            }
+            command.CommandText = "SELECT Amount FROM Expenses NOT INDEXED WHERE DeletedAt IS NULL";
+            using var reader = command.ExecuteReader();
+            decimal total = 0m;
+            while (reader.Read())
+            {
+                ct.ThrowIfCancellationRequested();
+                total += reader.GetDecimal(0);
+            }
+            _expenses = new ExpenseTotal(read, total);
+            return total;
         }
+        var q = FilteredRows(db, monthKey);
 
         var sum = 0m;
         await foreach (var v in q.Select(column).AsAsyncEnumerable().WithCancellation(ct)) sum += v;
@@ -111,14 +177,7 @@ public sealed partial class LedgerService<T> where T : EntityBase, ILedgerRow, n
     {
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
-        var q = db.Set<T>().AsNoTracking().AsQueryable();
-        if (!string.IsNullOrWhiteSpace(monthKey))
-        {
-            if (monthKey.EndsWith('/'))
-                q = q.Where(x => x.MonthKey != null && x.MonthKey.StartsWith(monthKey));
-            else
-                q = q.Where(x => x.MonthKey == monthKey);
-        }
+        var q = FilteredRows(db, monthKey);
         return await q.OrderBy(x => x.DateKey).ThenBy(x => x.Id).Select(projection).ToListAsync(ct);
     }
 

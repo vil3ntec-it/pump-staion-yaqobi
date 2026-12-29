@@ -55,6 +55,76 @@ public sealed class MonthReportService
         return p[0] + "/" + m.ToString("00");
     }
 
+    // The monthly statement and pump inventory use the identical date parser.
+    // Keep the original spelling on the representative row, including invalid dates.
+    public static List<FuelPurchase> MonthlyPurchases(IEnumerable<FuelPurchase> rows, CancellationToken ct = default)
+    {
+        var totals = new Dictionary<(FuelType, string), FuelPurchase>();
+        string? previous = null;
+        var month = NoDate;
+        foreach (var row in rows)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (row.DateShamsi != previous)
+            {
+                previous = row.DateShamsi;
+                month = MonthKeyOf(previous);
+            }
+            var key = (row.Fuel, month);
+            if (!totals.TryGetValue(key, out var sum))
+                totals.Add(key, sum = new FuelPurchase { Fuel = row.Fuel, DateShamsi = row.DateShamsi });
+            sum.Liters += row.Liters;
+            sum.TotalUsd += row.TotalUsd;
+            sum.TotalAfn += row.TotalAfn;
+        }
+        return totals.Values.ToList();
+    }
+
+    // Read-only statement projection. Neither this type nor its synthetic shift
+    // is attached to a DbContext. The PDF also uses the same monthly liters.
+    private sealed class MonthRow : ParchaReport
+    {
+        public int Shifts { get; set; }
+    }
+
+    public readonly record struct ShiftLine(string? Date, FuelType Fuel,
+        decimal? DaySale, decimal? DayMoney, decimal? DayProfit,
+        decimal? NightSale, decimal? NightMoney, decimal? NightProfit)
+    {
+        public int DayCount { get; init; } = 1;
+    }
+
+    public static List<ParchaReport> MonthlyReports(IEnumerable<ShiftLine> lines, CancellationToken ct)
+    {
+        var totals = new Dictionary<(string, FuelType), MonthRow>();
+        var months = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var line in lines)
+        {
+            ct.ThrowIfCancellationRequested();
+            var date = line.Date ?? "";
+            if (!months.TryGetValue(date, out var key))
+            {
+                key = MonthKeyOf(date);
+                if (months.Count < 4096) months.Add(date, key);
+            }
+            if (!totals.TryGetValue((key, line.Fuel), out var row))
+                totals.Add((key, line.Fuel), row = new MonthRow { Fuel = line.Fuel, DateShamsi = line.Date });
+            Add(row, line.DaySale, line.DayMoney, line.DayProfit, line.DayCount);
+            Add(row, line.NightSale, line.NightMoney, line.NightProfit);
+        }
+        return totals.Values.Cast<ParchaReport>().ToList();
+
+        static void Add(MonthRow row, decimal? sale, decimal? money, decimal? profit, int count = 1)
+        {
+            if (!sale.HasValue) return;
+            var shift = row.DayShift ??= new ShiftData();
+            shift.Sale += sale.Value;
+            shift.Money += money ?? 0m;
+            shift.Profit += profit ?? 0m;
+            row.Shifts += count;
+        }
+    }
+
     public const string NoDate = "بدون تاریخ";
 
     private static readonly Regex HasDigit = new(@"\d");
@@ -115,10 +185,11 @@ public sealed class MonthReportService
             foreach (var sh in new[] { r.DayShift, r.NightShift })
             {
                 if (sh is null) continue;
+                var count = r is MonthRow total ? total.Shifts : 1;
                 if (r.Fuel == FuelType.Diesel)
-                { da += sh.Money; dl += sh.Sale; dp += sh.Profit; dc++; }
+                { da += sh.Money; dl += sh.Sale; dp += sh.Profit; dc += count; }
                 else
-                { pa += sh.Money; pl += sh.Sale; pp += sh.Profit; pc++; }
+                { pa += sh.Money; pl += sh.Sale; pp += sh.Profit; pc += count; }
             }
         }
 

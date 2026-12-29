@@ -18,6 +18,36 @@ namespace PumpYaqobi.Tests;
 public class DashboardAlertsBehaviourTests
 {
     [Fact]
+    public async Task SmallLedgerRetriesAfterInterruptedPresentationAndCancelledRead()
+    {
+        var host = AppHost.Start(Path.Combine(Path.GetTempPath(), "pump-dash-" + Guid.NewGuid().ToString("N"), "pump.db"));
+        if (host.Auth.NeedsFirstRun()) host.Auth.CreateFirstAdmin("1234");
+        if (host.Auth.HasPassword()) host.Auth.SignIn("admin", "1234"); else host.Auth.OpenWithoutPassword();
+
+        var dash = (DashboardSectionViewModel)new MainViewModel().Sections.Single(s => s.Id == "dashboard");
+        dash.IsShown = true;
+        void Interrupt(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(dash.FootNote)) throw new InvalidOperationException("test interrupted presentation");
+        }
+        dash.PropertyChanged += Interrupt;
+        try
+        {
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => dash.RefreshAsync());
+            Assert.Equal("test interrupted presentation", error.Message);
+        }
+        finally { dash.PropertyChanged -= Interrupt; }
+
+        dash.FootNote = "";
+        var pending = dash.RefreshAsync();
+        dash.IsShown = false;
+        await pending;
+        dash.IsShown = true;
+        await Task.WhenAll(dash.RefreshAsync(), dash.RefreshAsync());
+        Assert.NotEmpty(dash.FootNote);
+    }
+
+    [Fact]
     public async Task Zang_AzHamanFehresteHoshdar_MikhAnad()
     {
         var host = AppHost.Start(Path.Combine(Path.GetTempPath(), "pump-shared-" + Guid.NewGuid().ToString("N"), "pump.db"));

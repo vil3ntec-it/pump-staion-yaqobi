@@ -26,6 +26,271 @@ public class HistoryTests : IDisposable
         try { if (File.Exists(_file)) File.Delete(_file); } catch { }
     }
 
+    [Fact]
+    public async Task Date_seek_matches_full_history_and_pdf_even_across_repeated_dates_and_deleted_rows()
+    {
+        var (history, factory) = Host();
+        using (var db = factory.Create())
+        {
+            for (int i = 0; i < 2060; i++)
+                db.RetailRows.Add(new RetailRow
+                {
+                    DateKey = i == 0 ? 0 : i < 300 ? 14040202 : 14050101,
+                    DateShamsi = i == 0 ? "" : i < 300 ? "1404/02/02" : "1405/01/01",
+                    Name = i % 13 == 0 ? "\t" : "حساب " + i,
+                    Liters = i % 13 == 0 ? 0m : 2.125m,
+                    PricePerLiter = 77.25m,
+                });
+            await db.SaveChangesAsync();
+            db.RetailRows.Remove(db.RetailRows.First(x => x.Id == 8));
+            await db.SaveChangesAsync();
+        }
+        var all = await history.FeedAsync("chakana");
+        var first = (await history.TryPageAsync("chakana"))!;
+        Assert.Equal(new[] {"1405/01", "1404/02"}, first.Months);
+        Assert.Equal(all.Take(256), first.Rows);
+        var next = (await history.TryPageAsync("chakana", anchor: first.Last, opening: false))!;
+        Assert.Equal(all.Skip(256).Take(256), next.Rows);
+        var back = (await history.TryPageAsync("chakana", anchor: next.First, reverse: true, opening: false))!;
+        Assert.Equal(first.Rows, back.Rows);
+        Assert.False(back.Previous);
+        var output = new List<HistoryRow>();
+        history.ForEachHistoryPage("chakana", int.MinValue, int.MaxValue, output.AddRange);
+        Assert.Equal(all, output);
+        output.Clear();
+        history.ForEachHistoryPage("chakana", 14040200, 14040299, output.AddRange);
+        Assert.Equal(all.Where(r => r.MonthKey == "1404/02"), output);
+        foreach (var kind in new[] { "safe", "expense", "storage", "rasid", "debt", "invoice", "attend" })
+        {
+            Assert.Null(await history.TryPageAsync(kind));
+            Assert.Empty((await history.TryPageAsync(kind, opening: false))!.Rows);
+        }
+    }
+
+    [Fact]
+    public async Task History_day_commands_reset_the_anchor_and_limit_across_sparse_months()
+    {
+        var (history, factory) = Host();
+        using (var db = factory.Create())
+        {
+            // Three per day puts both page boundaries inside a tied date.
+            for (int i = 0; i < 579; i++)
+            {
+                var month = 1 + i / 84;
+                var day = 1 + (i / 3) % 28;
+                db.RetailRows.Add(new RetailRow
+                {
+                    DateKey = 14050000 + 100 * month + day,
+                    DateShamsi = $"1405/{month:00}/{day:00}",
+                    Name = $"sample {i}", Liters = 2.125m, PricePerLiter = 77.25m,
+                });
+            }
+            await db.SaveChangesAsync();
+        }
+        var all = await history.FeedAsync("chakana");
+        Assert.Equal(579, all.Count);
+        var first = (await history.TryPageAsync("chakana", opening: false))!;
+        var next = (await history.TryPageAsync("chakana", anchor: first.Last, opening: false))!;
+        var last = (await history.TryPageAsync("chakana", anchor: next.Last, opening: false))!;
+        Assert.Equal(all, first.Rows.Concat(next.Rows).Concat(last.Rows));
+        Assert.False(last.Next);
+        var back = (await history.TryPageAsync("chakana", anchor: last.First, reverse: true, opening: false))!;
+        Assert.Equal(next.Rows, back.Rows);
+        var output = new List<HistoryRow>();
+        history.ForEachHistoryPage("chakana", 14050200, 14050599, output.AddRange);
+        Assert.Equal(all.Where(r => r.DateKey is >= 14050200 and <= 14050599), output);
+    }
+
+    [Fact]
+    public async Task Shift_pages_keep_both_shifts_and_skip_empty_reports_without_losing_print_rows()
+    {
+        var (history, factory) = Host();
+        using (var db = factory.Create())
+        {
+            for (int i = 0; i < 275; i++)
+                db.Reports.Add(new ParchaReport
+                {
+                    DateKey = 14040202, DateShamsi = "1404/02/02", ReportNum = i,
+                    DayShift = i == 1 ? null : new ShiftData { Money = i + 0.25m },
+                    NightShift = i < 2 ? null : new ShiftData { Money = i + 0.75m }
+                });
+            await db.SaveChangesAsync();
+        }
+        var all = await history.FeedAsync("shift");
+        Assert.Equal(547, all.Count);
+        var first = (await history.TryPageAsync("shift", opening: false))!;
+        Assert.Equal(511, first.Rows.Count);
+        var second = (await history.TryPageAsync("shift", anchor: first.Last, opening: false))!;
+        static void Check(List<HistoryRow> expected, List<HistoryRow> actual)
+        {
+            Assert.Equal(expected.Count, actual.Count);
+            for (int i = 0; i < expected.Count; i++)
+            {
+                // HistoryRow is a record, but Cells is an independently allocated array.
+                Assert.Equal(expected[i] with { Cells = null }, actual[i] with { Cells = null });
+                Assert.Equal(expected[i].Cells!.ToArray(), actual[i].Cells!.ToArray());
+            }
+        }
+        Check(first.Rows, (await history.TryPageAsync("shift", anchor: second.First, reverse: true, opening: false))!.Rows);
+        Check(all, first.Rows.Concat(second.Rows).ToList());
+        var output = new List<HistoryRow>();
+        history.ForEachHistoryPage("shift", 14040201, 14040231, output.AddRange);
+        Check(all, output);
+    }
+
+    [Theory]
+    [InlineData("sarrafi")]
+    [InlineData("amanat")]
+    [InlineData("company")]
+    public async Task More_history_pages_match_feed_including_ties_reversal_hidden_accounts_and_print(string kind)
+    {
+        var (h, factory) = Host();
+        using (var db = factory.Create())
+        {
+            var companies = new[] { new TilCompany { Name = "A" }, new TilCompany { Name = "B" },
+                new TilCompany { Name = "hidden", DeletedAt = DateTime.UtcNow } };
+            var accounts = new[] { new AmanatAccount { Name = "C" }, new AmanatAccount { Name = "D" },
+                new AmanatAccount { Name = "hidden", DeletedAt = DateTime.UtcNow } };
+            db.TilCompanies.AddRange(companies);
+            db.AmanatAccounts.AddRange(accounts);
+            await db.SaveChangesAsync();
+            for (int i = 0; i < 410; i++)
+            {
+                int date = i < 400 ? 14040301 : 14040228;
+                var owner = i % 17 == 0 ? 2 : i % 2;
+                DateTime? deleted = i % 29 == 0 ? DateTime.UtcNow : null;
+                if (kind == "company")
+                    db.CompanyRows.Add(new CompanyRow { CompanyId = companies[owner].Id, DateKey = date,
+                        Name = $"{i}", DeletedAt = deleted, Kg = i % 5 == 0 ? 0.0000000000000000000000000001m : i,
+                        Usd = 1.03m, Poul = i % 3 == 0 ? 3.4m : 0m, Ton = i % 11 == 0 ? 1.5m : 0m });
+                if (kind == "amanat")
+                    db.AmanatRows.Add(new AmanatRow { AccountId = accounts[owner].Id, DateKey = date,
+                        Name = $"{i}", DeletedAt = deleted, SortIndex = (410 - i) / 5,
+                        Liters = i % 5 == 0 ? -2m : i + 0.023m });
+                if (kind == "sarrafi")
+                    db.ExchangeRows.Add(new ExchangeRow { Description = $"{i}", DateKey = date, DeletedAt = deleted,
+                        Amount = i % 5 == 0 ? 0m : i, Rate = i % 7 == 0 ? 0m : 3.15m, Bardagi = i % 3 });
+            }
+            await db.SaveChangesAsync();
+        }
+        var all = await h.FeedAsync(kind);
+        Assert.True(all.Count > 256);
+        var first = (await h.TryPageAsync(kind, opening: false))!;
+        Assert.True(first.Next);
+        var next = (await h.TryPageAsync(kind, anchor: first.Last, opening: false))!;
+        Assert.False(next.Next);
+        static void Match(IEnumerable<HistoryRow> expected, IEnumerable<HistoryRow> actual) =>
+            Assert.Equal(expected.Select(x => System.Text.Json.JsonSerializer.Serialize(x)),
+                         actual.Select(x => System.Text.Json.JsonSerializer.Serialize(x)));
+        Match(all, first.Rows.Concat(next.Rows));
+        Match(first.Rows, (await h.TryPageAsync(kind, anchor: next.First, reverse: true, opening: false))!.Rows);
+        var lines = new List<HistoryRow>();
+        h.ForEachHistoryPage(kind, 14040301, 14040331, lines.AddRange);
+        Match(all.Where(x => x.DateKey == 14040301), lines);
+    }
+
+    [Fact]
+    public async Task Waraq_streamed_cards_and_history_preserve_all_day_night_figures()
+    {
+        var (h, factory) = Host();
+        var user = new UserSession();
+        user.SignIn(UserRole.Admin, "آزمون");
+        var perm = new PermissionService(user);
+        var data = new WaraqDataService(factory, perm, new TrashService(factory, perm, user));
+        var calc = new WaraqService();
+        using (var db = factory.Create())
+        {
+            for (int day = 1; day <= 15; day++)
+            {
+                var entry = new WaraqEntry { DateKey = 14040200 + day, DateShamsi = $"1404/02/{day:00}",
+                    DeletedAt = day == 6 ? DateTime.UtcNow : null };
+                db.WaraqEntries.Add(entry);
+                foreach (var kind in new[] { ShiftKind.Night, ShiftKind.Day })
+                {
+                    var s = new WaraqShift { Kind = kind, WorkerName = $"worker{day}", FabricDebt = day + .01m,
+                        PricePerLiter = 30m, PricePerLiterDiesel = 35m,
+                        DeletedAt = day == 3 && kind == ShiftKind.Night ? DateTime.UtcNow : null };
+                    entry.Shifts.Add(s);
+                    if (day == 5) continue;
+                    if (day != 7)
+                    {
+                        s.Pumps.Add(new WaraqPump { PricePerLiter = 31m, Debt = .11m, Start = 10, End = 31, TestLiters = .5m });
+                        s.Pumps.Add(new WaraqPump { PricePerLiter = 36m, Fuel = FuelType.Diesel, End = day + .5m });
+                        s.Pumps.Add(new WaraqPump { End = 1000, PricePerLiter = 80, DeletedAt = DateTime.UtcNow });
+                    }
+                    for (int i = 0; i < (day == 15 ? 1100 : 12); i++)
+                        s.Transactions.Add(new WaraqTransaction
+                        {
+                            Name = i % 4 == 0 ? "   " : $"n{i}", Fuel = i % 2 == 0 ? FuelType.Diesel : FuelType.Petrol,
+                            AmountAuto = i % 3 == 0 ? null : i % 3 == 1,
+                            Type = i % 5 == 0 ? WaraqTxnType.Expense : WaraqTxnType.Debt,
+                            Liters = 2m, Amount = i % 6 == 0 ? 70m : 3.125m,
+                            DeletedAt = i % 7 == 0 ? DateTime.UtcNow : null
+                        });
+                }
+            }
+            await db.SaveChangesAsync();
+        }
+        var full = await data.ListAsync("1404/02");
+        var cards = data.ReadCards("1404/02", calc, default);
+        Assert.Equal(full.Select(w => w.Id), cards.Select(c => c.Header.Id));
+        foreach (var (sheet, card) in full.Zip(cards))
+        {
+            Assert.All(card.Header.Shifts, s => Assert.Empty(s.Transactions));
+            Assert.Equal(calc.ShiftTotals(sheet.Shifts.FirstOrDefault(s => s.Kind == ShiftKind.Day)!), card.Day);
+            Assert.Equal(calc.ShiftTotals(sheet.Shifts.FirstOrDefault(s => s.Kind == ShiftKind.Night)!), card.Night);
+        }
+        Assert.Empty(data.ReadCards("1404/01", calc, default));
+        var page = await h.TryPageAsync("waraq");
+        Assert.NotNull(page);
+        Assert.True(page!.Next);
+        var lines = new List<HistoryRow>();
+        h.ForEachHistoryPage("waraq", 14040201, 14040231, lines.AddRange);
+        var feed = await h.FeedAsync("waraq");
+        Assert.Equal(25, feed.Count);
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(feed), System.Text.Json.JsonSerializer.Serialize(lines));
+    }
+
+    [Fact]
+    public async Task Amanat_directory_stream_matches_full_account_and_search_and_observes_cancellation()
+    {
+        var (_, factory) = Host();
+        var user = new UserSession();
+        user.SignIn(UserRole.Admin, "آزمون");
+        var perm = new PermissionService(user);
+        var data = new AmanatDataService(factory, perm, new TrashService(factory, perm, user),
+            new SettingsService(factory, perm));
+        Assert.Null(await data.DirectoryAsync());
+        var a = await data.AddAsync(FuelType.Diesel);
+        using (var db = factory.Create())
+        {
+            db.AmanatRows.AddRange(
+                new AmanatRow { AccountId = a.Id, Name = "علي", ToAccount = "کابل", SortIndex = 1, Liters = 54.0025m },
+                new AmanatRow { AccountId = a.Id, Name = "عمر", ToAccount = "بامیان", SortIndex = 2, Liters = 0.0001m },
+                new AmanatRow { AccountId = a.Id, Name = "حذف", SortIndex = 3, Liters = 20000, DeletedAt = DateTime.UtcNow });
+            await db.SaveChangesAsync();
+            // This fixture tests the switch to directory mode, without inserting
+            // thousands of unrelated customers into the change tracker.
+            await db.Database.ExecuteSqlRawAsync("""
+                WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<20001)
+                INSERT INTO AmanatRows(AccountId, SortIndex, DateKey, State, CreatedAt, UpdatedAt, SyncUid, Liters)
+                SELECT (SELECT min(Id) FROM AmanatAccounts), i+5, 14050101, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP,
+                    'test-amanat-'||i,'0.001' FROM n
+                """);
+        }
+        var header = Assert.Single((await data.DirectoryAsync())!);
+        Assert.Empty(header.Rows);
+        var full = Assert.Single(await data.ListAsync(FuelType.Diesel));
+        var calc = new AmanatService();
+        Assert.Equal(calc.AccountCalc(full, data.Settings(), _ => 5),
+            data.ReadTotals(header, calc, data.Settings(), _ => 5, default));
+        foreach (var term in new[] { "علی", "كابل عمر", "بامیان", "حذف", "نیست" })
+            Assert.Equal(AmanatService.Matches(full, "all", term), data.MatchesDirectory(header, term, default));
+        Assert.Equal(full.Rows.Count, (await data.FullAccountAsync(header.Id))!.Rows.Count);
+        Assert.Throws<OperationCanceledException>(() =>
+            data.ReadTotals(header, calc, data.Settings(), _ => 5, new CancellationToken(true)));
+    }
+
     private (HistoryService H, PumpDbFactory Db) Host()
     {
         var dbf = new PumpDbFactory(_file);
