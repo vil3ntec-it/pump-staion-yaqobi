@@ -507,12 +507,19 @@ public sealed partial class ToolsDataService
     /// <summary>تازه‌ترین اول — همان ترتیبی که نسخهٔ وب با ‎unshift‎ می‌ساخت.</summary>
     public const int RatePageSize = 128;
 
+    // Id is the INTEGER PRIMARY KEY. Depending on the other indexes' stats,
+    // SQLite may scan the sync index and sort all matching rows before LIMIT.
+    // Use the table's rowid order for the all-fuel feed. Keep per-fuel lookups
+    // on their own index and retain EF's active-row filter.
+    private static IQueryable<RateHistoryEntry> OrderedRateSource(DbSet<RateHistoryEntry> rates) =>
+        rates.FromSqlRaw("SELECT * FROM RateHistory NOT INDEXED").AsNoTracking();
+
     public async Task<(List<RateHistoryEntry> Rows, bool More)> RatePageAsync(
         long? anchor, bool newer, CancellationToken ct = default)
     {
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
-        var q = db.RateHistory.AsNoTracking();
+        var q = OrderedRateSource(db.RateHistory);
         if (anchor is long id) q = newer ? q.Where(r => r.Id > id) : q.Where(r => r.Id < id);
         var page = await (newer ? q.OrderBy(r => r.Id) : q.OrderByDescending(r => r.Id))
             .Take(RatePageSize + 1).ToListAsync(ct);
@@ -529,7 +536,7 @@ public sealed partial class ToolsDataService
         using var db = _dbf.Create();
         if (db.Database.GetDbConnection().DataSource != ledger)
             throw new InvalidOperationException("Ledger changed");
-        foreach (var rate in db.RateHistory.AsNoTracking().OrderByDescending(r => r.Id))
+        foreach (var rate in OrderedRateSource(db.RateHistory).OrderByDescending(r => r.Id))
             emit(rate);
     }
 
@@ -537,7 +544,7 @@ public sealed partial class ToolsDataService
     {
         _perm.Require(Permission.ViewData);
         await using var db = _dbf.Create();
-        return await db.RateHistory.AsNoTracking()
+        return await OrderedRateSource(db.RateHistory)
                        .OrderByDescending(r => r.Id).ToListAsync(ct);
     }
 
