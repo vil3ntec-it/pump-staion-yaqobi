@@ -10,6 +10,9 @@ using Avalonia.VisualTree;
 using PumpYaqobi.App.Services;
 using PumpYaqobi.App.ViewModels;
 using PumpYaqobi.App.Views;
+using PumpYaqobi.App.ViewModels.Sections;
+using PumpYaqobi.Domain.Entities;
+using PumpYaqobi.Services.Data;
 using PumpYaqobi.Application.Localization;
 
 namespace PumpYaqobi.UiTests;
@@ -50,8 +53,8 @@ internal static class LedgerPerf
         ("expenses", "Expenses",     "مصارف"),
     };
 
-    /// <summary>هدف: هر بخش، با هر باری، زیرِ این عدد باز شود.</summary>
-    private const long Goal = 400;
+    // Separate cold startup from median month changes and individual page moves.
+    private const long Goal = 300;
     private static int _shownAtFirst;
 
     /// <summary>رشدِ تدریجیِ جدول تا آخرین ردیف — سقفِ کلِ کارِ پس‌زمینه.</summary>
@@ -121,6 +124,7 @@ internal static class LedgerPerf
             // اگر با بقیه قاطی شود، هزینهٔ یک‌بارهٔ ساختِ صفحه به گردنِ
             // ردیف‌ها نوشته می‌شود و آدم دنبالِ جای اشتباه می‌گردد.
             var cold = Time(() => Wait(win, vm.GoAsync(sec)));
+            Console.WriteLine($"COLD {id} ms={cold} within_budget={cold <= Goal}");
             Console.WriteLine($"{title,-10} {"(بازِ اول)",6}   {"",8}     {"",8}     "
                             + $"{cold,7:N0} ms");
 
@@ -135,8 +139,7 @@ internal static class LedgerPerf
                 // همهٔ اندازه‌ها «عوض کردنِ ماه»اند — همان ‎ReloadRowsAsync‎ی
                 // واحدی که باز شدنِ بخش هم از آن می‌گذرد، ولی بی هزینهٔ
                 // یک‌بارهٔ ساختِ صفحه.
-                SetMonth(sec, months[k]);
-                var first = Time(() => Settle(win, rowHost, Sizes[k]));
+                var first = OpenMonth(win, sec, rowHost, months[k], Sizes[k]);
 
                 // ⚠️ و چند بارِ دیگر، با **میانهٔ** سه اندازه‌گیری. دو دلیل:
                 //
@@ -156,8 +159,7 @@ internal static class LedgerPerf
                 {
                     SetMonth(sec, EmptyMonth);
                     Settle(win, rowHost, 0); Grow(win);
-                    SetMonth(sec, months[k]);
-                    runs.Add(Time(() => Settle(win, rowHost, Sizes[k])));
+                    runs.Add(OpenMonth(win, sec, rowHost, months[k], Sizes[k]));
                     _shownAtFirst = (Grid(win) as PumpYaqobi.App.Controls.ExcelGrid)?.DiagShown ?? -1;
                     grows.Add(Grow(win));
                 }
@@ -166,7 +168,7 @@ internal static class LedgerPerf
                 var grow = grows[1];
 
                 var sql = Sql(host, id, months[k]);
-                var grid = Grid(win);
+                var grid = Grid(win) ?? throw new InvalidOperationException("Missing grid: " + id);
                 var shownAtFirst = _shownAtFirst;
                 var live = grid?.GetVisualDescendants()
                                .OfType<Avalonia.Controls.DataGridRow>().Count() ?? 0;
@@ -177,6 +179,50 @@ internal static class LedgerPerf
                 // «باز شدن» = اولین فریمِ قابلِ کار؛ «رشد» = ساخته شدنِ بقیهٔ
                 // ردیف‌ها در پس‌زمینه، که کاربر منتظرش نمی‌ماند ولی نباید بی‌حد
                 // باشد (کامپیوتر داغ نشود).
+                switch (sec)
+                {
+                    case SafeSectionViewModel safe: Walk(safe, r => r.Entity); break;
+                    case ExpenseSectionViewModel expenses: Walk(expenses, r => r.Entity); break;
+                    case ExchangeSectionViewModel exchange: Walk(exchange, r => r.Entity); break;
+                    default: throw new InvalidOperationException("Untested ledger: " + id);
+                }
+
+                void Walk<TRow, T>(LedgerSectionViewModel<TRow, T> page, Func<TRow, T> entity)
+                    where TRow : RowViewModel
+                    where T : EntityBase, ILedgerRow, new()
+                {
+                    // Compare the entire seeded month against an independent ordered projection.
+                    using var db = host.Db.Create();
+                    string month = months[k];
+                    var ids = db.Set<T>().AsNoTracking().Where(x => x.MonthKey == month)
+                        .OrderBy(x => x.DateKey).ThenBy(x => x.Id).Select(x => x.Id)
+                        .Take(Sizes[k] + 1).ToArray();
+                    if (ids.Length != Sizes[k]) throw new InvalidOperationException($"Seed mismatch: {id} {month}");
+                    var offset = 0;
+                    var times = new List<long>();
+                    while (true)
+                    {
+                        var expected = Math.Min(LedgerService<T>.PageSize, ids.Length - offset);
+                        if (expected <= 0 || page.Rows.Count != expected || page.HasPreviousPage != (offset > 0) ||
+                            !page.Rows.Select(row => entity(row).Id).SequenceEqual(ids.Skip(offset).Take(expected)))
+                            throw new InvalidOperationException($"Incorrect page: {id} {month} at {offset}");
+                        offset += expected;
+                        if (page.HasNextPage != (offset < ids.Length))
+                            throw new InvalidOperationException($"Missing or extra rows: {id} {month} at {offset}");
+                        if (!page.HasNextPage) break;
+                        var elapsed = Time(() =>
+                        {
+                            var move = page.NextPageCommand.ExecuteAsync(null);
+                            Wait(win, move);
+                            if (!move.IsCompleted) throw new TimeoutException("Page change: " + id);
+                            move.GetAwaiter().GetResult();
+                        });
+                        times.Add(elapsed);
+                        if (elapsed > Goal) bad.Add($"{id} page at {offset}: {elapsed} ms");
+                    }
+                    Console.WriteLine($"LEDGER {id} month={month} verified={offset} pages={times.Count + 1} next_ms=[{string.Join(",", times)}]");
+                }
+
                 if (open > Goal) bad.Add($"{title} با {Sizes[k]:N0} ردیف: {open:N0} ms");
                 if (grow > GrowGoal) bad.Add($"{title} با {Sizes[k]:N0} ردیف: رشدِ کامل {grow:N0} ms");
                 // ⚠️ از ‎StickyRowLimit‎ به بالا، جدول **پنجرهٔ چسبان** می‌گیرد:
@@ -193,7 +239,7 @@ internal static class LedgerPerf
         Console.WriteLine();
         if (bad.Count == 0)
         {
-            Console.WriteLine($"✅ هر سه بخش زیرِ {Goal} ms باز می‌شوند و مجازی‌سازی می‌کنند");
+            Console.WriteLine($"✅ میانهٔ تغییر ماه و زمان هر صفحه در محدودهٔ {Goal} ms بود. باز شدن اولیه جدا سنجیده شد.");
             return 0;
         }
 
@@ -228,6 +274,13 @@ internal static class LedgerPerf
     /// این‌جا سه بخش با سه جنریکِ متفاوت داریم؛ بازتاب کوتاه‌ترین راهِ درست
     /// است و چون فقط ابزارِ سنجش است، هیچ کدِ برنامه‌ای را آلوده نمی‌کند.
     /// </summary>
+    private static long OpenMonth(Window win, SectionViewModel section, IRowBatchHost rows, string month, int total) =>
+        Time(() =>
+        {
+            SetMonth(section, month);
+            Settle(win, rows, Math.Min(total, LedgerService<Expense>.PageSize));
+        });
+
     private static void SetMonth(object section, string month) =>
         section.GetType().GetProperty("Month", BindingFlags.Public | BindingFlags.Instance)
                ?.SetValue(section, month);
@@ -256,6 +309,7 @@ internal static class LedgerPerf
             if (host.RowCount == want) break;
             Thread.Sleep(2);
         }
+        if (host.RowCount != want) throw new TimeoutException($"Expected {want} visible rows, got {host.RowCount}");
         // ⚠️ فقط **یک** پاسِ چیدمان، نه هشت تا: این همان «اولین فریمِ
         // قابلِ کار» است که کاربر می‌بیند. رشدِ تدریجیِ جدول (‎ExcelGrid‎)
         // بقیهٔ ردیف‌ها را در فریم‌های بعد می‌سازد و جدا سنجیده می‌شود (‎Grow‎).

@@ -24,3 +24,7 @@ Remove PUMP_RECEIPT_PRESSURE before measuring other queries. Remove PUMP_QUERY_A
 - PUMP_SCALE_ROWS sets the retail volume only. The normal fixture has 600 customers. Do not generalize timings to other volumes or treat one sample as P95. Keep raw logs and take independent counts of any custom fixture. Verify the process exit code and end marker. Missing measurements remain untested.
 
 The new invoice status/number index is installed by the existing transactional index patch with CREATE INDEX IF NOT EXISTS. It does not rewrite invoice values. Allow time and disk headroom for first startup after an upgrade. Verify the backup before upgrading a live station.
+
+## Ledger paging regression
+
+Run the same UI test executable with the argument `ledgerperf` in an isolated temporary directory. It seeds four months per ledger with 3000, 200, 80 and 50 rows. Each first-page measurement starts before changing the month. The navigation check compares every page with the ordered IDs from the synthetic database, including ties and the partial final page. The median of three repeated month changes and every next-page move are checked against 300 ms. The separate COLD lines report the initial section load, including any budget breach. The exit code alone cannot certify cold starts, aggregate completion or production-scale workloads.
