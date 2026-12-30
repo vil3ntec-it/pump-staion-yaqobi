@@ -95,6 +95,18 @@ public class DebtorDirectoryTests
         Assert.Equal(person.Id, row.Person.Id);
         Assert.False(row.Figures.IsMoney);
         Assert.Equal(23.375m, row.Figures.Albaqi);
+        for (int i = 0; i < 4; i++)
+        {
+            var pending = report.OnActivatedAsync();
+            report.FilterIndex = 2;
+            await Task.WhenAll(pending, report.OnActivatedAsync());
+            Assert.Empty(report.Rows);
+            Assert.EndsWith("افغانی", report.TotalText);
+            report.FilterIndex = 1;
+            await report.OnActivatedAsync();
+            Assert.Equal(23.375m, Assert.Single(report.Rows).Row.Figures.Albaqi);
+            Assert.EndsWith("لیتر", report.TotalText);
+        }
         var members = new MembershipSectionViewModel(host);
         await members.OnActivatedAsync();
         Assert.Equal("Fuel", Assert.Single(members.Rows).Name);

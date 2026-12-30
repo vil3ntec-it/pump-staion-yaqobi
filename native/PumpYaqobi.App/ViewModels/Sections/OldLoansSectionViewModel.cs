@@ -96,9 +96,15 @@ public sealed partial class OldLoansSectionViewModel : SectionViewModel
         foreach (var n in new[] { nameof(IsAll), nameof(IsFuel), nameof(IsMoney) })
             OnPropertyChanged(n);
         // A previous fuel report must never appear under the money heading.
-        Rows.Clear();
-        TotalText = CountText = Stale30 = Stale60 = "—";
-        OnPropertyChanged(nameof(IsEmpty));
+        lock (_publication)
+        {
+            ++_revision;
+            _hasReport = false;
+            PdfCommand.NotifyCanExecuteChanged();
+            Rows.Clear();
+            TotalText = CountText = Stale30 = Stale60 = "—";
+            OnPropertyChanged(nameof(IsEmpty));
+        }
         _ = Services.CrashGuard.RunAsync("خواندنِ قرض‌های قدیمی", RefreshAsync);
     }
 
@@ -142,16 +148,37 @@ public sealed partial class OldLoansSectionViewModel : SectionViewModel
     public override bool ActivationRepeatsLoad => true;
 
     private readonly LatestReportRead _report = new();
+    private readonly object _publication = new();
+    private long _revision;
     private bool _hasReport;
 
     private async Task RefreshAsync()
     {
         var tools = _host.Tools;
-        var filter = Filter;
-        _hasReport = false;
-        PdfCommand.NotifyCanExecuteChanged();
+        long revision;
+        AgingFilter filter;
+        lock (_publication)
+        {
+            revision = ++_revision;
+            filter = Filter;
+            _hasReport = false;
+            PdfCommand.NotifyCanExecuteChanged();
+        }
+        var ledger = _host.DbPath;
         var rows = await _report.ReadAsync(() => _host.DbPath, ct => tools.AgingAsync(filter, ct));
         if (rows is null) return;
+
+        // A filter change may occur after the reader checked cancellation
+        // and before its continuation publishes the rows and the PDF payload.
+        lock (_publication)
+        {
+            if (revision != _revision || filter != Filter || ledger != _host.DbPath) return;
+            PublishReport(filter, rows);
+        }
+    }
+
+    private void PublishReport(AgingFilter filter, IReadOnlyList<AgingRow> rows)
+    {
 
         LatestReportRead.Publish(Rows, rows, static (r, i) => new OldLoanRowViewModel(r, i),
             static (v, r) => v.Row.Person.Id == r.Person.Id && v.Row.Person.Name == r.Person.Name
@@ -162,11 +189,11 @@ public sealed partial class OldLoansSectionViewModel : SectionViewModel
         // ⚠️ جمعِ کل فقط وقتی معنی دارد که واحدها یکی باشند. در حالتِ «همه»
         // لیتر و افغانی قاطی می‌شوند، پس عمداً جمع نشان داده نمی‌شود — همان
         // چیزی که PDFهای جدای «تیل» و «پول» در نسخهٔ وب رعایت می‌کردند.
-        TotalText = Filter == AgingFilter.All
+        TotalText = filter == AgingFilter.All
             ? "—"
             : Shamsi.Money(Math.Round(rows.Sum(r => r.Figures.Albaqi), 0,
                                       MidpointRounding.AwayFromZero))
-              + (Filter == AgingFilter.Money ? " افغانی" : " لیتر");
+              + (filter == AgingFilter.Money ? " افغانی" : " لیتر");
 
         CountText = Shamsi.Money(rows.Count);
         Stale30 = Shamsi.Money(rows.Count(r => r.DaysIdle >= 30));
