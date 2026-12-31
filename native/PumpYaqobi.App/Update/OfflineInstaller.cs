@@ -19,7 +19,7 @@ namespace PumpYaqobi.App.Update;
 /// </summary>
 public static class OfflineInstaller
 {
-    /// <summary>همان ‎AppName‎ِ نصاب — ‎VersionInfoProductName‎ پیش‌فرضش همین است.</summary>
+    /// <summary>شناسهٔ سازگاری VersionInfoProductName برای نصب آفلاین نسخه‌های قبلی و جدید.</summary>
     public const string ProductName = "پمپ بنزین";
 
     /// <summary>نامِ نصاب‌های پیش از ۱۴۰۵/۰۷/۱۵ — آن‌ها هم نصابِ همین برنامه‌اند (کهنه‌تر، پس رد می‌شوند).</summary>

@@ -33,7 +33,7 @@ def appVersionCodeValue = {
 // نمی‌شود. دو شناسهٔ جدا یعنی هر دو با هم روی یک گوشی نصب می‌شوند و هیچ‌کدام
 // آن یکی را پاک نمی‌کند.
 def appIdValue = project.hasProperty('appId') ? project.appId : 'top.yaqobipump.app'
-def appLabelValue = project.hasProperty('appLabel') ? project.appLabel : 'پمپ یعقوبی'
+def appLabelValue = project.hasProperty('appLabel') ? project.appLabel : 'FuelBas3'
 
 android {
   namespace 'top.yaqobipump.app'

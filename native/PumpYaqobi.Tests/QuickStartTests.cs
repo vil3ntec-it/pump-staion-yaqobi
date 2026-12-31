@@ -31,6 +31,7 @@ public class QuickStartTests
         Assert.False(QuickStart.HasPumpName(""));
         Assert.False(QuickStart.HasPumpName("  "));
         Assert.False(QuickStart.HasPumpName("پمپ بنزین"));
+        Assert.False(QuickStart.HasPumpName("FuelBas3"));
         Assert.False(QuickStart.HasPumpName("پمپ یعقوبی"));     // پیش‌فرضِ کهنه
         Assert.True(QuickStart.HasPumpName("پمپ مرکزی"));
     }

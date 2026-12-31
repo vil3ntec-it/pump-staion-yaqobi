@@ -48,7 +48,8 @@
 ; نامِ برنامه در ویندوز (۱۴۰۵/۰۷/۱۵، خواستهٔ صاحب ریپو: «اسمش پمپ یعقوبی نباشد، پمپ
 ; بنزین خالی»). ⚠️ فقط نامِ دیدنی عوض شد: AppGuid، PumpYaqobi.exe و پوشه‌ها همان‌اند،
 ; پس به‌روزرسانی همان نصب را پیدا می‌کند و دفتر دست نمی‌خورد.
-#define AppName "پمپ بنزین"
+#define AppName "FuelBas3"
+#define PreviousName "پمپ بنزین"
 #define OldName "پمپ یعقوبی"
 #define AppGuid "{{8E86F349-343C-4FFB-983E-BBDDC5390081}"
 #define InstallFolder "PumpYaqobi"
@@ -78,6 +79,9 @@ AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher=VILL3N
 VersionInfoVersion={#AppVersion}
+; Keep the product field accepted by offline updaters on existing installations.
+VersionInfoProductName={#PreviousName}
+VersionInfoDescription={#AppName}
 ; پروانهٔ اختصاصی — همان LICENSEِ ریشهٔ مخزن
 AppCopyright=© VILL3N — All rights reserved. Copying, modifying, reverse engineering or reselling without written permission from VILL3N is prohibited.
 VersionInfoCopyright=© VILL3N — All rights reserved.
@@ -196,6 +200,10 @@ Source: "THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]
+Type: files; Name: "{autodesktop}\{#PreviousName}.lnk"
+Type: files; Name: "{autoprograms}\{#PreviousName}\{#PreviousName}.lnk"
+Type: files; Name: "{autoprograms}\{#PreviousName}\حذفِ {#PreviousName}.lnk"
+Type: dirifempty; Name: "{autoprograms}\{#PreviousName}"
 ; نامِ کهنهٔ برنامه (۱۴۰۵/۰۷/۱۵): میان‌برهای «پمپ یعقوبی» برداشته می‌شوند تا کنارِ
 ; «پمپ بنزین» دو آیکون نماند. ⛔ فقط همین میان‌برها — هیچ فایلِ داده‌ای.
 Type: files; Name: "{autodesktop}\{#OldName}.lnk"

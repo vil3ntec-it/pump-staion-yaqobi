@@ -3,10 +3,6 @@ namespace PumpYaqobi.Application.Localization;
 /// <summary>
 /// ══ نامی که برنامه با آن دیده می‌شود (۱۴۰۵/۰۷/۱۵) ══════════════════════════
 ///
-/// خواستهٔ صریحِ صاحب ریپو: «برنامه اسمش پمپ یعقوبی نباشد، پمپ بنزین خالی
-/// نوشته باشد، و یارو وقتی حساب می‌زند و اسمِ پمپ را می‌نویسد، اسمِ پمپ
-/// همان باشد.»
-///
 /// پس <b>یک جا</b>: نامِ پمپی که کاربر نوشته (<c>stationName</c>ِ تنظیمات)،
 /// وگرنه <see cref="Default"/>. سربرگ، عنوانِ پنجره، صفحهٔ قفل، پرده‌ها،
 /// اعلان‌ها و عنوانِ هر PDF از همین می‌خوانند.
@@ -18,7 +14,8 @@ namespace PumpYaqobi.Application.Localization;
 public static class PumpBrand
 {
     /// <summary>نامِ پیش‌فرض — تا کاربر نامِ پمپش را ننوشته.</summary>
-    public const string Default = "پمپ بنزین";
+    public const string Default = "FuelBas3";
+    private const string PreviousDefault = "پمپ بنزین";
 
     private static string _name = Default;
 
@@ -43,7 +40,7 @@ public static class PumpBrand
         var n = (stationName ?? "").Trim();
         //  ⚠️ نصب‌های پیشین «پمپ یعقوبی» را به‌عنوانِ پیش‌فرض در خانهٔ نام دیده‌اند
         //  (پروفایل آن را می‌نوشت)، نه به‌عنوانِ نامِ واقعیِ پمپ.
-        return n.Length == 0 || n == LegacyDefault ? Default : n;
+        return n.Length == 0 || n == LegacyDefault || n == PreviousDefault ? Default : n;
     }
 
     /// <summary>نامِ پیش‌فرضِ کهنه — فقط برای شناختنش.</summary>
