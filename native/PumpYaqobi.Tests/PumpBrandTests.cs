@@ -4,9 +4,7 @@ using PumpYaqobi.Application.Localization;
 namespace PumpYaqobi.Tests;
 
 /// <summary>
-/// ══ نامِ برنامه: «پمپ بنزین»، و پس از ساختنِ حساب نامِ خودِ پمپ (۱۴۰۵/۰۷/۱۵) ══
-/// خواستهٔ صاحب ریپو: «برنامه اسمش پمپ یعقوبی نباشد، پمپ بنزین خالی نوشته
-/// باشد، و یارو وقتی حساب می‌زند و اسمِ پمپ را می‌نویسد، اسمِ پمپ همان باشد.»
+/// FuelBas3 is the fallback. A station name supplied by its operator takes precedence.
 /// </summary>
 public class PumpBrandTests
 {
@@ -16,10 +14,12 @@ public class PumpBrandTests
     private static string Read(params string[] p) => SrcText.Read(Path.Combine(new[] { Native }.Concat(p).ToArray()));
 
     [Theory]
-    [InlineData(null, "پمپ بنزین")]
-    [InlineData("", "پمپ بنزین")]
-    [InlineData("   ", "پمپ بنزین")]
-    [InlineData("پمپ یعقوبی", "پمپ بنزین")]          // پیش‌فرضِ کهنه، نه نامِ واقعی
+    [InlineData(null, "FuelBas3")]
+    [InlineData("پمپ بنزین", "FuelBas3")]
+    [InlineData("FuelBas3", "FuelBas3")]
+    [InlineData("", "FuelBas3")]
+    [InlineData("   ", "FuelBas3")]
+    [InlineData("پمپ یعقوبی", "FuelBas3")]          // پیش‌فرضِ کهنه، نه نامِ واقعی
     [InlineData("  پمپ بنزینِ کریمی ", "پمپ بنزینِ کریمی")]
     [InlineData("Karimi Station", "Karimi Station")]
     public void Nam_AzNamePomp_VagarnaPishfarz(string? stored, string want)
@@ -106,7 +106,10 @@ public class PumpBrandTests
     public void Nasab_BaNameTaze_VaMianbarhayeKohneRaBarmidarad()
     {
         var iss = Read("installer", "PumpYaqobi.iss");
-        Assert.Contains("#define AppName \"پمپ بنزین\"", iss);
+        Assert.Contains("#define AppName \"FuelBas3\"", iss);
+        Assert.Contains($"#define PreviousName \"{OfflineInstaller.ProductName}\"", iss);
+        Assert.Contains("VersionInfoProductName={#PreviousName}", iss);
+        Assert.Contains("Type: files; Name: \"{autodesktop}\\{#PreviousName}.lnk\"", iss);
         Assert.Contains("Type: files; Name: \"{autodesktop}\\{#OldName}.lnk\"", iss);
         Assert.Contains("Type: filesandordirs; Name: \"{autoprograms}\\{#OldName}\"", iss);
         Assert.Contains("UsePreviousGroup=no", iss);

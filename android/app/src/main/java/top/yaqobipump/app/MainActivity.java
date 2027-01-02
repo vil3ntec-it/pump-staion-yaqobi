@@ -156,7 +156,7 @@ public class MainActivity extends Activity {
     box.setPadding(pad, pad, pad, pad);
 
     TextView title = new TextView(this);
-    title.setText("پمپ بنزین");
+    title.setText(getString(R.string.app_name));
     title.setTextColor(0xFFFFD700);
     title.setTextSize(22);
     title.setGravity(Gravity.CENTER);
@@ -270,7 +270,7 @@ public class MainActivity extends Activity {
           if (cookie != null) req.addRequestHeader("Cookie", cookie);
         } catch (Exception ignored) {}
         req.setTitle(name);
-        req.setDescription("پمپ یعقوبی");
+        req.setDescription(getString(R.string.app_name));
         req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
         req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
         DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
@@ -584,7 +584,7 @@ public class MainActivity extends Activity {
           public void onPageFinished(WebView v, String url) {
             if (sent) return;
             sent = true;
-            String name = title == null || title.trim().isEmpty() ? "پمپ بنزین" : title.trim();
+            String name = title == null || title.trim().isEmpty() ? getString(R.string.app_name) : title.trim();
             android.print.PrintManager pm = (android.print.PrintManager) getSystemService(Context.PRINT_SERVICE);
             if (pm != null) pm.print(name, v.createPrintDocumentAdapter(name), new android.print.PrintAttributes.Builder().build());
           }

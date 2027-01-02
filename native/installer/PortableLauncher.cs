@@ -55,7 +55,7 @@ internal static class PortableLauncher
         {
             if (!probe)
                 MessageBox.Show("نسخهٔ قابل‌حمل باز نشد. فضای خالی و اجازهٔ نوشتن در پوشهٔ کنار فایل را بررسی کنید."
-                    + Environment.NewLine + ex.Message, "پمپ یعقوبی", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    + Environment.NewLine + ex.Message, "FuelBas3", MessageBoxButtons.OK, MessageBoxIcon.Error);
             else Console.Error.WriteLine(ex.Message);
             return 1;
         }
@@ -153,7 +153,7 @@ internal static class PortableLauncher
     {
         Exception failure = null;
         Application.EnableVisualStyles();
-        using (var box = new Form { Text = "آماده‌سازی نسخهٔ قابل‌حمل پمپ یعقوبی", Width = 380, Height = 88,
+        using (var box = new Form { Text = "آماده‌سازی نسخهٔ قابل‌حمل FuelBas3", Width = 380, Height = 88,
             StartPosition = FormStartPosition.CenterScreen, FormBorderStyle = FormBorderStyle.FixedDialog,
             ControlBox = false, RightToLeft = RightToLeft.Yes })
         {

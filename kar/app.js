@@ -502,7 +502,7 @@
   // ══════════════════════════════════════════════════════════════════════
   //
   //  ۱) «پوشه»  ‎/station?station=<کد>&token=<رمز>‎ و مسیرِ ‎live‎
-  //     سرورِ به‌روز برای هر پمپ بنزین پوشه و رمزِ جدا دارد. رمزی که در
+  //     سرورِ به‌روز برای هر FuelBas3 پوشه و رمزِ جدا دارد. رمزی که در
   //     کیو‌آرِ کارمند می‌نشیند فقط‌خواندنی است، پس حتی اگر کاغذِ کیو‌آر گم
   //     شود کسی نمی‌تواند چیزی را عوض کند.
   //
@@ -2273,7 +2273,7 @@
     //  ⛔ همان دفتری که روی صفحه است (همان ‎shownBooks‎ی کارت)، نه همیشه دفترِ فعال
     var bs = shownBooks(a), bk = bs[k || 0] || bs[0];
     var money = bk.money, unit = money ? 'افغانی' : 'لیتر';
-    var pump = (data && data.station && data.station.name) || cfg.name || 'پمپ بنزین';
+    var pump = (data && data.station && data.station.name) || cfg.name || 'FuelBas3';
     var boxes = (bk.fuels || []).filter(function (f) {
       return [1, 2, 3, 4].some(function (i) { return num(f[i]) !== 0; });
     }).map(function (f) {
@@ -2298,7 +2298,7 @@
 
   /** سندِ یک بخش (گاوصندوق، مصارف، …) با همان صافیِ ماه که روی صفحه است. */
   function sectionDoc(sec, month) {
-    var pump = (data && data.station && data.station.name) || cfg.name || 'پمپ بنزین';
+    var pump = (data && data.station && data.station.name) || cfg.name || 'FuelBas3';
     var rows = [];
     (sec.rows || []).forEach(function (r, i) { if (!month || (sec.m || [])[i] === month) rows.push(r); });
     return {
@@ -2889,7 +2889,7 @@
   }
 
   function blockDoc(b) {
-    var pump = (data.station || {}).name || cfg.name || 'پمپ بنزین';
+    var pump = (data.station || {}).name || cfg.name || 'FuelBas3';
     var kv = b.kv || [], table = b.table;
     return {
       title: pump + ' — ' + b.title, dates: pdocDates(), boxes: [],

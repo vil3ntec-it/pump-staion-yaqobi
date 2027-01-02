@@ -155,9 +155,7 @@
             BorderBrush="{DynamicResource Pump.ChromeBorder}" BorderThickness="0,0,0,1" Padding="16,10">
       <Grid ColumnDefinitions="*,Auto,Auto">
         <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-          <!-- ⛔ لوگوی برنامه (۱۴۰۵/۰۷/۱۵، خواستهٔ صاحب ریپو: «این لوگو یا آیکونِ
-               برنامه باشد، قبلی را بردار»). در این اندازه فقط «V» — نوشتهٔ VILL3N
-               در ۳۰ پیکسل خوانا نیست؛ نشانِ کامل در پردهٔ لودینگ و آیکونِ بزرگ است. -->
+          <!-- The menu toggle keeps its own glyph. The sidebar carries the app mark. -->
           <Button Classes="ghost" Click="ToggleRail" Focusable="False" ToolTip.Tip="باز و بسته کردن فهرست بخش‌ها"
                   AutomationProperties.Name="باز و بسته کردن فهرست بخش‌ها" Padding="5" VerticalAlignment="Center">
             <Path Data="M3 3H21V21H3Z M15 3V21 M7 8L11 12L7 16" Width="18" Height="18" Stretch="Uniform"
@@ -444,10 +442,7 @@
                 Focusable="False" ToolTip.Tip="باز و بسته کردن فهرست بخش‌ها"
                 AutomationProperties.Name="فهرست بخش‌ها">
           <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-            <Border CornerRadius="10" Background="#246AF3" Width="33" Height="33" VerticalAlignment="Center">
-              <Path Data="{StaticResource Icon.pump}" Margin="6" Stretch="Uniform" Stroke="White"
-                    StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" />
-            </Border>
+            <Image Source="avares://PumpYaqobi/Assets/logo.png" Width="33" Height="33" VerticalAlignment="Center" Stretch="Uniform" />
             <TextBlock Classes="rail-label" Text="{Binding BrandName}" FontWeight="Bold" FontSize="17"
                        MaxWidth="124" TextTrimming="CharacterEllipsis" />
           </StackPanel>

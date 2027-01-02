@@ -17,9 +17,9 @@
          می‌داد. آیکون چند اندازه دارد تا دسکتاپ، نوارِ وظیفه و فهرستِ
          برنامه‌ها هر کدام اندازهٔ خودشان را بردارند. -->
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <Product>پمپ یعقوبی</Product>
-    <AssemblyTitle>پمپ یعقوبی</AssemblyTitle>
-    <Description>حسابداریِ پمپ یعقوبی</Description>
+    <Product>FuelBas3</Product>
+    <AssemblyTitle>FuelBas3</AssemblyTitle>
+    <Description>حسابداریِ FuelBas3</Description>
     <Company>VILL3N</Company>
     <Copyright>© VILL3N — همهٔ حقوق محفوظ است. کپی، تغییر، مهندسیِ معکوس یا فروشِ دوباره بی اجازهٔ کتبیِ VILL3N ممنوع است. All rights reserved.</Copyright>
     <!-- ⛔ امنیت (۳.۱.۲۷۰): ‎DOTNET_STARTUP_HOOKS‎ بسته — بی این، یک متغیرِ محیطی DLLِ

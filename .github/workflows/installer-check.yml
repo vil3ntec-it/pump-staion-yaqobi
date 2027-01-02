@@ -129,7 +129,7 @@ jobs:
           }
           #  ⚠️ خودِ بایت‌های ‎.lnk‎ خوانده می‌شود، نه ‎WScript.Shell‎: آن شیء در pwsh برای
           #  نامِ فارسی یک میان‌برِ **خالی** می‌داد («,0») و سنجه را سرخِ دروغ می‌کرد.
-          $lnkPath = Join-Path ([Environment]::GetFolderPath('Desktop')) 'پمپ بنزین.lnk'
+          $lnkPath = Join-Path ([Environment]::GetFolderPath('Desktop')) 'FuelBas3.lnk'
           if (-not (Test-Path -LiteralPath $lnkPath)) { Fail "میان‌برِ دسکتاپ ساخته نشد" }
           $lnkText = [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($lnkPath))
           if (-not $lnkText.Contains('PumpYaqobi.ico')) { Fail "میان‌برِ دسکتاپ آیکونِ جدا (PumpYaqobi.ico) ندارد" }
@@ -198,9 +198,9 @@ jobs:
           "✔ نسخهٔ تازه‌تر همان نصب را پیدا کرد و در همان پوشه به‌روز کرد"
           if (Test-Path (Join-Path $desk 'پمپ یعقوبی.lnk')) { Fail "میان‌برِ کهنهٔ «پمپ یعقوبی» روی دسکتاپ ماند" }
           if (Test-Path (Join-Path $progs 'پمپ یعقوبی')) { Fail "گروهِ کهنهٔ «پمپ یعقوبی» در منوی شروع ماند" }
-          if (-not (Test-Path (Join-Path $desk 'پمپ بنزین.lnk'))) { Fail "میان‌برِ «پمپ بنزین» روی دسکتاپ نیامد" }
-          if ((Get-ItemPropertyValue -Path $unins -Name DisplayName) -ne 'پمپ بنزین') { Fail "نامِ برنامه در ویندوز «پمپ بنزین» نشد" }
-          "✔ نامِ برنامه «پمپ بنزین» شد و میان‌برهای «پمپ یعقوبی» رفتند"
+          if (-not (Test-Path (Join-Path $desk 'FuelBas3.lnk'))) { Fail "میان‌برِ «FuelBas3» روی دسکتاپ نیامد" }
+          if ((Get-ItemPropertyValue -Path $unins -Name DisplayName) -ne 'FuelBas3') { Fail "نامِ برنامه در ویندوز «FuelBas3» نشد" }
+          "✔ نامِ برنامه «FuelBas3» شد و میان‌برهای «پمپ یعقوبی» رفتند"
 
           # ۴ج) نسخهٔ **کهنه‌تر** ⇒ رد می‌شود، کدِ ناصفر، و هیچ چیزی عوض نمی‌شود
           $p = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=$log") -Wait -PassThru

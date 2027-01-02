@@ -130,7 +130,7 @@ public sealed partial class MainViewModel
 
     /// <summary>
     /// نامِ برنامه در سربرگ، عنوانِ پنجره و پرده‌ها — نامِ پمپی که کاربر نوشته،
-    /// وگرنه «پمپ بنزین» (‎PumpBrand‎، ۱۴۰۵/۰۷/۱۵).
+    /// وگرنه «FuelBas3» (‎PumpBrand‎، ۱۴۰۵/۰۷/۱۵).
     /// </summary>
     public string BrandName => PumpBrand.Name;
 
