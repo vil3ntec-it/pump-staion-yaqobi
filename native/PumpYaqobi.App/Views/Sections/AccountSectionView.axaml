@@ -286,9 +286,7 @@
                         HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center">
             <StackPanel MaxWidth="432" HorizontalAlignment="Stretch" VerticalAlignment="Center">
               <StackPanel Spacing="7" Margin="0,0,0,16">
-                <Path Name="LoginMark" Data="{StaticResource Icon.pump}" Stroke="#8FCBFF"
-                      StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
-                      Width="32" Height="32" Stretch="Uniform" HorizontalAlignment="Center" />
+                <Image Name="LoginMark" Source="avares://PumpYaqobi/Assets/logo.png" Width="32" Height="32" Stretch="Uniform" HorizontalAlignment="Center" />
                 <TextBlock Text="{Binding PumpName}" Foreground="#dbe7ff" FontSize="15" FontWeight="SemiBold"
                            TextAlignment="Center" TextWrapping="Wrap" />
               </StackPanel>

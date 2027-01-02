@@ -10,7 +10,7 @@
 //    ۲) وقتی سرورِ خانگی پیامی می‌فرستد، حتی با برنامهٔ بسته و گوشیِ قفل،
 //       نوتیفیکیشنِ واقعی نشان می‌دهد.
 // ---------------------------------------------------------------------------
-const CACHE_NAME = 'payam-yaqobi-v2.9.467';
+const CACHE_NAME = 'payam-yaqobi-v2.9.467-f3';
 const SHELL = [
   './',
   './index.html',
@@ -81,7 +81,7 @@ self.addEventListener('push', event => {
   const options = {
     body: data.body || '',
     icon: '../icons/icon-192.png',
-    badge: '../icons/icon-192.png',
+    badge: '../icons/badge-96.png',
     tag: data.tag || 'payam',
     renotify: true,
     dir: 'rtl',

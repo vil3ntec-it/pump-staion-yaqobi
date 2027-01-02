@@ -654,7 +654,7 @@ console.log('\n— بازبینیِ دوم (۱۴۰۵/۰۷/۱۶)');
 
 // ══ نام و آیکونِ بیرونِ اپ (۱۴۰۵/۰۷/۱۵) ══════════════════════════════════════
 // «ببین ایکون برنامه تغییر کرده؟ بیرون از برنامه — روی دسکتاپ یا اپ اندروید.»
-// نامِ «FuelBas3» و نشانِ VILL3N روی صفحهٔ اصلیِ گوشی (آیفون از manifest و
+// نامِ «FuelBas3» و نشانِ F و ۳ روی صفحهٔ اصلیِ گوشی (آیفون از manifest و
 // apple-touch-icon، اندروید از mipmapی که build-kar-apk از logo-mark می‌سازد).
 {
   console.log('\n══ نام و آیکونِ بیرونِ اپ');
@@ -668,13 +668,13 @@ console.log('\n— بازبینیِ دوم (۱۴۰۵/۰۷/۱۶)');
   ok(man.name === 'FuelBas3' && man.short_name === 'FuelBas3', 'نامِ اپ روی صفحهٔ اصلی «FuelBas3» است');
   ok(!/یعقوبی|دستیار/.test(man.name + man.short_name) && !/<title>[^<]*(یعقوبی|دستیار)/.test(html)
      && !/apple-mobile-web-app-title" content="[^"]*(یعقوبی|دستیار)/.test(html), 'نامِ کهنه نه در manifest نه در سرِ صفحه');
-  ok(man.icons.every(i => i.src.startsWith('./icons/') && existsSync(new URL('../kar/' + i.src.slice(2), import.meta.url))),
+  ok(man.icons.every(i => i.src.startsWith('./icons/') && existsSync(new URL('../kar/' + i.src.slice(2).split('?')[0], import.meta.url))),
      'آیکون‌ها مالِ خودِ اپ‌اند (kar/icons)، نه قطرهٔ نارنجیِ سایتِ قدیم');
   ok(man.icons.some(i => i.purpose === 'maskable'), 'اندرویدِ نصب از مرورگر هم آیکونِ تمام‌قد (maskable) دارد');
   ok(png('icons/icon-192.png') === '192x192' && png('icons/icon-512.png') === '512x512'
      && png('icons/icon-maskable-512.png') === '512x512' && png('icons/apple-touch-icon.png') === '180x180', 'اندازهٔ هر آیکون درست است');
-  ok(/rel="apple-touch-icon" href="\.\/icons\/apple-touch-icon\.png"/.test(html), 'آیفون («افزودن به صفحهٔ اصلی») آیکونِ تازه را می‌گیرد');
-  ok(/-PappLabel='FuelBas3'/.test(apk) && /logo-mark\.png/.test(apk), 'فایلِ نصبِ اندروید: نامِ «FuelBas3» و نشانِ VILL3N');
+  ok(/rel="apple-touch-icon" href="\.\/icons\/apple-touch-icon\.png\?v=f3"/.test(html), 'آیفون («افزودن به صفحهٔ اصلی») آیکونِ تازه را می‌گیرد');
+  ok(/-PappLabel='FuelBas3'/.test(apk) && /logo-mark\.png/.test(apk), 'فایلِ نصبِ اندروید: نامِ «FuelBas3» و نشانِ F و ۳');
   ok(!/pump-kar-v14'/.test(read('kar/sw.js')), 'شمارهٔ کشِ سرویس‌ورکر بالا رفته (manifestِ تازه به گوشی‌ها برسد)');
 }
 

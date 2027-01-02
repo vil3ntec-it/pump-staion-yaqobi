@@ -1,121 +1,80 @@
-/* ساختنِ همهٔ آیکون‌های برنامه از روی یک نشان — icons/logo.svg
- * ---------------------------------------------------------------------------
- * خروجی‌ها:
- *   icons/icon-192.png            آیکونِ برنامه (قابِ تیرهٔ گردگوشه)
- *   icons/icon-512.png
- *   icons/icon-maskable-192.png   آیکونِ ماسک‌دارِ اندروید (قابِ تیرهٔ لبه‌تا‌لبه)
- *   icons/icon-maskable-512.png
- *   icons/apple-touch-icon.png    آیکونِ آیفون (۱۸۰)
- *   favicon.png                   آیکونِ تبِ مرورگر (۱۲۸، بی‌قاب و شفاف)
- *   icons/badge-96.png            نشانِ کوچکِ اعلانِ اندروید — تک‌رنگ
- *
- * چرا badge جداست: اندروید برای آیکونِ کوچکِ اعلان فقط کانالِ آلفا را می‌خواند و
- * رنگ‌ها را دور می‌ریزد. اگر آیکونِ رنگیِ پُر بدهیم یک مربعِ سفیدِ خالی نشان
- * می‌دهد. پس همان نشان به سیلوئتِ تک‌رنگ تبدیل می‌شود: خودِ قطره توپر و گیجِ
- * سفیدِ داخلش سوراخ. چون از خودِ نشان ساخته می‌شود، با هر تغییرِ آن خودکار
- * هم‌گام می‌ماند.
- *
- * اجرا:
- *   node tools/make-icons.mjs
- * نیاز: کرومیوم (برای رسم). اگر playwright نصب نیست، مسیرِ کرومیوم را بدهید:
- *   CHROMIUM=/path/to/chrome node tools/make-icons.mjs
- */
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+// Generate desktop, Android and web icons from the approved FuelBas3 mark.
+// Run node tools/make-icons.mjs with Playwright installed. PLAYWRIGHT may point
+// to its entry module, CHROMIUM to a browser executable.
+import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const svg = readFileSync(join(root, 'icons/logo.svg'), 'utf8');
-
-/* قابِ آیکون‌ها این‌جا کشیده می‌شود، نه داخلِ خودِ نشان: یک صفحهٔ تیرهٔ گردگوشه
-   که نشانِ کهربایی رویش می‌نشیند. چرا جدا؟ چون نشانِ کوچکِ اعلان باید فقط
-   سیلوئتِ خودِ نشان باشد؛ اگر پس‌زمینه داخلِ logo.svg بود، آن نشان یک مربعِ
-   توپرِ بی‌شکل می‌شد.
-     radius: گردیِ گوشه‌ها (نسبتِ اندازه) — ماسکِ اندروید خودش گوشه را می‌برد،
-             پس برای maskable صفر است و به‌جایش «حاشیهٔ امن» بزرگ‌تر می‌شود.
-     scale : سهمِ خودِ نشان از قاب. */
-const JOBS = [
-  { file: 'icons/icon-192.png',          size: 192, plate: true,  radius: 0.22, scale: 0.62 },
-  { file: 'icons/icon-512.png',          size: 512, plate: true,  radius: 0.22, scale: 0.62 },
-  { file: 'icons/icon-maskable-192.png', size: 192, plate: true,  radius: 0,    scale: 0.50 },
-  { file: 'icons/icon-maskable-512.png', size: 512, plate: true,  radius: 0,    scale: 0.50 },
-  { file: 'icons/apple-touch-icon.png',  size: 180, plate: true,  radius: 0.22, scale: 0.62 },
-  { file: 'favicon.png',                 size: 128, plate: false, radius: 0,    scale: 1.0 },
-];
-
-const chromiumPath = process.env.CHROMIUM ||
-  ['/opt/pw-browsers/chromium-1194/chrome-linux/chrome',
-   '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome'
-  ].find(p => existsSync(p));
-
-// playwright از جای نصبش خوانده می‌شود؛ اگر داخلِ همین پوشه نیست، مسیرش را بدهید:
-//   PLAYWRIGHT=/path/to/node_modules/playwright node tools/make-icons.mjs
+const read = file => readFileSync(join(root, file), 'utf8');
+const write = (file, data) => writeFileSync(join(root, file), data);
+const native = 'native/PumpYaqobi.App/Assets/';
+const svg = read('icons/logo.svg').replace('#1235E8', '#FFFFFF');
 const { chromium } = await import(process.env.PLAYWRIGHT || 'playwright');
-const browser = await chromium.launch(chromiumPath ? { executablePath: chromiumPath } : {});
-const page = await browser.newPage();
-await page.setContent('<body style="margin:0"></body>');
-
-const draw = await page.evaluateHandle(() => 0);   // فقط برای گرم کردنِ صفحه
-void draw;
-
-async function render(job) {
-  return page.evaluate(async ({ svg, size, plate, radius, scale }) => {
-    const img = new Image();
-    const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-    await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
-    const c = document.createElement('canvas');
-    c.width = c.height = size;
-    const x = c.getContext('2d');
-    if (plate) {
-      const g = x.createLinearGradient(0, 0, size, size);
-      g.addColorStop(0, '#1E2A3E');
-      g.addColorStop(1, '#0D141F');
-      x.fillStyle = g;
-      const r = size * radius;
-      x.beginPath();
-      if (r > 0) {
-        x.moveTo(r, 0); x.arcTo(size, 0, size, size, r); x.arcTo(size, size, 0, size, r);
-        x.arcTo(0, size, 0, 0, r); x.arcTo(0, 0, size, 0, r); x.closePath();
-      } else x.rect(0, 0, size, size);
-      x.fill();
-    }
-    const s = Math.round(size * scale), o = Math.round((size - s) / 2);
-    x.drawImage(img, o, o, s, s);
-    return c.toDataURL('image/png');
-  }, { svg, size: job.size, plate: job.plate, radius: job.radius, scale: job.scale });
-}
-
-for (const job of JOBS) {
-  const dataUrl = await render(job);
-  writeFileSync(join(root, job.file), Buffer.from(dataUrl.split(',')[1], 'base64'));
-  console.log('✅', job.file);
-}
-
-/* نشانِ اعلان: همان نشان، ولی تک‌رنگ. پیکسل‌های سفیدِ نشان (گیجِ داخلِ قطره)
-   سوراخ می‌شوند و بقیه سفیدِ توپر — یعنی اندروید سیلوئتِ قطره را با گیجِ
-   تو‌خالی نشان می‌دهد. */
-const badge = await page.evaluate(async ({ svg, size }) => {
-  const img = new Image();
-  await new Promise((res, rej) => {
-    img.onload = res; img.onerror = rej;
-    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-  });
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const x = c.getContext('2d');
-  x.drawImage(img, 0, 0, size, size);
-  const d = x.getImageData(0, 0, size, size), p = d.data;
-  for (let i = 0; i < p.length; i += 4) {
-    const a = p[i + 3];
-    if (!a) continue;
-    const white = p[i] > 205 && p[i + 1] > 205 && p[i + 2] > 205;   // سفیدِ نشان = سوراخ
-    p[i] = p[i + 1] = p[i + 2] = 255;
-    p[i + 3] = white ? 0 : a;
+const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
+try {
+  const page = await browser.newPage();
+  async function draw(size, style = 'tile') {
+    const b64 = await page.evaluate(async ({ svg, size, style }) => {
+      // Retain enough margin in the Android safe circle. Apple clips the square itself.
+      const scale = style === 'mask' ? .70 : style === 'badge' ? .96 : size <= 32 ? .86 : .80;
+      const radius = style === 'tile' ? 56 : 0;
+      const plate = style === 'badge' ? '' :
+        '<defs><linearGradient id="blue" x2="0" y2="1"><stop stop-color="#2556FA"/><stop offset="1" stop-color="#102FDC"/></linearGradient></defs>' +
+        '<rect width="256" height="256" rx="' + radius + '" fill="url(#blue)"/>';
+      const outer = '<svg xmlns="http://www.w3.org/2000/svg" width="' + size + '" height="' + size +
+        '" viewBox="0 0 256 256">' + plate + '<g transform="translate(128 128) scale(' + scale +
+        ') translate(-128 -128)">' + svg + '</g></svg>';
+      const img = new Image();
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(outer);
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      return canvas.toDataURL('image/png').split(',')[1];
+    }, { svg, size, style });
+    return Buffer.from(b64, 'base64');
   }
-  x.putImageData(d, 0, 0);
-  return c.toDataURL('image/png');
-}, { svg, size: 96 });
-writeFileSync(join(root, 'icons/badge-96.png'), Buffer.from(badge.split(',')[1], 'base64'));
-console.log('✅ icons/badge-96.png (تک‌رنگ، از روی همان لوگو)');
 
-await browser.close();
+  const large = await draw(512);
+  const small = await draw(192);
+  for (const file of [native + 'logo.png', native + 'logo-mark.png', 'desktop/build/icon.png']) write(file, large);
+  for (const dir of ['icons/', 'kar/icons/']) {
+    write(dir + 'icon-512.png', large);
+    write(dir + 'icon-192.png', small);
+    write(dir + 'icon-maskable-512.png', await draw(512, 'mask'));
+    write(dir + 'apple-touch-icon.png', await draw(180, 'square'));
+  }
+  write('icons/icon-maskable-192.png', await draw(192, 'mask'));
+  for (const dir of ['icons/', 'kar/icons/']) write(dir + 'badge-96.png', await draw(96, 'badge'));
+  write('favicon.png', await draw(128));
+
+  // The employee APK can run without the external icons folder.
+  const html = read('kar/index.html');
+  const embedded = /--logo:url\(data:image\/png;base64,[A-Za-z0-9+/=]+\)/;
+  if (!embedded.test(html)) throw Error('Employee app inline mark missing');
+  write('kar/index.html', html.replace(embedded, '--logo:url(data:image/png;base64,' + small.toString('base64') + ')'));
+
+  // Windows accepts PNG-compressed 32-bit frames. Render each one directly
+  // from paths, including the intermediate Windows display scaling sizes.
+  const sizes = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256];
+  const header = Buffer.alloc(6 + sizes.length * 16);
+  header.writeUInt16LE(1, 2);
+  header.writeUInt16LE(sizes.length, 4);
+  const frames = [header];
+  let offset = header.length;
+  for (const [index, size] of sizes.entries()) {
+    const png = await draw(size);
+    const pos = 6 + 16 * index;
+    header[pos] = header[pos + 1] = size % 256;
+    header.writeUInt16LE(1, pos + 4);
+    header.writeUInt16LE(32, pos + 6);
+    header.writeUInt32LE(png.length, pos + 8);
+    header.writeUInt32LE(offset, pos + 12);
+    frames.push(png);
+    offset += png.length;
+  }
+  write(native + 'app.ico', Buffer.concat(frames));
+} finally {
+  await browser.close();
+}
